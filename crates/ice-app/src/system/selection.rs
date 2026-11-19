@@ -11,7 +11,7 @@
 
 use crate::system::annotate::{
     AnnoObject, BADGE_RADIUS, LineStyle, MOSAIC_BLOCK_PT, ObjectList, PALETTE, PALETTE_NAMES,
-    Shape, TEXT_SIZE, THICKNESS, THICKNESS_NAMES, render_excluding,
+    Shape, TEXT_SIZE, THICKNESS, THICKNESS_NAMES, render_excluding, text_lines,
 };
 use crate::system::bar::{self, GAP};
 use crate::system::wake_root;
@@ -842,6 +842,26 @@ struct ToolState {
 const CP_TOL_PT: f32 = 9.0;
 const CP_BOX_PT: f32 = 7.0;
 
+/// 多行输入框这一行的可用宽（CHG-018 REQ-002）：从落点让到屏右缘再留一口边，
+/// 最少 120、最多不超过整屏宽 − 16。**给足宽度是为了不自动折行**——落墨按用户
+/// 敲的回车分行（Q-002 默认不自动折），编辑器若在窄处自己折了，就会"看到两行、
+/// 落下去一行"，那是所见非所得。
+fn input_width(at_x: f32, bounds: Rect) -> f32 {
+    (bounds.max.x - at_x - 12.0).clamp(120.0, (bounds.width() - 16.0).max(120.0))
+}
+
+/// 多行输入框的落点（REQ-002 不许跑出屏）：预计高度 = 行数 × 字号 × 1.25 + 内边距，
+/// 装不下就把**整块往上挪**——只挪位置，不改字号、不吞行数（用户敲出来的行不能消失）。
+fn input_pos(at: Pos2, lines: usize, font_size: f32, bounds: Rect) -> Pos2 {
+    let est_h = (lines.max(1) as f32) * font_size * 1.25 + 8.0;
+    let y = if at.y + est_h > bounds.max.y {
+        (bounds.max.y - est_h).max(bounds.min.y)
+    } else {
+        at.y
+    };
+    Pos2::new(at.x, y)
+}
+
 impl ToolState {
     /// 当前激活工具那一格样式；没激活工具给默认（选区态的读数/预览不许因此崩）。
     fn cur(&self) -> ToolStyle {
@@ -1276,9 +1296,12 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                         pressed: true,
                         ..
                     } => {
-                        // 输入开着：回车 = 把这条字落层，不是确认遮罩
+                        // 输入开着：回车 = **换行**，不再落字（用户 2026-11-19 裁定
+                        // "回车换行，失焦时落字"）。这里什么都不做，让下面那个多行
+                        // TextEdit 自己吃掉回车插一个 `\n`——我们若在这一格把它消费掉，
+                        // 换行就永远进不了缓冲。落字交给三条失焦路径（点框外 / 切工具 /
+                        // 对勾·复制·保存出口前）。
                         if ts.text_input.is_some() {
-                            commit_text_input(&mut ts, &objects, ann_field);
                             None
                         } else {
                             next.confirm();
@@ -1415,7 +1438,8 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         }
 
         // 文字输入框：**先画再派发手势**——「按下落在框外 = 确认这条输入」要先知道框在哪。
-        // 键盘三键在上面已经先处理过（回车落字、esc 收输入），这里 TextEdit 只吃字符。
+        // esc 在上面已经处理（收输入不落字）；**回车不在这里拦**，留给 TextEdit 插换行
+        // （CHG-018 REQ-001：回车换行、失焦才落字）。
         // 打字时的字色/字号先取出来（用户 2026-11-19："输入的时候文字颜色是灰黑色，文字本身
         // 不应该透明，应该是和下面选择颜色大小一样的格式"）——**必须在下面 as_mut() 可变借用
         // 之前读**，否则借用打架；也必须是**文字工具自己那一格**，不是全局默认。
@@ -1429,9 +1453,18 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         let input_font = egui::FontId::proportional(TEXT_SIZE[input_style.thickness_idx]);
         let mut input_rect = None;
         if let Some((at, text)) = ts.text_input.as_mut() {
+            // 行数与字号先算好（REQ-002：随行数长高、不许跑出屏、不许压药丸）。
+            let rows = text_lines(text).len();
+            let pt = input_pos(
+                *at,
+                rows,
+                TEXT_SIZE[input_style.thickness_idx],
+                ann_field.bounds,
+            );
+            let wide = input_width(pt.x, ann_field.bounds);
             let id = Id::NULL.with("ice-selection.text-input").with(display);
             let area = egui::Area::new(id)
-                .fixed_pos(*at)
+                .fixed_pos(pt)
                 .order(egui::Order::Foreground)
                 .show(ui.ctx(), |ui| {
                     // 输入框透明：用户 2026-11-18 二次反馈"点文字后外面一个框、里面提示语还是
@@ -1446,15 +1479,18 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                         .inner_margin(egui::Margin::symmetric(8, 4))
                         .corner_radius(egui::CornerRadius::same(6))
                         .show(ui, |ui| {
-                            let edit = egui::TextEdit::singleline(text)
+                            // 多行控件（CHG-018 REQ-002）：回车由 TextEdit 自己插换行，
+                            // 高度随行数自然长；宽度给到"这屏剩下的都归你"，为的是**不自动折行**
+                            // ——落墨只认用户敲的回车。
+                            let edit = egui::TextEdit::multiline(text)
                                 .id(id.with("edit"))
                                 .frame(egui::Frame::NONE)
                                 // 打出来的字用**所选的颜色与字号**（不是默认灰黑前景），
                                 // 与落下去的那件文字同一格样式⇒所见即所得。
                                 .text_color(input_ink)
                                 .font(input_font.clone())
-                                .desired_width(180.0)
-                                .hint_text("输入文字，回车落下去")
+                                .desired_width(wide)
+                                .hint_text("输入文字，回车换行；点框外或换工具就落下去")
                                 .show(ui);
                             if !edit.response.has_focus() {
                                 edit.response.request_focus();
@@ -3668,5 +3704,110 @@ mod tests {
         let body = crate::system::implementation_lines(include_str!("selection.rs"));
         let n = body.matches("!any_selection(&root, frozen_id)").count();
         assert!(n >= 2, "悬停高亮与单击截整窗两处都要问标记，只找到 {n} 处");
+    }
+    /// REQ-002：多行输入框的宽度与落点都必须在屏内——**长行不许自动折行**（宽度给足），
+    /// 多行不许跑出屏（太靠下就整块上移），而且只挪位置、不改字号不吞行数。
+    #[test]
+    fn the_multiline_input_box_stays_inside_the_screen() {
+        let screen = Rect::from_min_max(pos2(0.0, 0.0), pos2(1920.0, 1080.0));
+        // 宽度：中间落点给到剩余空间；贴着右缘落点也有 120 的下限
+        assert_eq!(input_width(1000.0, screen), 908.0);
+        assert_eq!(input_width(1915.0, screen), 120.0, "贴右缘不许给成 0 或负");
+        assert!(
+            input_width(0.0, screen) <= screen.width() - 16.0,
+            "整屏宽要留边"
+        );
+        // 落点：单行且靠上 ⇒ 原样不动
+        let at = pos2(100.0, 200.0);
+        assert_eq!(input_pos(at, 1, 20.0, screen), at, "装得下就不挪");
+        // 落点：贴着底缘写很多行 ⇒ 整块往上挪，且挪完底部不越界
+        let low = pos2(100.0, 1070.0);
+        let moved = input_pos(low, 8, 20.0, screen);
+        assert!(moved.y < low.y, "该往上挪");
+        let est_h = 8.0 * 20.0 * 1.25 + 8.0;
+        assert!(moved.y + est_h <= screen.max.y + 0.001, "挪完不许还探出屏");
+        assert!(moved.y >= screen.min.y, "也不许挪到屏上面去");
+        // 行数再多也不越界（夹到屏顶为止，而不是把行吞掉）
+        let many = input_pos(pos2(100.0, 1070.0), 200, 20.0, screen);
+        assert!(many.y >= screen.min.y, "极端行数夹在屏顶");
+    }
+
+    /// REQ-005：二次编辑**保留换行**——回填三行、改成中间那行，落回去还是三行；
+    /// 撤销退回原来的三行。把多行压成一行是本包最容易犯的一种错。
+    #[test]
+    fn re_editing_keeps_the_line_breaks() {
+        let Ok(_m) = FileMetrics::open() else { return };
+        let field = Field::new(
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(200.0, 100.0)),
+            vec2(200.0, 100.0),
+        );
+        let objects = std::sync::Arc::new(std::sync::Mutex::new(ObjectList::new()));
+        {
+            let mut ol = objects.lock().unwrap();
+            ol.push(AnnoObject {
+                shape: Shape::Text {
+                    at: (20.0, 20.0),
+                    text: "第一行\n\n第三行".to_string(),
+                    font_size: 20.0,
+                    color: PALETTE[0],
+                },
+                erased: vec![],
+            });
+        }
+        // 编辑器里是改过中间那行的三行内容（空行仍在）
+        let mut ts = ToolState {
+            tool: Some(Tool::Text),
+            selected: Some(0),
+            editing_text: Some(0),
+            text_input: Some((pos2(10.0, 10.0), "第一行\n\n改过的第三行".to_string())),
+            ..ToolState::default()
+        };
+        commit_text_input(&mut ts, &objects, field);
+        let ol = objects.lock().unwrap();
+        assert_eq!(ol.objects.len(), 1, "就地改，不许多出一件");
+        match &ol.objects[0].shape {
+            Shape::Text { text, at, .. } => {
+                assert_eq!(text, "第一行\n\n改过的第三行", "换行必须原样保留");
+                assert_eq!(*at, (20.0, 20.0), "位置不许按输入框落点挪");
+            }
+            _ => unreachable!(),
+        }
+        drop(ol);
+        objects.lock().unwrap().undo();
+        match &objects.lock().unwrap().objects[0].shape {
+            Shape::Text { text, .. } => assert_eq!(text, "第一行\n\n第三行", "撤销退回原三行"),
+            _ => unreachable!(),
+        }
+    }
+
+    /// **形状核查（REQ-001/REQ-002）**：控件必须真的是多行，且回车那一格**不再抢着落字**
+    /// ——否则 TextEdit 收不到回车，用户按了没反应（那正是这次要修的毛病）。
+    #[test]
+    fn enter_types_a_newline_and_the_control_is_multiline() {
+        let body = crate::system::implementation_lines(include_str!("selection.rs"));
+        assert!(
+            !body.contains("TextEdit::singleline"),
+            "输入控件还留着单行版：回车永远进不了缓冲"
+        );
+        assert!(
+            body.contains("egui::TextEdit::multiline(text)"),
+            "输入控件必须是多行"
+        );
+        let enter_from = body
+            .find("key: egui::Key::Enter,")
+            .expect("回车那一格得有出处");
+        let enter_to = body[enter_from..]
+            .find("egui::Event::Key")
+            .map(|d| enter_from + d)
+            .expect("回车格后面还有别的键分支");
+        let enter_arm = &body[enter_from..enter_to];
+        assert!(
+            !enter_arm.contains("commit_text_input("),
+            "回车不许再落字（现在它是换行，落字交给失焦三条路径）"
+        );
+        assert!(
+            enter_arm.contains("if ts.text_input.is_some() {\n                            None"),
+            "输入开着时回车要整格什么都不做，把事件留给 TextEdit"
+        );
     }
 }
