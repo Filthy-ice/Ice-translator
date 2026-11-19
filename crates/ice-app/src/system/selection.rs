@@ -887,13 +887,22 @@ struct ToolState {
 const CP_TOL_PT: f32 = 9.0;
 const CP_BOX_PT: f32 = 7.0;
 
-/// 多行输入框这一行的可用宽（CHG-018 REQ-002）：从落点让到屏右缘再留一口边，
-/// 最少 120、最多不超过整屏宽 − 16。**给足宽度是为了不自动折行**——落墨按用户
-/// 敲的回车分行（Q-002 默认不自动折），编辑器若在窄处自己折了，就会"看到两行、
-/// 落下去一行"，那是所见非所得。
-fn input_width(at_x: f32, bounds: Rect) -> f32 {
-    (bounds.max.x - at_x - 12.0).clamp(120.0, (bounds.width() - 16.0).max(120.0))
+/// 输入框的宽：**跟着已经打出来的字长**（用户 2026-11-19："文字框的长高应当根据输入情况变动，
+/// 不该一上来就有一个超出选框的输入框"）。`widest` 是最长那一行（空着时是提示语）
+/// 用**界面自己的字体**量出来的点宽，再加一条光标位。
+///
+/// 上限仍夹在"从起点到那块屏的右缘"——这条不是为了把框撑满屏，而是为了**不许自动折行**
+/// （CHG-018 的硬口径：控件自己折了就会出现"看到两行、落下去一行"）。给到刚好够写字，
+/// 既贴内容也不会折：折行只会发生在比屏还宽的行上，那种行本来就只能到屏边为止。
+fn input_width(widest: f32, at_x: f32, bounds: Rect) -> f32 {
+    let want = widest + CURSOR_SLACK;
+    let room = (bounds.max.x - at_x - 8.0).max(MIN_INPUT_W);
+    want.clamp(MIN_INPUT_W, room)
 }
+
+/// 光标位（点）与空着时的最小宽度（点）：两者都是**观感参数**，不是几何约束。
+const CURSOR_SLACK: f32 = 24.0;
+const MIN_INPUT_W: f32 = 64.0;
 
 /// 多行输入框的落点（REQ-002 不许跑出屏）：预计高度 = 行数 × 字号 × 1.25 + 内边距，
 /// 装不下就把**整块往上挪**——只挪位置，不改字号、不吞行数（用户敲出来的行不能消失）。
@@ -1518,7 +1527,28 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                 TEXT_SIZE[input_style.thickness_idx],
                 ann_field.bounds,
             );
-            let wide = input_width(pt.x, ann_field.bounds);
+            // 宽跟着内容：逐行用**界面自己的字体**量一遍取最宽，空着时按提示语量
+            // （用户 2026-11-19 那条"不该一上来就有一个超出选框的输入框"）。
+            // 量的是控件真正会用的那个 font_id，不是字号×字符数——估小了会误折行，估大了就是现在这个毛病。
+            const INPUT_HINT: &str = "输入文字，回车换行";
+            let widest = {
+                let measure = ui.painter();
+                text_lines(text)
+                    .iter()
+                    .chain(std::iter::once(&INPUT_HINT))
+                    .map(|line| {
+                        measure
+                            .layout_no_wrap(
+                                line.to_string(),
+                                input_font.clone(),
+                                egui::Color32::WHITE,
+                            )
+                            .size()
+                            .x
+                    })
+                    .fold(0.0f32, f32::max)
+            };
+            let wide = input_width(widest, pt.x, ann_field.bounds);
             let id = Id::NULL.with("ice-selection.text-input").with(display);
             let area = egui::Area::new(id)
                 .fixed_pos(pt)
@@ -1537,8 +1567,8 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                         .corner_radius(egui::CornerRadius::same(6))
                         .show(ui, |ui| {
                             // 多行控件（CHG-018 REQ-002）：回车由 TextEdit 自己插换行，
-                            // 高度随行数自然长；宽度给到"这屏剩下的都归你"，为的是**不自动折行**
-                            // ——落墨只认用户敲的回车。
+                            // 高度随行数自然长；宽度＝上面量出来的内容宽，**给够当前这一行就
+                            // 不会自动折**——落墨只认用户敲的回车。
                             let edit = egui::TextEdit::multiline(text)
                                 .id(id.with("edit"))
                                 .frame(egui::Frame::NONE)
@@ -1547,7 +1577,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                                 .text_color(input_ink)
                                 .font(input_font.clone())
                                 .desired_width(wide)
-                                .hint_text("输入文字，回车换行；点框外或换工具就落下去")
+                                .hint_text(INPUT_HINT)
                                 .show(ui);
                             if !edit.response.has_focus() {
                                 edit.response.request_focus();
@@ -4187,12 +4217,22 @@ mod tests {
     #[test]
     fn the_multiline_input_box_stays_inside_the_screen() {
         let screen = Rect::from_min_max(pos2(0.0, 0.0), pos2(1920.0, 1080.0));
-        // 宽度：中间落点给到剩余空间；贴着右缘落点也有 120 的下限
-        assert_eq!(input_width(1000.0, screen), 908.0);
-        assert_eq!(input_width(1915.0, screen), 120.0, "贴右缘不许给成 0 或负");
-        assert!(
-            input_width(0.0, screen) <= screen.width() - 16.0,
-            "整屏宽要留边"
+        // 宽**跟着内容**（用户 2026-11-19：不该一上来就有一个超出选框的框）：
+        // 内容 1000 点 ⇒ 给 1000＋一条光标位，而不是把屏剩下的一整条都占掉。
+        assert_eq!(input_width(1000.0, 100.0, screen), 1024.0);
+        // 空着（内容量到 0）只给一条光标位的最小框，不再横跨整屏。
+        assert_eq!(input_width(0.0, 100.0, screen), MIN_INPUT_W, "空着＝最小框");
+        // 单调：字越长框越宽（这就是"根据输入情况变动"）。
+        assert!(input_width(60.0, 100.0, screen) < input_width(240.0, 100.0, screen));
+        // 上限夹在"从落点到屏右缘"：比屏还宽的一行不许探出屏，也不许给成 0 或负。
+        assert_eq!(
+            input_width(1900.0, 100.0, screen),
+            screen.max.x - 100.0 - 8.0
+        );
+        assert_eq!(
+            input_width(500.0, 1915.0, screen),
+            MIN_INPUT_W,
+            "贴右缘也给下限，不许给成 0 或负"
         );
         // 落点：单行且靠上 ⇒ 原样不动
         let at = pos2(100.0, 200.0);
