@@ -70,12 +70,35 @@ pub enum BarSide {
 }
 
 pub fn side(anchor: Rect, bar: Vec2, field: Rect) -> BarSide {
-    let below = anchor.max.y + GAP + bar.y;
-    if below <= field.max.y {
-        BarSide::Below
+    fits_outside(anchor, bar, field).unwrap_or(BarSide::Above)
+}
+
+/// 这两块**在选区外侧**放不放得下：下方够就下方，否则上方；**两边都不够给 `None`**。
+///
+/// `bar` 是"要放的那一摞"的整体高度——遮罩那一条带第二颗时传的是"主药丸 + 缝 + 第二颗"
+/// （两颗作为一个整体翻，CHG-017 REQ-001），贴图那条只传它自己。
+/// [`side`] 就是"放不下外面也先按上方画"的老写法，这里把它的那句判断抽出来共用，
+/// 免得遮罩与贴图各判一次分岔。
+pub fn fits_outside(anchor: Rect, bar: Vec2, field: Rect) -> Option<BarSide> {
+    if anchor.max.y + GAP + bar.y <= field.max.y {
+        Some(BarSide::Below)
+    } else if anchor.min.y - GAP - bar.y >= field.min.y {
+        Some(BarSide::Above)
     } else {
-        BarSide::Above
+        None
     }
+}
+
+/// 外侧两边都放不下时（整屏那种截法）：**把主药丸放进选区下缘以内**。
+///
+/// 用户 2026-11-19 定的口径："如果是整屏幕截屏，那么就把药丸往截图框里面放，
+/// 这样刚好翻过来，第二颗药丸反而在工具栏药丸上面。" 所以这一档下第二颗仍走
+/// [`style_bar_rect`] 的 `Above`——它就排在主药丸上面（仍在选区以内）。
+/// 水平与 [`rect`] 同一口径：右缘贴选区右缘，超屏夹回屏内。
+pub fn inside_rect(anchor: Rect, bar: Vec2, bounds: Rect) -> Rect {
+    let min_x = (anchor.max.x - bar.x).max(bounds.min.x);
+    let min_y = (anchor.max.y - GAP - bar.y).max(bounds.min.y);
+    Rect::from_min_size(pos2(min_x, min_y), bar)
 }
 
 /// 药丸那一块的矩形。**任何一侧都不许压住锚点**——下方 = `max.y + GAP`、上方 = `min.y - GAP - bar.y`。

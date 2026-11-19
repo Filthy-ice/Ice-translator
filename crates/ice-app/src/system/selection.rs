@@ -429,15 +429,31 @@ fn bars_of(
     let main = Vec2::new(bar_width(label_w, opts_in_bar(tool)), BAR_H);
     let second = style_bar(tool);
     let stack = match second {
-        Some(size) => Vec2::new(main.x.max(size.x), main.y + bar::GAP + size.y),
+        Some(size) => Vec2::new(main.x.max(size.x), main.y + GAP + size.y),
         None => main,
     };
-    let side = bar::side(rect, stack, field.bounds);
-    let main_bar = bar::rect(rect, main, side, field.bounds);
-    Some((
-        main_bar,
-        second.map(|size| bar::style_bar_rect(main_bar, size, side, field.bounds)),
-    ))
+    // 三档放置（用户 2026-11-19 对整屏那种截法定的口径）：**下方外侧 → 上方外侧 →
+    // 放进选区以内**。第三档只在两边外侧都不够时出现：主药丸贴选区下缘以内，
+    // 第二颗按 Above 排在它上面（"刚好翻过来，第二颗反而在工具栏药丸上面"）。
+    let (main_bar, second_bar) = match bar::fits_outside(rect, stack, field.bounds) {
+        Some(side) => {
+            let main_bar = bar::rect(rect, main, side, field.bounds);
+            (
+                main_bar,
+                second.map(|size| bar::style_bar_rect(main_bar, size, side, field.bounds)),
+            )
+        }
+        None => {
+            let main_bar = bar::inside_rect(rect, main, field.bounds);
+            (
+                main_bar,
+                second.map(|size| {
+                    bar::style_bar_rect(main_bar, size, bar::BarSide::Above, field.bounds)
+                }),
+            )
+        }
+    };
+    Some((main_bar, second_bar))
 }
 
 /// 第二颗样式药丸的尺寸；**只有带线样式的四件**（框/箭头/直线/铅笔）给值。
@@ -3689,24 +3705,70 @@ mod tests {
         );
     }
 
-    /// 第二颗的**宽度算式与摆放它的版式必须同一口径**：版式是 13 颗 + 两截组间插块，
-    /// 于是缝 = 14 条 [`bar::BTN_GAP`]（颗与插块之间也算缝）再加两截 [`bar::GROUP_GAP`]。
-    /// 算少一截，最后一组就会掉到第二行——药丸只有一行高，那就是"色块少一半"的真机读法。
+    /// 整屏那种截法（选区顶到屏上缘、又贴屏下缘）：**外侧两边都放不下，两颗收进选区以内**，
+    /// 第二颗排在主药丸上面（用户 2026-11-19 定的口径："往截图框里面放，刚好翻过来"）。
+    /// 外侧还放得下时一律不往里收——普通截法不许被这一档牵连。
+    #[test]
+    fn the_pills_go_inside_the_crop_when_neither_side_fits() {
+        let field = main_screen();
+        let full = Selection::from_rect(&field, field.bounds);
+        let (main, second) = bars_of(&full, &field, 60.0, Some(Tool::Rect)).expect("整屏也有药丸");
+        let second = second.expect("画框该有第二颗");
+        let crop = full.rect.expect("整屏选区有效");
+        assert!(field.bounds.contains_rect(main), "主药丸不许探出屏");
+        assert!(field.bounds.contains_rect(second), "第二颗不许探出屏");
+        assert!(crop.contains_rect(main), "外侧放不下 ⇒ 主药丸收进选区以内");
+        assert!(crop.contains_rect(second), "第二颗也在选区以内");
+        assert_eq!(main.max.y, crop.max.y - GAP, "贴着选区下缘内侧一条缝");
+        assert!(
+            second.max.y <= main.min.y - GAP + 0.001,
+            "第二颗翻到主药丸上面去（更靠选区里侧）"
+        );
+        assert_eq!(second.max.x, main.max.x, "两颗右缘同一条线");
+        assert!(!second.intersects(main), "两颗不许重叠");
+
+        // 反面：外侧还够，就不许往里收
+        let small = Selection::from_rect(
+            &field,
+            Rect::from_min_max(pos2(200.0, 60.0), pos2(700.0, 260.0)),
+        );
+        let (small_main, _) =
+            bars_of(&small, &field, 60.0, Some(Tool::Rect)).expect("有框就有药丸");
+        assert!(
+            small_main.min.y > 260.0 + GAP - 0.001,
+            "这格下方外侧放得下，仍应在选区下方外侧，不许跑到框里去"
+        );
+    }
+
+    /// 第二颗的**宽度算式与摆放它的版式同一口径**：三颗下拉横排＝三颗宽 + 两条颗间缝 + 两端留白。
+    /// 算少一条缝，最后一颗就会掉到第二行——药丸只有一行高，那时真机读法就是"颜色那颗不见了"。
+    /// 顺带钉住"三项都是下拉、两处药丸共用同一支控件函数"（用户 2026-11-19 那句"都做成下拉"）。
     #[test]
     fn the_style_pill_width_matches_its_own_layout() {
-        let (a, b, c) = (LINE_STYLES.len(), THICKNESS.len(), PALETTE.len());
         let laid_out = 2.0 * bar::SIDE_PAD
-            + a as f32 * bar::LINE_SLOT_W
-            + b as f32 * bar::THICK_SLOT_W
-            + c as f32 * bar::COLOR_SLOT_W
-            + (a + b + c + 1) as f32 * bar::BTN_GAP
-            + 2.0 * bar::GROUP_GAP;
-        assert_eq!(bar::style_width(a, b, c), laid_out, "宽与版式同源");
+            + DROPDOWN_SIZES[0]
+            + DROPDOWN_SIZES[1]
+            + DROPDOWN_SIZES[2]
+            + 2.0 * bar::BTN_GAP;
+        assert_eq!(bar::style_width(DROPDOWN_SIZES), laid_out, "宽与版式同源");
+        let size = style_bar(Some(Tool::Arrow)).expect("箭头该展开第二颗");
+        assert!(
+            size.x > 3.0 * OPT_W + 2.0 * bar::BTN_GAP,
+            "药丸宽必须容得下三颗下拉＋缝，且线样式那颗比另两颗宽（示例线才看得清）：给的是 {:?}",
+            size.x
+        );
         let body = crate::system::implementation_lines(include_str!("selection.rs"));
+        for salt in [
+            "ice-selection.line-style",
+            "ice-selection.thickness",
+            "ice-selection.color",
+        ] {
+            assert!(body.contains(salt), "三项里少了这一颗下拉：{salt}");
+        }
         assert_eq!(
-            body.matches("ui.add_space(bar::GROUP_GAP);").count(),
-            2,
-            "三组之间两截插块，与算式里的 2.0 * GROUP_GAP 一对一"
+            body.matches("ComboBox::from_id_salt").count(),
+            3,
+            "下拉只有这三颗：主药丸与第二颗共用同一支 style_dropdowns，各写一份迟早分岔"
         );
     }
 
