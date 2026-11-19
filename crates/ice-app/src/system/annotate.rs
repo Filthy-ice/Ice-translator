@@ -908,9 +908,22 @@ impl ObjectList {
     /// 命中测试：从顶（列表尾）往下找第一个"点到落墨几何距离 ≤ tol"的对象，返回下标。
     /// 只看几何不看 erased（被擦处仍可选中，事实 18）。
     pub fn hit(&self, pt: (f32, f32), tol: f32) -> Option<usize> {
-        (0..self.objects.len())
-            .rev()
-            .find(|&i| self.objects[i].hit_dist(pt) <= tol)
+        self.hit_matching(pt, tol, |_| true)
+    }
+
+    /// 带类型过滤的命中（CHG-017 用户裁定"自己的工具才能拖自己的"）：
+    /// 从顶往下找**第一个"allow 放行且压到"**的对象——不是"先找顶件再判类型"，
+    /// 否则压在箭头上的铅笔线会挡住箭头，箭头工具就选不中自己那件了。
+    pub fn hit_matching(
+        &self,
+        pt: (f32, f32),
+        tol: f32,
+        allow: impl Fn(&Shape) -> bool,
+    ) -> Option<usize> {
+        (0..self.objects.len()).rev().find(|&i| {
+            let obj = &self.objects[i];
+            allow(&obj.shape) && obj.hit_dist(pt) <= tol
+        })
     }
 
     /// 开始拖动一个既有对象：先压一份快照（一次拖动＝一条撤销）；随后 move_object 逐帧挪不再压。

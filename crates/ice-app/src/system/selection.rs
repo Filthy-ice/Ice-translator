@@ -712,6 +712,78 @@ fn style_slot(tool: Tool) -> usize {
     }
 }
 
+/// 这件工具**允许抓取哪一类既有对象**（用户 2026-11-19 完整口径，三条都要看全）：
+/// - 鼠标：什么都拖——"鼠标样式的工具能拖动所有的"；
+/// - 框 / 箭头 / 直线：只拖**自己画的那一类**——"除铅笔外其他都应该是用自己的工具才能拖动"，
+///   今天的报缺陷就是这句被我做没了（箭头工具选不中箭头）；
+/// - 铅笔：不拖自己的线——"铅笔自己无法拖动自己的线条"，只有鼠标拖得动；
+/// - 序号 / 文字 / 马赛克：**不拖自己之前的对象**——"序号、文字和马赛克是不能拖动自己之前的
+///   对象"，它们要挪都归鼠标；
+/// - 橡皮：不拖，它的活是擦。
+fn tool_grabs(tool: Tool, shape: &Shape) -> bool {
+    match tool {
+        Tool::Select => true,
+        Tool::Rect => matches!(shape, Shape::Rect { .. }),
+        Tool::Arrow => matches!(shape, Shape::Arrow { .. }),
+        Tool::Line => matches!(shape, Shape::Line { .. }),
+        Tool::Pencil | Tool::Eraser | Tool::Number | Tool::Text | Tool::Mosaic => false,
+    }
+}
+
+/// 按下先试"抓这一工具管得着的那一类"：① 已选对象的**控制点**（要那件确实归本工具管）；
+/// ② 命中本工具允许类型里最上面的一件（[`ObjectList::hit_matching`]——不是先取顶件再判类型，
+/// 否则压在箭头上的铅笔线会挡住箭头）。抓到就 `begin_move` 压一条撤销并置好
+/// `moving`/`selected`/`resize_cp`/`grab_press`，返回 true；false = 该按下去画新的。
+fn try_grab_own(
+    ts: &mut ToolState,
+    objects: &std::sync::Arc<std::sync::Mutex<ObjectList>>,
+    field: Field,
+    here_pt: Pos2,
+    tool: Tool,
+) -> bool {
+    let owns_selected = ts.selected.is_some_and(|sel| {
+        objects
+            .lock()
+            .ok()
+            .and_then(|ol| ol.objects.get(sel).map(|o| tool_grabs(tool, &o.shape)))
+            .unwrap_or(false)
+    });
+    let cp = owns_selected.then_some(()).and_then(|()| {
+        grab_control_point(
+            objects,
+            field,
+            ts.selected.unwrap_or_default(),
+            here_pt,
+            CP_TOL_PT,
+        )
+    });
+    if let Some(cp) = cp {
+        if let Ok(mut ol) = objects.lock() {
+            ol.begin_move();
+        }
+        ts.resize_cp = Some(cp);
+        ts.grab_press = true;
+        return true;
+    }
+    let hit = point_to_px(field, here_pt).and_then(|pt| {
+        objects
+            .lock()
+            .ok()
+            .and_then(|ol| ol.hit_matching(pt, 8.0, |s| tool_grabs(tool, s)))
+    });
+    if let Some(idx) = hit {
+        if let Ok(mut ol) = objects.lock() {
+            ol.begin_move();
+        }
+        ts.moving = Some(idx);
+        ts.selected = Some(idx);
+        ts.move_last = here_pt;
+        ts.grab_press = true;
+        return true;
+    }
+    false
+}
+
 /// 工具态那一扇窗自己的运行态：激活哪件 + 这一次手势的锚点与上一帧落点。
 /// **与选区状态分开存**——工具手势不许碰 `next.rect`（互斥那条的一半就靠这个分离）。
 /// `last` 给铅笔/橡皮用：它俩是拖到哪画到哪，每帧落上一帧到这一帧那一小段。
@@ -1337,10 +1409,11 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                 .order(egui::Order::Foreground)
                 .show(ui.ctx(), |ui| {
                     // 输入框透明：用户 2026-11-18 二次反馈"点文字后外面一个框、里面提示语还是
-                    // 一个圆角白输入框"。上一版只把我自己那层 Frame 底压透，漏了 TextEdit
-                    // **自己还会按 widget_style 的默认底画一圈白色圆角盒**（noninteractive 那条
-                    // scope 没管到它，实测白盒仍在）。正解是 TextEdit 的 `.background_color(透明)`——
-                    // 直接把它内部那层盒底改成透明，外面只留我这圈很淡的边定位，打字时看得见底图。
+                    // 一个圆角白输入框"（11-19 又拍图重申：外面一层框、里面还有一层框）。
+                    // 148 那次只把 TextEdit 的**底色**改透明，可它自己那圈**描边**照画——
+                    // 于是套在我这层 Frame 里面又出现一圈，就是用户看到的"双层框"。
+                    // 正解是给 TextEdit 换 `.frame(Frame::NONE)`：底和边都不由它画，
+                    // 全场只剩外面这一层圆角边——跟"别家只有一个文本框、里面是文字"一致。
                     egui::Frame::NONE
                         .fill(egui::Color32::TRANSPARENT)
                         .stroke(egui::Stroke::new(1.0, egui::Color32::from_white_alpha(70)))
@@ -1349,7 +1422,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                         .show(ui, |ui| {
                             let edit = egui::TextEdit::singleline(text)
                                 .id(id.with("edit"))
-                                .background_color(egui::Color32::TRANSPARENT)
+                                .frame(egui::Frame::NONE)
                                 .desired_width(180.0)
                                 .hint_text("输入文字，回车落下去")
                                 .show(ui);
@@ -1450,60 +1523,56 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                     };
                     match ts.tool {
                         Some(Tool::Select) => {
-                            // 鼠标工具三段：① 落在已选对象的控制点上 → 抓那个角改形（T-004）；
-                            // ② 命中任何既有对象（含铅笔线）→ 抓起来整体拖 + 选中它；
-                            // ③ 没有对象的地方 → 整段交回选框状态机（挪整框/调把手/画新框），
-                            //    空白单击由 release 把旧框原样还回（不触发认窗——那是选区态的事）。
-                            // ①②都先 begin_move 压一条撤销快照。
-                            let grabbed_cp = ts.selected.and_then(|sel| {
-                                grab_control_point(
-                                    &objects,
-                                    ann_field,
-                                    sel,
-                                    clamp_pt(here),
-                                    CP_TOL_PT,
-                                )
-                            });
-                            if let Some(cp) = grabbed_cp {
-                                if let Ok(mut ol) = objects.lock() {
-                                    ol.begin_move();
-                                }
-                                ts.resize_cp = Some(cp);
-                                ts.grab_press = true;
-                            } else {
-                                let hit = point_to_px(ann_field, clamp_pt(here)).and_then(|pt| {
-                                    objects.lock().ok().and_then(|ol| ol.hit(pt, 8.0))
-                                });
-                                if let Some(idx) = hit {
-                                    if let Ok(mut ol) = objects.lock() {
-                                        ol.begin_move();
-                                    }
-                                    ts.moving = Some(idx);
-                                    ts.selected = Some(idx);
-                                    ts.move_last = clamp_pt(here);
-                                    ts.grab_press = true;
-                                } else {
-                                    ts.selected = None;
-                                    ts.resize_cp = None;
-                                    // ③ 这一按归选框状态机管（用户 2026-11-19 点名要的效果）
-                                    next.press(&field, here, HANDLE_RADIUS);
-                                    ts.crop_moving = true;
-                                    changed = true;
-                                }
+                            // 鼠标工具三段：①②抓对象（它管所有类型，含铅笔线）——控制点改形
+                            // 或整体拖动，都先 begin_move 压一条撤销；③ 没有对象的地方整段交回
+                            // 选框状态机（挪整框/调把手/画新框），空白单击由 release 把旧框原样
+                            // 还回（不触发认窗——那是选区态的事）。
+                            if !try_grab_own(
+                                &mut ts,
+                                &objects,
+                                ann_field,
+                                clamp_pt(here),
+                                Tool::Select,
+                            ) {
+                                ts.selected = None;
+                                ts.resize_cp = None;
+                                // ③ 这一按归选框状态机管（用户 2026-11-19 点名要的效果）
+                                next.press(&field, here, HANDLE_RADIUS);
+                                ts.crop_moving = true;
+                                changed = true;
                             }
                             ts.dragging = true;
                         }
+                        Some(tool @ (Tool::Rect | Tool::Arrow | Tool::Line)) => {
+                            // 这三件**先试抓自己那一类**（用户 2026-11-19："除铅笔外其他都应该是
+                            // 用自己的工具才能拖动"——箭头工具该能选中箭头），抓不到才画新的。
+                            // 抓到的那一件同时可拖、可改角、可改样式、可 Delete（都读 selected）。
+                            if !try_grab_own(&mut ts, &objects, ann_field, clamp_pt(here), tool) {
+                                begin_stroke(&mut ts);
+                            }
+                            ts.dragging = true;
+                        }
+                        Some(Tool::Pencil) | Some(Tool::Eraser) | Some(Tool::Mosaic) => {
+                            // 这三件按下**永远只起笔**：铅笔线只有鼠标拖得动（用户原话），
+                            // 马赛克按今天口径也不拖自己之前的块（要挪归鼠标），
+                            // 橡皮的活是擦、不许抓。
+                            begin_stroke(&mut ts);
+                            ts.dragging = true;
+                        }
                         Some(Tool::Number) => {
-                            // 单击落序号＝画新的；**落在已有序号上不再叠下一个号**
-                            // （用户 2026-11-18："序号标放在已有的序号上无法创建下一个序号"）。
+                            // 序号工具只管落新号：**命中已有序号就什么都不做**——既不叠下一个号
+                            // （用户 2026-11-18："序号标放在已有的序号上无法创建下一个序号"），
+                            // 也不拖它（用户 2026-11-19："序号、文字和马赛克是不能拖动自己之前的对象"，
+                            // 序号要挪归鼠标）。
                             ts.selected = None;
                             ts.resize_cp = None;
                             let on_serial =
                                 point_to_px(ann_field, clamp_pt(here)).is_some_and(|pt| {
                                     objects.lock().is_ok_and(|ol| {
-                                        ol.hit(pt, 8.0).is_some_and(|i| {
-                                            matches!(ol.objects[i].shape, Shape::Serial { .. })
+                                        ol.hit_matching(pt, 8.0, |s| {
+                                            matches!(s, Shape::Serial { .. })
                                         })
+                                        .is_some()
                                     })
                                 });
                             if !on_serial {
@@ -1516,13 +1585,12 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                             // 三段（用户 2026-11-18："文本工具点击原来的，点一下是选中对象，
                             // 选中后再点就是编辑"）：① 命中**已选中**的文字件 → 就地再编辑；
                             // ② 命中未选中的文字件 → 选中；③ 其余 → 在这一点开新建输入。
-                            let hit = point_to_px(ann_field, clamp_pt(here))
-                                .and_then(|pt| objects.lock().ok().and_then(|ol| ol.hit(pt, 8.0)));
-                            let text_idx = hit.filter(|&i| {
-                                objects.lock().is_ok_and(|ol| {
-                                    matches!(ol.objects[i].shape, Shape::Text { .. })
+                            let hit = point_to_px(ann_field, clamp_pt(here)).and_then(|pt| {
+                                objects.lock().ok().and_then(|ol| {
+                                    ol.hit_matching(pt, 8.0, |s| tool_grabs(Tool::Text, s))
                                 })
                             });
+                            let text_idx = hit;
                             match text_idx {
                                 Some(i) if ts.selected == Some(i) => {
                                     let edited = objects.lock().ok().and_then(|ol| {
@@ -1561,6 +1629,11 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                                     }
                                 }
                                 Some(i) => {
+                                    // 未选中的文字：抓起来（可拖、可改样式、可 Delete）——
+                                    // 文字工具也是"自己的工具拖自己的"（用户 2026-11-19）。
+                                    // 只**选中**，不拖——用户 2026-11-19："序号、文字和马赛克是
+                                    // 不能拖动自己之前的对象"，文字要挪归鼠标工具。
+                                    // 选中态给两件事用：① 再点一下就进编辑 ② 改粗细颜色只改这一件。
                                     ts.selected = Some(i);
                                     ts.resize_cp = None;
                                 }
@@ -3202,6 +3275,81 @@ mod tests {
                 && body.contains("&mut ts.style_of(tool).color_idx"),
             "控件写回要指名工具那一格，不许写「当前」这种模糊概念"
         );
+    }
+
+    /// **抓取判据表**（用户 2026-11-19 完整裁定，逐条钉住，防止再来回摆）：
+    /// 鼠标拖所有；框/箭头/直线只拖自己那一类；铅笔/序号/文字/马赛克/橡皮一律不拖。
+    #[test]
+    fn grab_table_matches_the_users_ruling() {
+        let all = vec![
+            Shape::Rect {
+                a: (0.0, 0.0),
+                b: (9.0, 9.0),
+                width: 2.0,
+                color: PALETTE[0],
+                style: LineStyle::Solid,
+            },
+            Shape::Arrow {
+                from: (0.0, 0.0),
+                to: (9.0, 9.0),
+                width: 2.0,
+                color: PALETTE[0],
+                style: LineStyle::Solid,
+            },
+            Shape::Line {
+                a: (0.0, 0.0),
+                b: (9.0, 0.0),
+                width: 2.0,
+                color: PALETTE[0],
+                style: LineStyle::Solid,
+            },
+            Shape::Pencil {
+                points: vec![(0.0, 0.0), (9.0, 9.0)],
+                width: 2.0,
+                color: PALETTE[0],
+                style: LineStyle::Solid,
+            },
+            Shape::Serial {
+                center: (0.0, 0.0),
+                radius: 8.0,
+                number: 1,
+                color: PALETTE[0],
+            },
+            Shape::Text {
+                at: (0.0, 0.0),
+                text: "字".into(),
+                font_size: 20.0,
+                color: PALETTE[0],
+            },
+            Shape::Mosaic {
+                points: vec![(0.0, 0.0), (9.0, 9.0)],
+                width: 8.0,
+                block: 8,
+            },
+        ];
+        // ① 鼠标：什么都拖
+        for shape in &all {
+            assert!(tool_grabs(Tool::Select, shape), "鼠标该拖得动 {shape:?}");
+        }
+        // ② 框/箭头/直线：只拖自己那一类
+        assert!(tool_grabs(Tool::Rect, &all[0]) && !tool_grabs(Tool::Rect, &all[1]));
+        assert!(tool_grabs(Tool::Arrow, &all[1]) && !tool_grabs(Tool::Arrow, &all[0]));
+        assert!(tool_grabs(Tool::Line, &all[2]) && !tool_grabs(Tool::Line, &all[1]));
+        // ③ 铅笔/序号/文字/马赛克/橡皮：什么都不拖（要挪都归鼠标）
+        for tool in [
+            Tool::Pencil,
+            Tool::Number,
+            Tool::Text,
+            Tool::Mosaic,
+            Tool::Eraser,
+        ] {
+            for shape in &all {
+                assert!(
+                    !tool_grabs(tool, shape),
+                    "{tool:?} 不许拖 {shape:?}（用户：序号、文字和马赛克不能拖动自己之前的对象；铅笔线只有鼠标拖得动）"
+                );
+            }
+        }
     }
 
     /// **形状核查：esc 先退工具、不取消遮罩**（REQ-006）。工具态那一支不许推 Cancel。
