@@ -629,6 +629,10 @@ fn annotation_texture(
 /// 药丸上的标注工具。一次只激活一件；再点当前这件或按 esc 回到选区态（REQ-006）。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tool {
+    /// 鼠标/选择：**唯一**能做"二次编辑"的工具——选中、整体拖、控制点改形、
+    /// 选中改粗细色板、Delete 删除都只在这一件下发生（用户 2026-11-18 裁定：
+    /// "再添加一个鼠标的图标，这个图标可以拖动所有的"）。排在药丸最前。
+    Select,
     /// 画框
     Rect,
     /// 带箭头的线
@@ -637,9 +641,9 @@ pub enum Tool {
     Line,
     /// 铅笔（自由绘制）
     Pencil,
-    /// 序号标（单击落一个，自动加一）
+    /// 序号标（单击落一个，自动加一；落在已有序号上不叠号）
     Number,
-    /// 文字（单击唤起输入，确认后落层）
+    /// 文字（单击空白唤起输入；点已写好的字＝选中，选中后再点＝就地再编辑）
     Text,
     /// 马赛克（拖区从冻结背景盒式打码）
     Mosaic,
@@ -650,6 +654,7 @@ pub enum Tool {
 /// 药丸颗 → 它激活的工具；确认三颗不是工具，返回 None。
 fn tool_of(icon: BarIcon) -> Option<Tool> {
     match icon {
+        BarIcon::Select => Some(Tool::Select),
         BarIcon::Rect => Some(Tool::Rect),
         BarIcon::Arrow => Some(Tool::Arrow),
         BarIcon::Line => Some(Tool::Line),
@@ -697,6 +702,12 @@ struct ToolState {
     /// 正在拖拽的控制点序号（落在 `selected` 对象的某个控制点上时置上，松手清）。
     /// `None` = 没在改形（在整体移动或在画新的）。
     resize_cp: Option<usize>,
+    /// 这一按是不是"抓取既有对象"（抓角改形或整体拖动）：松手收口据此跳过"画新的"那一大段。
+    /// 不能只看 `moving`/`resize_cp`——它们在松手那帧开头已被 take 走。
+    grab_press: bool,
+    /// 正在**二次编辑**的既有文字对象下标（文字工具：选中后再点进入）：输入确认时
+    /// 就地改这一件的内容（set_text），不再新建。`None` = 这条输入是在新建。
+    editing_text: Option<usize>,
 }
 
 /// 控制点抓取半径与画出的方块边长（点空间）：抓取比画的大一点，好按不准也抓得住。
@@ -720,6 +731,8 @@ impl Default for ToolState {
             move_last: Pos2::ZERO,
             selected: None,
             resize_cp: None,
+            grab_press: false,
+            editing_text: None,
         }
     }
 }
@@ -823,6 +836,8 @@ fn stamp_number(
 
 /// 把开着的那条文字输入落成 Text 对象：取走 → 空白不落 → 点换像素 → 存文本与字号。
 /// 字体读不出只 warn（NFR-3）。
+/// **二次编辑走另一条**：`editing_text` 有值＝这条输入是在改一件已存在的文字——
+/// 就地 set_text（位置/字号/颜色都不动，一次＝一条撤销），不新建。
 fn commit_text_input(
     ts: &mut ToolState,
     objects: &std::sync::Arc<std::sync::Mutex<ObjectList>>,
@@ -832,6 +847,16 @@ fn commit_text_input(
         return;
     };
     let text = text.trim();
+    let editing = ts.editing_text.take();
+    if let Some(idx) = editing {
+        // 编辑已有件：改成空白＝当作删除这条输入的内容没有意义，保留原样只关输入。
+        if !text.is_empty() {
+            if let Ok(mut ol) = objects.lock() {
+                ol.set_text(idx, text.to_string());
+            }
+        }
+        return;
+    }
     if text.is_empty() {
         return;
     }
@@ -1073,10 +1098,16 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                         pressed: true,
                         ..
                     } => {
-                        // esc 三层由近及远：先收文字输入（不落字，esc 是取消键）、
+                        // esc 四层由近及远：先收文字输入（不落字，esc 是取消键）、
+                        // 再**取消选中**（有控制点/选中框先收起它，工具不退）、
                         // 再退工具（REQ-006，框还在）、选区态才是取消遮罩。
                         if ts.text_input.is_some() {
                             ts.text_input = None;
+                            ts.editing_text = None;
+                            None
+                        } else if ts.selected.is_some() {
+                            ts.selected = None;
+                            ts.resize_cp = None;
                             None
                         } else if ts.tool.is_some() {
                             ts.tool = None;
@@ -1336,24 +1367,26 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                         commit_text_input(&mut ts, &objects, ann_field);
                     }
                 } else {
+                    // 工具归类（用户 2026-11-18 裁定，"我说了没问题的不要动"之外的唯一改判）：
+                    // **抓取/拖动/控制点/改样式/删除只归鼠标工具**——各绘制工具按下永远画新的，
+                    // 不再命中抓取既有对象（此前"箭头工具能拖方框"的归类错就在旧的命中测试）。
+                    // 两段共用的"起笔"收进 begin_stroke：Select 点空白与绘制工具按下走同一条。
+                    let begin_stroke = |ts: &mut ToolState| {
+                        ts.selected = None;
+                        ts.resize_cp = None;
+                        ts.anchor = clamp_pt(here);
+                        ts.last = ts.anchor;
+                        match ts.tool {
+                            Some(Tool::Pencil | Tool::Mosaic) => ts.stroke_points = vec![ts.anchor],
+                            Some(Tool::Eraser) => ts.erase_points = vec![ts.anchor],
+                            _ => {}
+                        }
+                    };
                     match ts.tool {
-                        Some(Tool::Number) => {
-                            // 单击落序号＝画新的：取消任何选中，控制点随即消失。
-                            ts.selected = None;
-                            ts.resize_cp = None;
-                            stamp_number(&ts, &objects, ann_field, clamp_pt(here));
-                        }
-                        Some(Tool::Text) => {
-                            // 上一条还没确认的先落，再在这一下的位置开新的
-                            commit_text_input(&mut ts, &objects, ann_field);
-                            ts.selected = None;
-                            ts.resize_cp = None;
-                            ts.text_input = Some((clamp_pt(here), String::new()));
-                        }
-                        _ => {
-                            // 三段优先级：① 落在已选对象的控制点上 → 抓那个角改形（T-004）；
-                            // ② 命中已有对象 → 抓起来整体拖 + 选中它（T-005 移动）；
-                            // ③ 都没落到 → 画新的（取消选中）。①②都先 begin_move 压一条撤销快照。
+                        Some(Tool::Select) => {
+                            // 鼠标工具三段：① 落在已选对象的控制点上 → 抓那个角改形（T-004）；
+                            // ② 命中任何既有对象（含铅笔线）→ 抓起来整体拖 + 选中它；
+                            // ③ 空白 → 取消选中。①②都先 begin_move 压一条撤销快照。
                             let grabbed_cp = ts.selected.and_then(|sel| {
                                 grab_control_point(
                                     &objects,
@@ -1368,8 +1401,8 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                                     ol.begin_move();
                                 }
                                 ts.resize_cp = Some(cp);
+                                ts.grab_press = true;
                             } else {
-                                // 先试命中已有对象：命中就抓起来拖（begin_move 压一条撤销快照）。
                                 let hit = point_to_px(ann_field, clamp_pt(here)).and_then(|pt| {
                                     objects.lock().ok().and_then(|ol| ol.hit(pt, 8.0))
                                 });
@@ -1380,20 +1413,96 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                                     ts.moving = Some(idx);
                                     ts.selected = Some(idx);
                                     ts.move_last = clamp_pt(here);
+                                    ts.grab_press = true;
                                 } else {
                                     ts.selected = None;
                                     ts.resize_cp = None;
-                                    ts.anchor = clamp_pt(here);
-                                    ts.last = ts.anchor;
-                                    match ts.tool {
-                                        Some(Tool::Pencil | Tool::Mosaic) => {
-                                            ts.stroke_points = vec![ts.anchor]
-                                        }
-                                        Some(Tool::Eraser) => ts.erase_points = vec![ts.anchor],
-                                        _ => {}
-                                    }
                                 }
                             }
+                            ts.dragging = true;
+                        }
+                        Some(Tool::Number) => {
+                            // 单击落序号＝画新的；**落在已有序号上不再叠下一个号**
+                            // （用户 2026-11-18："序号标放在已有的序号上无法创建下一个序号"）。
+                            ts.selected = None;
+                            ts.resize_cp = None;
+                            let on_serial =
+                                point_to_px(ann_field, clamp_pt(here)).is_some_and(|pt| {
+                                    objects.lock().is_ok_and(|ol| {
+                                        ol.hit(pt, 8.0).is_some_and(|i| {
+                                            matches!(ol.objects[i].shape, Shape::Serial { .. })
+                                        })
+                                    })
+                                });
+                            if !on_serial {
+                                stamp_number(&ts, &objects, ann_field, clamp_pt(here));
+                            }
+                        }
+                        Some(Tool::Text) => {
+                            // 上一条还没确认的先落
+                            commit_text_input(&mut ts, &objects, ann_field);
+                            // 三段（用户 2026-11-18："文本工具点击原来的，点一下是选中对象，
+                            // 选中后再点就是编辑"）：① 命中**已选中**的文字件 → 就地再编辑；
+                            // ② 命中未选中的文字件 → 选中；③ 其余 → 在这一点开新建输入。
+                            let hit = point_to_px(ann_field, clamp_pt(here))
+                                .and_then(|pt| objects.lock().ok().and_then(|ol| ol.hit(pt, 8.0)));
+                            let text_idx = hit.filter(|&i| {
+                                objects.lock().is_ok_and(|ol| {
+                                    matches!(ol.objects[i].shape, Shape::Text { .. })
+                                })
+                            });
+                            match text_idx {
+                                Some(i) if ts.selected == Some(i) => {
+                                    let edited = objects.lock().ok().and_then(|ol| {
+                                        let Shape::Text {
+                                            at,
+                                            text,
+                                            font_size,
+                                            color,
+                                        } = &ol.objects.get(i)?.shape
+                                        else {
+                                            return None;
+                                        };
+                                        // 编辑时粗细/颜色下拉改的就是这一件（REQ-006 选中改样式）：
+                                        // 把这件的字号/颜色反查回档位索引，让下拉显示当前档
+                                        ts.thickness_idx = TEXT_SIZE
+                                            .iter()
+                                            .position(|&t| {
+                                                (t * ann_field.scale().unwrap_or(1.0) - font_size)
+                                                    .abs()
+                                                    < 0.5
+                                            })
+                                            .unwrap_or(ts.thickness_idx);
+                                        ts.color_idx = PALETTE
+                                            .iter()
+                                            .position(|&c| c == *color)
+                                            .unwrap_or(ts.color_idx);
+                                        Some((*at, text.clone()))
+                                    });
+                                    if let Some((at_px, current)) = edited {
+                                        if let Some(pp) = px_to_point(ann_field, at_px) {
+                                            ts.selected = Some(i);
+                                            ts.editing_text = Some(i);
+                                            ts.text_input = Some((pp, current));
+                                            child.request_repaint();
+                                        }
+                                    }
+                                }
+                                Some(i) => {
+                                    ts.selected = Some(i);
+                                    ts.resize_cp = None;
+                                }
+                                None => {
+                                    ts.selected = None;
+                                    ts.resize_cp = None;
+                                    ts.text_input = Some((clamp_pt(here), String::new()));
+                                }
+                            }
+                        }
+                        _ => {
+                            // 纯绘制件（框/箭头/直线/铅笔/马赛克/橡皮）：按下**永远只起笔**，
+                            // 命中抓取已归鼠标工具——橡皮那一下也因此不再误拖对象。
+                            begin_stroke(&mut ts);
                             ts.dragging = true;
                         }
                     }
@@ -1433,11 +1542,12 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                 ts.dragging = false;
                 let a = ts.anchor;
                 let b = clamp_pt(here);
-                // 收口顺序：改形 / 整体拖动都只收尾（begin_move 已压快照、几何已逐帧改好，
-                // **保留 selected** 让控制点继续常显）；两者都没发生才落到"画新的"那一大段。
-                let resized = ts.resize_cp.take().is_some();
-                let moved = ts.moving.take().is_some();
-                if resized || moved {
+                // 收口顺序：抓取那一段（改形或整体拖动）只收尾——begin_move 已压快照、几何已
+                // 逐帧改好，**保留 selected** 让控制点继续常显；其余落到"画新的"那一大段。
+                let grabbed = std::mem::take(&mut ts.grab_press);
+                ts.resize_cp = None;
+                ts.moving = None;
+                if grabbed {
                     // 位置/形状已在拖拽中逐帧改完，这里不重复动对象列表。
                 } else if let (Some(pa), Some(pb)) =
                     (point_to_px(ann_field, a), point_to_px(ann_field, b))
@@ -1754,10 +1864,11 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                                         commit_text_input(&mut ts, &objects, ann_field);
                                         ts.tool = if ts.tool == Some(t) { None } else { Some(t) };
                                         ts.dragging = false;
-                                        // 切工具 = 换手上要画的活，选中态与在拖的控制点一并作废，
+                                        // 切工具 = 换手上要画的活，选中态、控制点与抓取标记一并作废，
                                         // 否则上一件的控制点会跟着新工具浮在画面上。
                                         ts.selected = None;
                                         ts.resize_cp = None;
+                                        ts.grab_press = false;
                                         continue;
                                     }
                                     // 确认必须带上**这扇窗自己的框**：主窗不用再猜是哪块屏
@@ -1870,6 +1981,8 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
 /// 栏里不放「取消」（esc 与右键承担）。加一颗要改这张表，宽度测试与形状核查会先响。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BarIcon {
+    /// 鼠标/选择（二次编辑唯一入口，排在最前）
+    Select,
     /// 画框（标注工具；再点一次或 esc 退出）
     Rect,
     /// 带箭头的线
@@ -1892,7 +2005,8 @@ pub enum BarIcon {
     Save,
 }
 
-pub const BAR_ICONS: [BarIcon; 11] = [
+pub const BAR_ICONS: [BarIcon; 12] = [
+    BarIcon::Select,
     BarIcon::Rect,
     BarIcon::Arrow,
     BarIcon::Line,
@@ -1941,6 +2055,21 @@ fn icon_button(ui: &mut egui::Ui, icon: BarIcon, active: bool) -> egui::Response
         )
     };
     match icon {
+        BarIcon::Select => {
+            // 鼠标光标线稿（二次编辑唯一入口，排最前）：经典箭头指针轮廓，画进公共框。
+            // 轮廓在尾柄处是凹的——不许用 convex_polygon（填充按凸包算，尾弯会被盖成实心），
+            // 用闭合折线描边，不填实，与整排线稿同一语言。
+            let poly = [
+                p(0.22, 0.06),
+                p(0.80, 0.52),
+                p(0.52, 0.55),
+                p(0.64, 0.92),
+                p(0.46, 0.92),
+                p(0.36, 0.58),
+                p(0.22, 0.70),
+            ];
+            painter.add(egui::Shape::closed_line(poly.into_iter().collect(), stroke));
+        }
         BarIcon::Rect => {
             // 方框线稿：与它落下去的形状同一个读法
             painter.rect_stroke(
@@ -2062,12 +2191,17 @@ fn icon_button(ui: &mut egui::Ui, icon: BarIcon, active: bool) -> egui::Response
         }
     }
     let tip = match icon {
+        BarIcon::Select => "选中、拖动、改大小、改粗细颜色、Delete 删除——都在这件工具下做",
         BarIcon::Rect => "在截图上画框（再点一次或按 esc 退出）",
         BarIcon::Arrow => "画带箭头的线（再点一次或按 esc 退出）",
         BarIcon::Line => "画直线（再点一次或按 esc 退出）",
         BarIcon::Pencil => "自由绘制（再点一次或按 esc 退出）",
-        BarIcon::Number => "点一下落一个序号，自动加一（再点一次或按 esc 退出）",
-        BarIcon::Text => "点一下输入文字，回车落下去（再点一次或按 esc 退出）",
+        BarIcon::Number => {
+            "点一下落一个序号，自动加一；落在已有序号上不再叠号（再点一次或按 esc 退出）"
+        }
+        BarIcon::Text => {
+            "点空白输入文字；点已写好的字＝选中，选中后再点＝就地编辑（再点一次或按 esc 退出）"
+        }
         BarIcon::Mosaic => "拖一块区域打码（再点一次或按 esc 退出）",
         BarIcon::Eraser => "擦掉画上去的痕迹（再点一次或按 esc 退出）",
         BarIcon::Check => "钉到屏幕上（与按回车相同）",
@@ -2917,20 +3051,23 @@ mod tests {
         );
     }
 
-    /// 动作条十一颗：前八颗是工具（框/箭头/直线/铅笔/序号/文字/马赛克/橡皮），
+    /// 动作条十二颗：**第 0 颗是鼠标/选择**（二次编辑唯一入口，用户 2026-11-18 裁定排最前），
+    /// 1..9 是八件绘制工具（框/箭头/直线/铅笔/序号/文字/马赛克/橡皮），
     /// 后三颗复制/保存/对勾——**对勾在最后**（用户 2026-11-17 裁定）。
     #[test]
     fn the_bar_lists_eight_tools_then_copy_save_check() {
-        assert_eq!(BAR_ICONS.len(), 11);
-        assert_eq!(BAR_ICONS[10], BarIcon::Check, "对勾必须排在最后");
-        for icon in &BAR_ICONS[..8] {
+        assert_eq!(BAR_ICONS.len(), 12);
+        assert_eq!(BAR_ICONS[11], BarIcon::Check, "对勾必须排在最后");
+        assert_eq!(BAR_ICONS[0], BarIcon::Select, "鼠标/选择必须排最前");
+        assert_eq!(tool_of(BAR_ICONS[0]), Some(Tool::Select));
+        for icon in &BAR_ICONS[..9] {
             assert!(tool_of(*icon).is_some(), "{icon:?} 必须是工具");
         }
-        assert_eq!(tool_of(BAR_ICONS[4]), Some(Tool::Number));
-        assert_eq!(tool_of(BAR_ICONS[5]), Some(Tool::Text));
-        assert_eq!(tool_of(BAR_ICONS[6]), Some(Tool::Mosaic));
-        assert_eq!(tool_of(BAR_ICONS[7]), Some(Tool::Eraser));
-        for icon in &BAR_ICONS[8..] {
+        assert_eq!(tool_of(BAR_ICONS[5]), Some(Tool::Number));
+        assert_eq!(tool_of(BAR_ICONS[6]), Some(Tool::Text));
+        assert_eq!(tool_of(BAR_ICONS[7]), Some(Tool::Mosaic));
+        assert_eq!(tool_of(BAR_ICONS[8]), Some(Tool::Eraser));
+        for icon in &BAR_ICONS[9..] {
             assert!(tool_of(*icon).is_none(), "{icon:?} 是出口动作，不是工具");
         }
     }
@@ -3001,6 +3138,59 @@ mod tests {
         commit_text_input(&mut ts2, &objects, field);
         assert!(ts2.text_input.is_none(), "空白也要关输入");
         assert_eq!(objects.lock().unwrap().revision, 1, "空白不许落层");
+    }
+
+    /// **二次编辑走就地**：`editing_text` 指着一件已存在的文字时，commit 改内容不新建，
+    /// 件数与位置不动、撤销能找回旧内容（用户 2026-11-18："选中后再点就是编辑"）。
+    #[test]
+    fn editing_an_existing_text_replaces_it_in_place() {
+        let Ok(_m) = FileMetrics::open() else { return };
+        let field = Field::new(
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(200.0, 100.0)),
+            vec2(200.0, 100.0),
+        );
+        let objects = std::sync::Arc::new(std::sync::Mutex::new(ObjectList::new()));
+        {
+            let mut ol = objects.lock().unwrap();
+            ol.push(AnnoObject {
+                shape: Shape::Text {
+                    at: (20.0, 20.0),
+                    text: "旧".to_string(),
+                    font_size: 22.0,
+                    color: PALETTE[0],
+                },
+                erased: vec![],
+            });
+        }
+        let mut ts = ToolState {
+            tool: Some(Tool::Text),
+            selected: Some(0),
+            editing_text: Some(0),
+            text_input: Some((pos2(10.0, 10.0), "新内容".to_string())),
+            ..ToolState::default()
+        };
+        commit_text_input(&mut ts, &objects, field);
+        assert!(
+            ts.text_input.is_none() && ts.editing_text.is_none(),
+            "编辑完两头都关"
+        );
+        let ol = objects.lock().unwrap();
+        assert_eq!(ol.objects.len(), 1, "就地改，不许多出一件");
+        match &ol.objects[0].shape {
+            Shape::Text { at, text, .. } => {
+                assert_eq!(text, "新内容");
+                assert_eq!(*at, (20.0, 20.0), "位置用原来那件的，不按输入框落点挪");
+            }
+            _ => unreachable!(),
+        }
+        drop(ol);
+        // 撤销把旧内容找回来
+        objects.lock().unwrap().undo();
+        let ol = objects.lock().unwrap();
+        match &ol.objects[0].shape {
+            Shape::Text { text, .. } => assert_eq!(text, "旧", "一次编辑＝一条撤销"),
+            _ => unreachable!(),
+        }
     }
 
     /// **形状核查：工具手势全走 point_to_px 漏斗**，不许再有点坐标直喂层函数的旁路

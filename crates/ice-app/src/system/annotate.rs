@@ -892,6 +892,23 @@ impl ObjectList {
         true
     }
 
+    /// 就地改一件文字的内容（二次编辑）：位置/字号/颜色都不动，只换字。
+    /// 一次改＝一条撤销；下标越界或那件不是文字都返回 false、不压快照。
+    pub fn set_text(&mut self, idx: usize, text: String) -> bool {
+        let Some(obj) = self.objects.get(idx) else {
+            return false;
+        };
+        if !matches!(obj.shape, Shape::Text { .. }) {
+            return false;
+        }
+        self.snapshot();
+        if let Shape::Text { text: t, .. } = &mut self.objects[idx].shape {
+            *t = text;
+        }
+        self.touch();
+        true
+    }
+
     /// 改选中对象样式（一次改＝一条撤销）：只在**真的会改**时才压快照，避免空点击吃撤销条数。
     /// width 语义由 shape 自己认（文字＝字号、其余＝线宽、序号/马赛克忽略 width）。
     pub fn restyle(&mut self, idx: usize, width: f32, color: [u8; 4]) -> bool {
@@ -2084,5 +2101,45 @@ mod tests {
         let entries_before = ol.undo.len();
         assert!(!ol.restyle(0, 2.0, RED), "同值不该改");
         assert_eq!(ol.undo.len(), entries_before, "同值不吃撤销条数");
+    }
+
+    /// REQ-006/T-005：文字二次编辑＝就地换内容，位置/字号/颜色不动，一次＝一条撤销；非文字件不许改。
+    #[test]
+    fn set_text_edits_in_place_and_undoes() {
+        let mut ol = ObjectList::new();
+        ol.push(AnnoObject {
+            shape: Shape::Text {
+                at: (30.0, 40.0),
+                text: "旧字".into(),
+                font_size: 22.0,
+                color: RED,
+            },
+            erased: vec![],
+        });
+        assert!(ol.set_text(0, "新字".into()));
+        match &ol.objects[0].shape {
+            Shape::Text {
+                at,
+                text,
+                font_size,
+                color,
+            } => {
+                assert_eq!(text, "新字");
+                assert_eq!(*at, (30.0, 40.0), "位置不动");
+                assert_eq!(*font_size, 22.0, "字号不动");
+                assert_eq!(*color, RED, "颜色不动");
+            }
+            _ => unreachable!(),
+        }
+        assert!(ol.undo());
+        match &ol.objects[0].shape {
+            Shape::Text { text, .. } => assert_eq!(text, "旧字", "撤销找回旧内容"),
+            _ => unreachable!(),
+        }
+        // 非文字件：false 且不压快照
+        ol.push_serial((1.0, 1.0), 10.0, RED);
+        let entries = ol.undo.len();
+        assert!(!ol.set_text(1, "x".into()), "序号件不是文字，不许 set_text");
+        assert_eq!(ol.undo.len(), entries, "失败不压快照");
     }
 }
