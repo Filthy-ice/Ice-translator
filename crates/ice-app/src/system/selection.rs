@@ -515,7 +515,17 @@ fn label_width(ui: &egui::Ui, sel: &Selection, field: &Field) -> f32 {
     })
 }
 
+/// 一块矩形在**整屏光栅**里对应的 uv（0..1）。背景亮回来、悬停亮窗、标注层三处都从这里取，
+/// 各写一份除法迟早分岔——而分岔出来的形状就是"亮的那块和裁出来的那块差几像素"。
+fn uv_of(rect: Rect, points: Vec2) -> Rect {
+    Rect::from_min_max(
+        Pos2::new(rect.min.x / points.x, rect.min.y / points.y),
+        Pos2::new(rect.max.x / points.x, rect.max.y / points.y),
+    )
+}
+
 // 三条常量的边界钉在**编译期**：写成运行期断言会被判"常量比较恒真"而形同虚设，
+
 // 它要的效果从来不是"跑一下看看"，是"谁改坏了就编译不过"。
 /// 压暗不许等于"没压"(255)，也不许等于"看不见原图"(0)；具体档位由走查 W-6.2 定（Q-005）。
 const _: () = assert!(DIM >= 60 && DIM <= 200);
@@ -1287,10 +1297,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         // 认出的那扇窗：按原亮度亮出来 + 一圈强调色边。**不画把手**——它不是给用户调的，
         // 单击就整扇拿下（画了把手反而像在说"你可以拖它"）。
         if let (None, Some(rect)) = (next.rect, hover) {
-            let uv = Rect::from_min_max(
-                Pos2::new(rect.min.x / points.x, rect.min.y / points.y),
-                Pos2::new(rect.max.x / points.x, rect.max.y / points.y),
-            );
+            let uv = uv_of(rect, points);
             ui.painter().image(texture, rect, uv, egui::Color32::WHITE);
             ui.painter().rect_stroke(
                 rect,
@@ -1301,10 +1308,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         }
         // 选区那块按原亮度 + 白边 + 八个把手
         if let Some(rect) = next.rect {
-            let uv = Rect::from_min_max(
-                Pos2::new(rect.min.x / points.x, rect.min.y / points.y),
-                Pos2::new(rect.max.x / points.x, rect.max.y / points.y),
-            );
+            let uv = uv_of(rect, points);
             ui.painter().image(texture, rect, uv, egui::Color32::WHITE);
             ui.painter().rect_stroke(
                 rect,
@@ -1326,6 +1330,11 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         // 空层不传纹理也不画——没动工具时这一扇与现状逐像素同（REQ-001）。
         // hide=正在二次编辑的那件文字：它的内容已经显示在输入框里，渲染层再画一遍
         // 就是用户拍的"对象里再开一层对象、字叠字"（重影）。
+        //
+        // **按选区裁**（用户 2026-11-19 抓到）：箭头画到选区外、再把选框缩小，框外那一截在
+        // 遮罩里照旧显示，可钉住之后的成品里只剩框内那一截——看到的不等于拿到的。
+        // 光栅是整屏的，对象本体一个不删：只画选区那块 uv，所以选框再放大，那一截又回来。
+        // 没选区时不画这一层（那种时刻框都没谈得上"框外"）。
         if let Some(tex) = annotation_texture(
             &child,
             display,
@@ -1334,12 +1343,10 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
             &frame,
             ts.editing_text,
         ) {
-            ui.painter().image(
-                tex,
-                full,
-                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                egui::Color32::WHITE,
-            );
+            if let Some(rect) = next.rect {
+                ui.painter()
+                    .image(tex, rect, uv_of(rect, points), egui::Color32::WHITE);
+            }
         }
 
         // 键盘：esc 取消、回车确认、command+c／ctrl+c 复制这一张。收不收得到取决于应用是否前台——
@@ -3738,6 +3745,51 @@ mod tests {
             small_main.min.y > 260.0 + GAP - 0.001,
             "这格下方外侧放得下，仍应在选区下方外侧，不许跑到框里去"
         );
+    }
+
+    /// 标注层**按选区裁**（用户 2026-11-19 抓到："我画了个箭头，然后缩小截图框，超出截图框的
+    /// 箭头竟然还存在！不过固定后就没有了，只剩一截"）——那就是"看到的≠拿到的"。
+    /// 几何与代码形状各钉一条：uv 只有一处算，满幅 uv 只许留给压暗那一层。
+    #[test]
+    fn the_annotation_layer_is_clipped_to_the_crop() {
+        let points = Vec2::new(1920.0, 1080.0);
+        assert_eq!(
+            uv_of(
+                Rect::from_min_max(pos2(0.0, 0.0), pos2(1920.0, 1080.0)),
+                points
+            ),
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            "整屏那块就是满幅，裁切不许动它"
+        );
+        assert_eq!(
+            uv_of(
+                Rect::from_min_max(pos2(0.0, 0.0), pos2(960.0, 540.0)),
+                points
+            ),
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(0.5, 0.5)),
+            "半块给半块的比例"
+        );
+        let mid = uv_of(
+            Rect::from_min_max(pos2(300.0, 200.0), pos2(800.0, 600.0)),
+            points,
+        );
+        assert!(
+            (mid.min.x - 300.0 / 1920.0).abs() < 1e-6 && (mid.max.y - 600.0 / 1080.0).abs() < 1e-6,
+            "框在中部取的是那一片的分数，不是满幅"
+        );
+
+        let body = crate::system::implementation_lines(include_str!("selection.rs"));
+        assert!(
+            body.contains(".image(tex, rect, uv_of(rect, points), egui::Color32::WHITE)"),
+            "标注层必须画在选区那块、只取选区那段 uv"
+        );
+        assert_eq!(
+            body.matches("Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0))")
+                .count(),
+            1,
+            "满幅 uv 只许出现在压暗那一层（背景与标注都按选区取）"
+        );
+        assert_eq!(body.matches("fn uv_of").count(), 1, "uv 的除法只有一处");
     }
 
     /// 第二颗的**宽度算式与摆放它的版式同一口径**：三颗下拉横排＝三颗宽 + 两条颗间缝 + 两端留白。
