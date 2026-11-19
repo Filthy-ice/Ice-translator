@@ -708,6 +708,11 @@ struct ToolState {
     /// 正在**二次编辑**的既有文字对象下标（文字工具：选中后再点进入）：输入确认时
     /// 就地改这一件的内容（set_text），不再新建。`None` = 这条输入是在新建。
     editing_text: Option<usize>,
+    /// 鼠标工具这按落在**没有对象**的地方：整段交给选框状态机（框内拖=挪整框、
+    /// 把手=调大小、空白=画新框、空白单击=旧框还回）——用户 2026-11-19 要
+    /// "再按鼠标工具、框外空白处按住拖——整个选框跟着挪"。按住期间逐帧走
+    /// [`Selection::drag`]，松手走 [`Selection::release`]。
+    crop_moving: bool,
 }
 
 /// 控制点抓取半径与画出的方块边长（点空间）：抓取比画的大一点，好按不准也抓得住。
@@ -733,6 +738,7 @@ impl Default for ToolState {
             resize_cp: None,
             grab_press: false,
             editing_text: None,
+            crop_moving: false,
         }
     }
 }
@@ -1386,7 +1392,9 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                         Some(Tool::Select) => {
                             // 鼠标工具三段：① 落在已选对象的控制点上 → 抓那个角改形（T-004）；
                             // ② 命中任何既有对象（含铅笔线）→ 抓起来整体拖 + 选中它；
-                            // ③ 空白 → 取消选中。①②都先 begin_move 压一条撤销快照。
+                            // ③ 没有对象的地方 → 整段交回选框状态机（挪整框/调把手/画新框），
+                            //    空白单击由 release 把旧框原样还回（不触发认窗——那是选区态的事）。
+                            // ①②都先 begin_move 压一条撤销快照。
                             let grabbed_cp = ts.selected.and_then(|sel| {
                                 grab_control_point(
                                     &objects,
@@ -1417,6 +1425,10 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                                 } else {
                                     ts.selected = None;
                                     ts.resize_cp = None;
+                                    // ③ 这一按归选框状态机管（用户 2026-11-19 点名要的效果）
+                                    next.press(&field, here, HANDLE_RADIUS);
+                                    ts.crop_moving = true;
+                                    changed = true;
                                 }
                             }
                             ts.dragging = true;
@@ -1511,7 +1523,11 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
             // 拖拽中：抓着的控制点→逐帧改形（T-004）；抓着的既有对象→逐帧平移；铅笔/橡皮→累积点。
             if ts.dragging && ui.input(|i| i.pointer.button_down(egui::PointerButton::Primary)) {
                 let to = clamp_pt(here);
-                if let (Some(sel), Some(cp)) = (ts.selected, ts.resize_cp) {
+                if ts.crop_moving {
+                    // 鼠标工具抓着选框：挪框/调大小逐帧走选区那台已被真机验证的状态机
+                    next.drag(&field, to);
+                    changed = true;
+                } else if let (Some(sel), Some(cp)) = (ts.selected, ts.resize_cp) {
                     // 改形：手上那点换成物理像素，把 selected 对象的第 cp 个控制点拖过去
                     // （begin_move 已在按下那帧压过快照，这里逐帧改不再压）。
                     if let Some(p) = point_to_px(ann_field, to) {
@@ -1543,11 +1559,17 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                 let a = ts.anchor;
                 let b = clamp_pt(here);
                 // 收口顺序：抓取那一段（改形或整体拖动）只收尾——begin_move 已压快照、几何已
-                // 逐帧改好，**保留 selected** 让控制点继续常显；其余落到"画新的"那一大段。
+                // 逐帧改好，**保留 selected** 让控制点继续常显；抓着选框那一段在这一格把
+                // 逐帧算好的框正式交还状态机（release 顺带最后一次 drag，空白单击还旧框）；
+                // 两者都没发生才落到"画新的"那一大段。
+                let cropping = std::mem::take(&mut ts.crop_moving);
                 let grabbed = std::mem::take(&mut ts.grab_press);
                 ts.resize_cp = None;
                 ts.moving = None;
-                if grabbed {
+                if cropping {
+                    next.release(&field, here);
+                    changed = true;
+                } else if grabbed {
                     // 位置/形状已在拖拽中逐帧改完，这里不重复动对象列表。
                 } else if let (Some(pa), Some(pb)) =
                     (point_to_px(ann_field, a), point_to_px(ann_field, b))
@@ -1864,11 +1886,13 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                                         commit_text_input(&mut ts, &objects, ann_field);
                                         ts.tool = if ts.tool == Some(t) { None } else { Some(t) };
                                         ts.dragging = false;
-                                        // 切工具 = 换手上要画的活，选中态、控制点与抓取标记一并作废，
+                                        // 切工具 = 换手上要画的活，选中态、控制点、抓取标记与
+                                        // 抓着选框那一段一并作废，
                                         // 否则上一件的控制点会跟着新工具浮在画面上。
                                         ts.selected = None;
                                         ts.resize_cp = None;
                                         ts.grab_press = false;
+                                        ts.crop_moving = false;
                                         continue;
                                     }
                                     // 确认必须带上**这扇窗自己的框**：主窗不用再猜是哪块屏
@@ -3029,8 +3053,13 @@ mod tests {
         );
     }
 
-    /// **形状核查：工具态与选区态互斥**——选区手势整支包在 `ts.tool.is_none()` 里，
-    /// 工具手势那一支不碰 `next.rect`（REQ-006 的默认不变就靠这个分离）。
+    /// **形状核查：绘制工具与选区互斥；鼠标工具是唯一被允许接回选框的工具态**。
+    /// 背景：REQ-006 的"默认不变"要求八件绘制工具的手势绝不碰 `next`（选框）；
+    /// 而用户 2026-11-19 点名要"鼠标工具在框外空白按住拖——整个选框跟着挪"，
+    /// 所以互斥从"工具态一律不碰"收窄成"只有 Tool::Select 那一段可以整段委托给
+    /// 选框状态机（press/drag/release 同一台、不旁路几何）"。这条判据用**段切**表达：
+    /// ① `Some(Tool::Select) => {` 到 `Some(Tool::Number) => {` 之间允许且必须出现
+    ///    `next.press/drag/release` 各一次（委托在）；② 其余工具分支整段不许出现 `next.`。
     #[test]
     fn tool_gestures_and_selection_gestures_are_mutually_exclusive() {
         let body = crate::system::implementation_lines(include_str!("selection.rs"));
@@ -3038,16 +3067,58 @@ mod tests {
             body.contains("if ts.tool.is_none() {"),
             "选区手势只在没有激活工具时走"
         );
-        let from = body
-            .find("ts.anchor = clamp_pt(here)")
-            .expect("工具态那一支得有出处");
+        // ① 鼠标工具那一段：整段委托给选框状态机，三拍齐
+        let sel_from = body
+            .find("Some(Tool::Select) => {")
+            .expect("Select 分支得有出处");
+        let sel_to = body
+            .find("Some(Tool::Number) => {")
+            .expect("Number 分支得有出处");
+        let select_branch = &body[sel_from..sel_to];
+        assert!(
+            select_branch.contains("next.press(&field, here, HANDLE_RADIUS)")
+                && select_branch.contains("ts.crop_moving = true"),
+            "鼠标工具落在无对象处必须整段委托选框状态机（挪框/调大小/画新框走已验证的那台）"
+        );
+        // ② 其余区域（Number 分支起到写回前）：这里既有绘制工具的收口，也有**共享**的
+        //    拖拽/松手块（Select 抓框的 drag/release 就住在共享块里）。所以判据不是"整段
+        //    不许碰选框"，而是：`next.press` 一次都不许出现（按下分派只在 Select 段里），
+        //    而 drag/release 各只能出现一次、且必须紧跟在各自的门之后——门掉了就等于
+        //    绘制工具也会挪框，那才是这次改动最不该犯的事。
         let to = body
             .find("if ts != tool_before")
             .expect("工具态写回得有出处");
-        let tool_branch = &body[from..to];
+        let draw_tools = &body[sel_to..to];
         assert!(
-            !tool_branch.contains("next.press") && !tool_branch.contains("next.drag"),
-            "工具手势不许进选区状态机"
+            !draw_tools.contains("next.press"),
+            "绘制工具区不许按下选框状态机（按下委托只归 Select 段）"
+        );
+        // 按行核对"门→那一拍"的相邻关系（不靠缩进空格数，改动重排不会误伤）
+        let lines: Vec<&str> = draw_tools.lines().map(str::trim).collect();
+        let gated_next_line = |gate: &str, call: &str| -> bool {
+            lines
+                .iter()
+                .position(|l| *l == gate)
+                .and_then(|i| lines.get(i + 1))
+                .is_some_and(|n| n.starts_with(call))
+        };
+        assert!(
+            gated_next_line("if ts.crop_moving {", "next.drag(&field, to);"),
+            "选框拖动必须紧跟在 crop_moving 门后（门掉了＝绘制工具也会挪框）"
+        );
+        assert!(
+            gated_next_line("if cropping {", "next.release(&field, here);"),
+            "选框松手必须紧跟在 cropping 门后"
+        );
+        assert_eq!(
+            draw_tools.matches("next.drag(").count(),
+            1,
+            "共享块里只该有一处选框拖动"
+        );
+        assert_eq!(
+            draw_tools.matches("next.release(").count(),
+            1,
+            "共享块里只该有一处选框松手"
         );
     }
 
