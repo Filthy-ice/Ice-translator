@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "id": "CHG-018",
+  "title": "遮罩文字标注支持多行：回车换行、失焦落字，落墨按行排版",
+  "version": "v0.1",
+  "status": "SPEC_REVIEW",
+  "kind": "feature",
+  "repos": [
+    "ice-translator"
+  ],
+  "questions": [
+    {
+      "id": "Q-001",
+      "blocking": false,
+      "question": "esc 是「取消这条输入、不落字」还是「也落字」？用户只说了「失焦时落字」。",
+      "resolution": "默认：esc=取消、不落字，且仍按现有四层顺序（输入→取消选中→退工具→退遮罩）不退遮罩。理由：多行写坏了得有反悔路径，否则只能落下去再 Delete。要 esc 也落字一句改口",
+      "source": "用户 2026-11-19 AskUserQuestion 原话「回车换行，失焦时落字」（未提 esc）"
+    },
+    {
+      "id": "Q-002",
+      "blocking": false,
+      "question": "一行字特别长（超过选区宽/屏宽）怎么处理？",
+      "resolution": "默认：不自动折行——落墨一行到底，输入框宽度按最宽行给并夹在屏内（夹住时右缘让开，同 patch151 药丸那条保护的做法）。要做「按宽度自动折行」属另一种排版，另开需求",
+      "source": "用户 2026-11-19 选项里明确排除「按宽度自动折行」，选了「回车换行，失焦时落字」"
+    },
+    {
+      "id": "Q-003",
+      "blocking": false,
+      "question": "标注的行距要不要跟主界面 line_spacing 配置联动？",
+      "resolution": "默认：不联动，行高用 FileMetrics::line_height(font_size)（与序号落墨同源）。理由：那是主界面正文行距，混用会让标注观感跟着主题跑；要联动一句改口",
+      "source": "本包 design HYPOTHESIS 行；ice-vision/src/typeset.rs:95 line_height 为现成接口"
+    }
+  ],
+  "history": [
+    {
+      "at": "2026-11-19T07:02:08+00:00",
+      "action": "new",
+      "detail": "本地草稿"
+    },
+    {
+      "at": "2026-11-19T07:04:52+00:00",
+      "action": "transition",
+      "detail": "CLARIFIED"
+    },
+    {
+      "at": "2026-11-19T07:04:52+00:00",
+      "action": "transition",
+      "detail": "SPEC_REVIEW"
+    }
+  ],
+  "approval": null,
+  "plan_hash": null
+}

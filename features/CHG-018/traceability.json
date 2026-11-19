@@ -1,0 +1,175 @@
+{
+  "baseline": {
+    "change": "CHG-018",
+    "version": "v0.1",
+    "spec_hash": null
+  },
+  "design": [
+    {
+      "requirement": "REQ-001",
+      "section": "## REQ-001 实现与验证"
+    },
+    {
+      "requirement": "REQ-002",
+      "section": "## REQ-002 实现与验证"
+    },
+    {
+      "requirement": "REQ-003",
+      "section": "## REQ-003 实现与验证"
+    },
+    {
+      "requirement": "REQ-004",
+      "section": "## REQ-004 实现与验证"
+    },
+    {
+      "requirement": "REQ-005",
+      "section": "## REQ-005 实现与验证"
+    },
+    {
+      "requirement": "REQ-006",
+      "section": "## REQ-006 实现与验证"
+    }
+  ],
+  "verifications": [
+    {
+      "id": "V-001",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "ice-app"
+      ],
+      "note": "本包定向无头：单行文字落墨与现状逐像素相同（H1）；多行行高=行数×line_height、宽=最宽行、空行占一行；全空白/全换行不落对象；点在第二行命中、顶优先仍按列表序；Enter 不再 commit、三条失焦路径各只 commit 一次、esc 取消不落字且不退出遮罩、无输入时 Enter 仍确认；multiline 高度随行数增且 input_rect 覆盖末行；再编辑保留换行、set_text 一次=一条撤销、undo 退回、改成空白不动原件"
+    },
+    {
+      "id": "V-002",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "cargo",
+        "test",
+        "--workspace"
+      ],
+      "note": "全量回归：CHG-016 对象模型/撤销/控制点/判据表、CHG-017 线样式与每工具样式、翻译链与贴图侧都不许被本包碰坏"
+    },
+    {
+      "id": "V-003",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "cargo",
+        "clippy",
+        "--workspace",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "note": "零告警（多行排版最易留未用变量与克隆冗余）"
+    },
+    {
+      "id": "V-004",
+      "requirements": [
+        "REQ-006"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "cargo",
+        "tree",
+        "-p",
+        "ice-app",
+        "-e",
+        "normal"
+      ],
+      "note": "依赖零增量：本包不许新增 crate 名；同时人工核对 config.toml 结构零新增键（行距联动按 Q-003 默认不做）"
+    },
+    {
+      "id": "V-005",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "./sdd",
+        "scan"
+      ],
+      "note": "敏感信息与公开纪律扫描（含第三方产品名不许出现在仓内可见文件）"
+    },
+    {
+      "id": "V-006",
+      "requirements": [
+        "REQ-001",
+        "REQ-003",
+        "REQ-006"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "bash",
+        "-c",
+        "grep -c 'singleline' crates/ice-app/src/system/selection.rs; grep -c \"split('\\\\\\\\n')\" crates/ice-app/src/system/annotate.rs; grep -c 'fn text_layout' crates/ice-app/src/system/annotate.rs"
+      ],
+      "note": "形状核查：singleline 彻底消失（残留=控件没真改）、换行按 split('\\n') 而不是 lines()（后者吞尾空行）、排版几何只有一个 text_layout 定义被落墨/命中/包围盒三处消费（三处各算=回归温床）；Enter 分支里不许再出现 commit_text_input"
+    },
+    {
+      "id": "V-007",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006"
+      ],
+      "repo": "ice-translator",
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "required": true,
+      "note": "W-18.1..W-18.4 用户真机：①回车只换行不落字，切工具/点框外/按对勾都把字落下且不双落、esc 取消不落字且不误退遮罩；②多行观感（行距是否舒服、长行不自动折行、输入框夹在屏内不压药丸、只有一层框）；③点在第二行能选中、能拖、能 Delete、能改样式；④再编辑保留换行、undo 退回；⑤单行文字与以前逐像素一样。观感与手感只有用户眼睛能判，不许拿日志或无头用例冒充。停止条件：单行漂移=1、必须改共享排版件=2、三条失焦路径打架丢字或双落=3、真机报缺陷=4，都回来报"
+    }
+  ]
+}
