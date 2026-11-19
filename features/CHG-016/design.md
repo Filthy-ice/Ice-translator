@@ -1,6 +1,6 @@
 Change: CHG-016
 Version: v0.2
-Spec-Hash: ad080bea546cf52a6a2fb3606a690e144d40cc5f800b8790ea332758ab8873ae
+Spec-Hash: 80b0479f8b401dc96a83af44c9f2d3d50fd9a65585bed6287e6f97ef24ebf346
 
 # CHG-016 · Design
 

@@ -3,7 +3,7 @@
   "id": "CHG-016",
   "title": "标注对象模型：可选中二次编辑、全控制点、跨重启持久化（对齐 某截图工具，取代 CHG-014/015 像素层）",
   "version": "v0.2",
-  "status": "APPROVED",
+  "status": "IMPLEMENTING",
   "kind": "feature",
   "repos": [
     "ice-translator"
@@ -174,6 +174,25 @@
           "ice-translator": "main"
         }
       }
+    },
+    {
+      "at": "2026-11-19T03:03:43+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-016",
+        "version": "v0.2",
+        "spec_hash": "80b0479f8b401dc96a83af44c9f2d3d50fd9a65585bed6287e6f97ef24ebf346"
+      }
+    },
+    {
+      "at": "2026-11-19T03:03:44+00:00",
+      "action": "seal-plan",
+      "detail": "59ba9432cd64b0118aff80803839a8a63e6360fd8e30934c34b46e743f0d207f"
+    },
+    {
+      "at": "2026-11-19T03:03:44+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
     }
   ],
   "approval": {
@@ -189,5 +208,5 @@
       "ice-translator": "main"
     }
   },
-  "plan_hash": null
+  "plan_hash": "59ba9432cd64b0118aff80803839a8a63e6360fd8e30934c34b46e743f0d207f"
 }
