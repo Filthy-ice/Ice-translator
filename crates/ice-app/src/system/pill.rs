@@ -167,7 +167,8 @@ pub fn size_command(previous: Option<Vec2>, now: Vec2) -> Option<Vec2> {
 ///
 /// 纯函数，无头可断言：贴图窗（收起带子后）就是图片那一块，所以 `outer_rect` 即锚点；
 /// 上下读共用件 `bar::side`（与遮罩同一套翻转判据），默认在图片**下方 3pt**、放不下翻**上方**；
-/// 水平这维贴图这颗**靠右对齐**（药丸右边缘贴图片右边缘），不居中（居中是遮罩那颗的样子，两者分开）。
+/// 水平这维贴图这颗**靠右对齐**（药丸右边缘贴图片右边缘）。遮罩那颗 2026-11-19 也从居中改成同一口径，
+/// 但两条各自算矩形（这条不用 `bar::rect`），改一条不许顺带动另一条。
 /// 窗左上角 = 药丸本体左上角再让出一格阴影留白。**只读 `outer_rect` 的几何、只调纯函数**，
 /// 不许出现坐标字段读写（design REQ-004 把这条写成形状核查）。
 ///
@@ -182,7 +183,8 @@ pub fn pill_window_pos(outer_rect: Rect, screen: Rect, hint: bool) -> egui::Pos2
         bar::BarSide::Above => outer_rect.min.y - bar::GAP - assembly.y,
     };
     // 水平：贴图这颗**靠右**——药丸右边缘贴图片右边缘（某截图工具 那种操作条落图下方靠右），
-    // 左边 = 图右缘 − 药丸宽。**不居中**（居中是遮罩那颗的已批准样子，两者分开，`bar::rect` 不改）。
+    // 左边 = 图右缘 − 药丸宽。这条自己算，不走 `bar::rect`（那条 2026-11-19 也改成靠右了，
+    // 但两颗药丸的宽度构成不同——贴图末颗是定宽文字按钮、遮罩末颗是变宽尺寸读数——仍分开算）。
     let left = outer_rect.max.x - assembly.x;
     pos2(left - SHADOW_PAD, top - SHADOW_PAD)
 }

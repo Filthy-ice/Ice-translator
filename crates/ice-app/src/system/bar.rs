@@ -78,13 +78,13 @@ pub fn side(anchor: Rect, bar: Vec2, field: Rect) -> BarSide {
     }
 }
 
-/// 药丸那一块的矩形。**任何一侧都不许压住锚点**——中线对齐，下方 = `max.y + GAP`、
-/// 上方 = `min.y - GAP - bar.y`。锚点很小（药丸比锚点宽）时仍以中线对齐，两侧探出去
-/// 的部分照样不压锚点（它本来就浮在桌面上）。
-pub fn rect(anchor: Rect, bar: Vec2, side: BarSide) -> Rect {
-    let center_x = (anchor.min.x + anchor.max.x) / 2.0;
+/// 药丸那一块的矩形。**任何一侧都不许压住锚点**——下方 = `max.y + GAP`、上方 = `min.y - GAP - bar.y`。
+/// 水平**靠右**：右缘贴锚点右缘（用户 2026-11-19 裁定，遮罩那颗从居中改过来，与贴图那颗同一口径）。
+/// 药丸比锚点宽时左缘会探出屏外——夹回 `bounds` 内，宁可右缘少贴几像素，也不叫半颗药丸点不到。
+pub fn rect(anchor: Rect, bar: Vec2, side: BarSide, bounds: Rect) -> Rect {
+    let min_x = (anchor.max.x - bar.x).max(bounds.min.x);
     let min = pos2(
-        center_x - bar.x / 2.0,
+        min_x,
         match side {
             BarSide::Below => anchor.max.y + GAP,
             BarSide::Above => anchor.min.y - GAP - bar.y,
@@ -167,8 +167,14 @@ mod tests {
         let bar = vec2(width_for(3), 34.0);
         let narrow = Rect::from_min_max(pos2(100.0, 100.0), pos2(140.0, 140.0));
         let wide = Rect::from_min_max(pos2(100.0, 100.0), pos2(900.0, 500.0));
-        assert_eq!(rect(narrow, bar, BarSide::Below).width(), width_for(3));
-        assert_eq!(rect(wide, bar, BarSide::Below).width(), width_for(3));
+        assert_eq!(
+            rect(narrow, bar, BarSide::Below, field()).width(),
+            width_for(3)
+        );
+        assert_eq!(
+            rect(wide, bar, BarSide::Below, field()).width(),
+            width_for(3)
+        );
     }
 
     #[test]
@@ -176,7 +182,7 @@ mod tests {
         let bar = vec2(width_for(3), 34.0);
         let anchor = Rect::from_min_max(pos2(100.0, 100.0), pos2(400.0, 200.0));
         assert_eq!(side(anchor, bar, field()), BarSide::Below);
-        let r = rect(anchor, bar, BarSide::Below);
+        let r = rect(anchor, bar, BarSide::Below, field());
         assert_eq!(r.min.y, anchor.max.y + GAP);
         assert!(!r.intersects(anchor));
     }
@@ -186,20 +192,29 @@ mod tests {
         let bar = vec2(width_for(3), 34.0);
         let low = Rect::from_min_max(pos2(100.0, 1000.0), pos2(400.0, 1070.0));
         assert_eq!(side(low, bar, field()), BarSide::Above);
-        let r = rect(low, bar, BarSide::Above);
+        let r = rect(low, bar, BarSide::Above, field());
         assert_eq!(r.max.y, low.min.y - GAP);
         assert!(!r.intersects(low));
     }
 
-    /// 锚点很小（药丸比锚点宽）时仍以中线对齐，两侧探出去也不压锚点。
+    /// 锚点很小（药丸比锚点宽）时**右缘仍贴锚点右缘**、整颗往左探出（2026-11-19 靠右改判；
+    /// 此前是"以中线对齐两侧都探出"）。往左探出的那部分不许跑出屏，探到屏左缘就夹住。
     #[test]
-    fn a_tiny_anchor_still_centers_the_pill() {
+    fn a_tiny_anchor_hangs_left_from_its_right_edge() {
         let bar = vec2(width_for(3), 34.0);
         let tiny = Rect::from_min_max(pos2(500.0, 300.0), pos2(520.0, 320.0));
-        let r = rect(tiny, bar, BarSide::Below);
-        assert_eq!(r.center().x, tiny.center().x);
-        assert!(r.min.x < tiny.min.x && r.max.x > tiny.max.x, "两侧探出锚点");
+        let r = rect(tiny, bar, BarSide::Below, field());
+        assert_eq!(r.max.x, tiny.max.x, "右缘贴锚点右缘");
+        assert!(r.min.x < tiny.min.x, "药丸比锚点宽，往左探出");
         assert!(!r.intersects(tiny));
+        // 紧贴屏左缘的锚点：探出部分夹回屏内，右缘就让不开锚点右缘了
+        let at_left = Rect::from_min_max(pos2(2.0, 300.0), pos2(20.0, 320.0));
+        let clamped = rect(at_left, bar, BarSide::Below, field());
+        assert_eq!(clamped.min.x, field().min.x, "左缘不许出屏");
+        assert!(
+            clamped.max.x > at_left.max.x && clamped.max.x <= field().max.x,
+            "夹住后右缘让开锚点，但整颗仍在屏内"
+        );
     }
 
     /// 跑一帧并把纹理增量吃掉（同 pin.rs 那条：不消费会在 drop 时 panic）。

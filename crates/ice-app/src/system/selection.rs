@@ -418,7 +418,12 @@ fn bar_of(sel: &Selection, field: &Field, label_w: f32, tool_active: bool) -> Op
         .rect
         .filter(|rect| rect.width() > 0.0 && rect.height() > 0.0)?;
     let size = Vec2::new(bar_width(label_w, tool_active), BAR_H);
-    Some(bar::rect(rect, size, bar::side(rect, size, field.bounds)))
+    Some(bar::rect(
+        rect,
+        size,
+        bar::side(rect, size, field.bounds),
+        field.bounds,
+    ))
 }
 
 /// 药丸宽 = 全部线稿颗（[`BAR_ICONS`]）+ 选中工具时两颗定宽下拉（[`OPT_W`]）+ 一句尺寸读数，
@@ -2665,16 +2670,18 @@ mod tests {
         );
     }
 
-    /// 动作条：**放不下就翻到上方，两侧都不许压住选区**（REQ-103 那条断言）。
+    /// 动作条：**放不下就翻到上方，两侧都不许压住选区**（REQ-103 那条断言）；
+    /// 水平**靠右**（右缘贴选区右缘，用户 2026-11-19 裁定由居中改来），比选区宽时夹回屏内。
     #[test]
     fn the_action_bar_flips_above_when_it_would_not_fit_below() {
         let field = main_screen();
         let bar = vec2(240.0, 34.0);
         let high = Rect::from_min_max(pos2(100.0, 100.0), pos2(400.0, 200.0));
         assert_eq!(bar::side(high, bar, field.bounds), bar::BarSide::Below);
-        let rect = bar::rect(high, bar, bar::BarSide::Below);
+        let rect = bar::rect(high, bar, bar::BarSide::Below, field.bounds);
         assert_eq!(rect.min.y, high.max.y + GAP, "紧贴选区下方");
         assert!(!rect.intersects(high), "下方那一档不许压住选区");
+        assert_eq!(rect.max.x, high.max.x, "右缘贴选区右缘（靠右，不再居中）");
 
         let low = Rect::from_min_max(pos2(100.0, 900.0), pos2(400.0, 1070.0));
         assert_eq!(
@@ -2682,9 +2689,16 @@ mod tests {
             bar::BarSide::Above,
             "下面放不下就翻上去"
         );
-        let flipped = bar::rect(low, bar, bar::BarSide::Above);
+        let flipped = bar::rect(low, bar, bar::BarSide::Above, field.bounds);
         assert_eq!(flipped.max.y, low.min.y - GAP);
         assert!(!flipped.intersects(low), "翻上去那一档同样不许压住选区");
+        assert_eq!(flipped.max.x, low.max.x, "翻上去也照样靠右");
+
+        // 选区紧贴屏左缘、药丸比它宽得多：左缘夹在屏内，不许跑到屏外点不到
+        let left_edge = Rect::from_min_max(pos2(0.0, 100.0), pos2(60.0, 200.0));
+        let clamped = bar::rect(left_edge, bar, bar::BarSide::Below, field.bounds);
+        assert_eq!(clamped.min.x, field.bounds.min.x, "左缘不许探出屏");
+        assert!(clamped.max.x <= field.bounds.max.x, "整颗药丸都要在屏内");
     }
 
     /// **药丸宽按内容定**：颗数读 BAR_ICONS（加颗这里跟着长）+ 尺寸读数 + 颗间缝 + 两端留白；
@@ -2738,8 +2752,11 @@ mod tests {
         let b = bar_of(&wide, &field, 60.0, false).expect("有框就有药丸");
         assert_eq!(a.width(), b.width(), "同一句读数，窄框宽框配同一颗药丸");
         assert_eq!(a.width(), bar_width(60.0, false));
-        assert_eq!(a.center().x, narrow.rect.unwrap().center().x, "中线对齐");
-        assert_eq!(b.center().x, wide.rect.unwrap().center().x, "中线对齐");
+        // 水平靠右（2026-11-19 由居中改来）：右缘贴选区右缘；
+        // 药丸比选区宽又会探出屏左缘时夹回屏内——夹住那一档右缘就让开锚点，是保护不是回归。
+        assert_eq!(b.max.x, wide.rect.unwrap().max.x, "框够宽时右缘贴选区右缘");
+        assert_eq!(a.min.x, field.bounds.min.x, "窄框靠左缘：整颗夹在屏内");
+        assert_eq!(a.max.x, bar_width(60.0, false), "夹住后从屏左缘起算");
         assert!(!a.intersects(narrow.rect.unwrap()) && !b.intersects(wide.rect.unwrap()));
     }
 
