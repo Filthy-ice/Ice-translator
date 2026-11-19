@@ -3,7 +3,7 @@
   "id": "CHG-009",
   "title": "区域截图与钉屏贴图（FR-2.10 扩体）：框选 → 钉住 → 点一下才译",
   "version": "v0.6",
-  "status": "APPROVED",
+  "status": "SPEC_REVIEW",
   "kind": "feature",
   "repos": [
     "ice-translator"
@@ -540,20 +540,13 @@
           "ice-translator": "main"
         }
       }
+    },
+    {
+      "at": "2026-11-19T07:30:05+00:00",
+      "action": "SPEC_DEVIATION",
+      "detail": "开遮罩拿键盘的实现不再必然切 Regular：先按『不碰激活策略』试几帧（accessory 态的窗本就能成为 key window），仍拿不到键盘才升级强切、并给 Dock 磁贴刷上应用自己的图标，截图收尾把策略恢复原样。REQ-006『开遮罩即激活、esc 要收得到』的承诺不变，只改实现方式——用户 2026-11-19 报：关窗在托盘存活时截图，程序坞会冒出一枚点不开、图标不正确的磁贴且不消失。"
     }
   ],
-  "approval": {
-    "hash": "f08b72302fcf9864297894202527d308da8addce1b8615ca3906a6912c447a01",
-    "version": "v0.6",
-    "by": "Filthy-ice",
-    "reference": "脱敏重锚",
-    "at": "2026-11-19T01:57:27+00:00",
-    "snapshot": "approvals/v0.6-f08b72302fcf9864297894202527d308da8addce1b8615ca3906a6912c447a01.md",
-    "scope": "local-delivery",
-    "context_hash": "66cac82fa52529d3a8505c1719ff85114d0c7bab558eed450ede449910d479a7",
-    "branches": {
-      "ice-translator": "main"
-    }
-  },
+  "approval": null,
   "plan_hash": null
 }

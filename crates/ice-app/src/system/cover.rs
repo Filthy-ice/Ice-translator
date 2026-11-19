@@ -107,7 +107,7 @@ pub struct Focus {
 /// 所以这个函数**每帧调不贵**，而调用方 SHALL 拿返回值核对，SHALL NOT "发一次就当成功"
 /// （REQ-102；与本仓"回调改了状态要自己叫一次循环"那条纪律同族——动作发了不等于状态变了）。
 #[cfg(target_os = "macos")]
-pub fn focus(title: &str) -> Focus {
+pub fn focus(title: &str, escalate: bool) -> Focus {
     use objc2_app_kit::NSApplicationActivationPolicy;
     let Some(mtm) = MainThreadMarker::new() else {
         return Focus {
@@ -116,8 +116,21 @@ pub fn focus(title: &str) -> Focus {
         };
     };
     let app = NSApplication::sharedApplication(mtm);
-    if app.activationPolicy() != NSApplicationActivationPolicy::Regular {
+    // 激活策略**不再无条件切 Regular**。用户 2026-11-19 报：关窗在托盘存活时截图，
+    // 程序坞冒出一枚点不开、图标还是系统占位图的磁贴——根因就是这一切。
+    // 同类工具的公开声明是"代理应用"（包里 `LSUIElement=1`），它全程没有 Dock 磁贴，
+    // 遮罩照样拿得到键盘；我们运行时切 `.accessory` 是等价状态，所以先按"不碰策略"试。
+    // `escalate=true` 是安全网：帧循环试了几帧仍拿不到 key window 才允许切
+    // （esc / command+c 收不到比一枚磁贴严重得多，那是 CHG-009 Q-006 已批的行为）。
+    if escalate && app.activationPolicy() != NSApplicationActivationPolicy::Regular {
         app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+        // 切成的这一刻给磁贴刷我们自己的图标：裸二进制跑起来没有 bundle 图标，
+        // 不刷就是系统那个绿字 `exec` 占位图（D-27 同族，那条只挂在托盘唤回路上）。
+        if crate::system::dock::apply() {
+            tracing::info!("遮罩：升级切 Regular，已给 Dock 磁贴刷上应用自己的图标");
+        } else {
+            tracing::warn!("遮罩：升级切 Regular，但磁贴图标没刷上（Dock 会显示系统占位图）");
+        }
     }
     app.activate();
     let key = find_by_title(&mtm, title).is_some_and(|w| {
@@ -133,7 +146,7 @@ pub fn focus(title: &str) -> Focus {
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn focus(_title: &str) -> Focus {
+pub fn focus(_title: &str, _escalate: bool) -> Focus {
     Focus {
         active: false,
         key: false,

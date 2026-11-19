@@ -1449,10 +1449,28 @@ impl IceApp {
         if pushing {
             self.state.set_raised(covers);
             // esc 收不收得到取决于我们是不是前台（事实 9/16）。激活是异步的，
-            // 所以这几帧里重下，读回来的值进状态、不当成功记账
-            let focus = crate::system::cover::focus(&crate::system::selection::mask_title(
-                capture.frames.first().map_or(1, |f| f.display),
-            ));
+            // 所以这几帧里重下，读回来的值进状态、不当成功记账。
+            // 头几帧**不碰激活策略**（用户 2026-11-19：关窗在托盘存活时截图，程序坞会
+            // 冒出一枚点不开、图标还是系统占位图的磁贴）；几帧仍拿不到 key window 才
+            // 升级强切 Regular，并把"我们切过了"记进这一轮，收尾据此恢复。
+            let escalated = capture.escalated;
+            let frames_left = capture.push_frames;
+            let escalate = crate::state::should_escalate(escalated, frames_left, key);
+            let focus = crate::system::cover::focus(
+                &crate::system::selection::mask_title(
+                    capture.frames.first().map_or(1, |f| f.display),
+                ),
+                escalate,
+            );
+            if escalate && !escalated {
+                if let Some(c) = self.state.capture.as_mut() {
+                    c.escalated = true;
+                }
+                tracing::warn!(
+                    "遮罩：不碰策略试了 {} 帧仍没拿到键盘，升级切 Regular（Dock 会临时出现磁贴）",
+                    crate::state::PUSH_FRAMES - frames_left
+                );
+            }
             if key != focus.key {
                 ctx.request_repaint();
             }
@@ -2324,6 +2342,12 @@ impl eframe::App for IceApp {
         let mut effects = Effects::default();
         self.pump_hotkeys(ctx, &mut effects);
         self.pump_tray(scale, tray::take_outcome(), ctx, &mut effects);
+        // 截图收尾欠下的那一笔：这一轮我们为了拿键盘强切过 Regular，就把策略还回 accessory，
+        // Dock 磁贴随之消失（用户 2026-11-19 报的"托盘态截图长出磁贴"里"赖着不走"那半）。
+        // 取一次清零，**不每帧下发**；主界面本来就开着（没升级过）的轮次不会走到这里。
+        if self.state.take_restore_accessory() && !crate::system::tray::set_policy(false) {
+            tracing::warn!("遮罩收尾：激活策略没切回 accessory，Dock 磁贴这次不会消失");
+        }
         self.run_effects(ctx, effects);
         // 浮空提示活着且主窗收着：每帧补一次"隐藏也画"的请求，并按淡出步长续期。
         // RequestPaintWhileHidden 画完一帧就被 eframe 消费掉，所以必须每帧重发——
@@ -5292,6 +5316,7 @@ mod tests {
                 crate::system::windows::Snapshot::default(),
             )),
             lit: None,
+            escalated: false,
         });
         app.state.capture_stage = crate::state::CaptureStage::Frozen;
         app

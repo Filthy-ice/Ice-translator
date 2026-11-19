@@ -592,10 +592,33 @@ pub struct Capture {
     /// 那颗钟停在 20:28，而这一刻是 20:51）。裁出去的那张倒是新像素——**所见非所得**，
     /// 比整张都旧更糟，因为用户在框他看不见的东西。
     pub frozen_id: RequestId,
+    /// 这一轮遮罩**有没有被我们强切过激活策略**（`.accessory` → `.regular`）。
+    /// 用户 2026-11-19 报：关窗在托盘存活时截图，程序坞冒出一枚点不开、图标还是系统
+    /// `exec` 占位图的磁贴。根因是开遮罩为了拿键盘无条件切 Regular，而**没人切回去**。
+    /// 现在先按"不碰策略"试（accessory 的窗本来能成为 key window），实在拿不到键盘
+    /// 才升级强切；这一格就是"我们切过了"的唯一凭据——截图结束据此恢复 accessory。
+    /// 原来没切（主界面开着、本来就是 Regular）的轮次绝不动策略，免得把唤回态也关掉。
+    pub escalated: bool,
 }
 
 /// 原生抬层与激活重下的帧数上限。之后不再下发（见 `Capture::push_frames`）。
 pub const PUSH_FRAMES: u8 = 12;
+
+/// 头几帧先按"不碰激活策略"试拿键盘；这么多帧还没拿到，才允许升级去强切 Regular。
+/// 取 6：实测收敛在 1~2 帧内（本仓那条老记录），6 帧仍拿不到就是真拿不到，
+/// 再拖下去用户按 esc 没反应——那比一枚磁贴严重得多。
+pub const ESCALATE_AFTER_FRAMES: u8 = 6;
+
+/// 这一帧该不该用"强切 Regular"的方式激活。已经升级过就一直升级（别来回切）。
+pub const fn should_escalate(escalated: bool, frames_left: u8, key: bool) -> bool {
+    escalated || (!key && PUSH_FRAMES.saturating_sub(frames_left) >= ESCALATE_AFTER_FRAMES)
+}
+
+/// 截图结束要不要把策略恢复成 accessory：**只有我们亲手切过才恢复**。
+/// 主界面开着时本来就是 Regular，那种轮次不许被截图收尾关掉。
+pub const fn wants_restore_accessory(escalated: bool) -> bool {
+    escalated
+}
 
 impl Capture {
     /// 这次截图当前那块屏的作业面（给纯函数用的 `Field`）。拿不到就是没有选区可算。
@@ -820,6 +843,9 @@ pub struct AppState {
     /// 这一刻遮罩是不是当前键盘窗（帧循环每帧回读）。**一帧一变，不进 `Capture`**：
     /// 遮罩一关就该忘掉，留着它会让下一次按 esc 被上一轮的判断骗过去
     pub capture_key: bool,
+    /// 截图收尾欠下的"把激活策略恢复成 accessory"这一笔（见 `end_capture` /
+    /// `take_restore_accessory`）。状态层不碰原生，下发交给主线程帧循环。
+    pub restore_accessory: bool,
     /// 这次要点名抓哪几块屏（序号 + 两个坐标系里的位置），回信按它配对
     capture_screens: Vec<ScreenSpec>,
     pub capture_request_id: RequestId,
@@ -896,6 +922,7 @@ impl AppState {
             capture: None,
             capture_screens: Vec::new(),
             capture_key: false,
+            restore_accessory: false,
             capture_request_id: 0,
             capture_in_flight: None,
             capture_seq: 0,
@@ -1184,6 +1211,7 @@ impl AppState {
             push_frames: PUSH_FRAMES,
             windows: None,
             lit: None,
+            escalated: false,
         });
         self.capture_stage = CaptureStage::Frozen;
         CaptureApplied::Frozen { screens }
@@ -1321,8 +1349,22 @@ impl AppState {
     /// 遮罩收尾：**两种终点都不留像素在内存里**（那东西一块屏就是几十 MB）。
     /// `pinned=true` 走"已钉住"，false 走"已取消"，`Selected` 那一格由调用方另设。
     pub fn end_capture(&mut self, stage: CaptureStage) {
+        if self
+            .capture
+            .as_ref()
+            .is_some_and(|c| wants_restore_accessory(c.escalated))
+        {
+            // 只记账，不在这里碰原生：策略下发要主线程做（帧循环 `take_restore_accessory`）。
+            self.restore_accessory = true;
+            tracing::info!("遮罩：这一轮我们强切过激活策略，收尾该把 accessory 还回去");
+        }
         self.capture = None;
         self.capture_stage = stage;
+    }
+
+    /// 帧循环取走"要把激活策略恢复成 accessory"这一笔（取一次就清零，幂等）。
+    pub fn take_restore_accessory(&mut self) -> bool {
+        std::mem::take(&mut self.restore_accessory)
     }
 
     pub fn capture_gate(&self) -> Option<&'static str> {
@@ -3892,6 +3934,80 @@ mod tests {
                 .as_deref(),
             Some("图上译文"),
             "文本翻译落地不该动贴图的文档"
+        );
+    }
+    /// 遮罩激活的两段判据：**先不碰策略**，几帧拿不到键盘才升级强切
+    /// （用户 2026-11-19 报：托盘态截图在程序坞长出磁贴）。
+    #[test]
+    fn the_mask_tries_without_touching_the_activation_policy_first() {
+        // 第 1 帧：不升级，也不该有磁贴。
+        assert!(!should_escalate(false, PUSH_FRAMES, false));
+        // 升级阈值之前：仍不升级。
+        assert!(!should_escalate(
+            false,
+            PUSH_FRAMES - ESCALATE_AFTER_FRAMES + 1,
+            false
+        ));
+        // 到第 6 帧还没拿到键盘：升级（esc / command+c 收不到比一枚磁贴严重）。
+        assert!(should_escalate(
+            false,
+            PUSH_FRAMES - ESCALATE_AFTER_FRAMES,
+            false
+        ));
+        // 拿到键盘就永远不必升级。
+        assert!(!should_escalate(false, 0, true));
+        // 升级过一次就一直升级——不许在几帧之间来回切策略。
+        assert!(should_escalate(true, PUSH_FRAMES, true));
+    }
+
+    /// 只有**我们亲手切过**的那一轮才恢复 accessory；主界面本来就 Regular 的轮次
+    /// 不许被截图收尾把磁贴关掉（那是"关窗进托盘"那条路的决定，不归截图管）。
+    #[test]
+    fn only_a_policy_we_changed_gets_restored() {
+        assert!(wants_restore_accessory(true));
+        assert!(
+            !wants_restore_accessory(false),
+            "没升级过的轮次不许动激活策略"
+        );
+    }
+
+    /// 收尾记账：end_capture 只在升级过的那一轮欠下一笔恢复，且取一次就清零。
+    #[test]
+    fn escalated_capture_owes_exactly_one_policy_restore() {
+        let mut st = AppState::new(
+            Config::default(),
+            Glossary::default(),
+            KeyState::Missing,
+            None,
+        );
+        // 没升级过：收尾不欠账。
+        st.end_capture(CaptureStage::Cancelled);
+        assert!(!st.take_restore_accessory(), "没切过策略就不该欠恢复");
+
+        // 升级过：收尾欠一笔，取走即清。
+        let mut st2 = AppState::new(
+            Config::default(),
+            Glossary::default(),
+            KeyState::Missing,
+            None,
+        );
+        st2.restore_accessory = false;
+        st2.capture = Some(Capture {
+            frames: vec![],
+            screen: 0,
+            sel: crate::system::selection::Selection::fresh(),
+            raised: false,
+            push_frames: PUSH_FRAMES,
+            windows: None,
+            lit: None,
+            frozen_id: 1,
+            escalated: true,
+        });
+        st2.end_capture(CaptureStage::Cancelled);
+        assert!(st2.take_restore_accessory(), "升级过的那轮该恢复 accessory");
+        assert!(
+            !st2.take_restore_accessory(),
+            "恢复只下发一次，不许每帧切策略"
         );
     }
 }
