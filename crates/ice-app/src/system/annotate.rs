@@ -1094,7 +1094,7 @@ impl AnnoObject {
                 font_size,
                 ..
             } => {
-                let w = text.chars().count() as f32 * font_size * 0.6;
+                let w = text_advance(text) * font_size;
                 let (x0, y0, x1, y1) = (at.0, at.1, at.0 + w.max(1.0), at.1 + font_size);
                 dist_to_rect(p, x0, y0, x1, y1)
             }
@@ -1130,7 +1130,7 @@ impl AnnoObject {
                 font_size,
                 ..
             } => {
-                let w = text.chars().count() as f32 * font_size * 0.6;
+                let w = text_advance(text) * font_size;
                 vec![*at, (at.0 + w.max(1.0), at.1 + font_size)]
             }
         };
@@ -1293,9 +1293,59 @@ fn dist_to_rect(p: (f32, f32), x0: f32, y0: f32, x1: f32, y1: f32) -> f32 {
     (dx * dx + dy * dy).sqrt()
 }
 
+/// 文字宽度**估算**（只给命中与选中框用；落墨仍走真字体度量 `metrics.text_width`）。
+/// 老写法是 `字符数 × 字号 × 0.6`——0.6 是拉丁比例，中文/日文/全角标点实际占 **1.0 em**，
+/// 于是"你好啊，我谢谢你"这种串算出来的宽只有真实值的一半多，用户 2026-11-19 拍到
+/// "选中框比文本本身小太多"。按码位分全角/半角累加。
+/// CHG-018 多行排版会把落墨/命中/包围盒统一换成一个 `text_layout`，届时删掉本函数。
+pub fn text_advance(text: &str) -> f32 {
+    text.chars()
+        .map(|c| if is_wide(c) { 1.0 } else { 0.6 })
+        .sum()
+}
+
+/// 全角（占一个 em）的码位段：中日韩汉字、假名、韩文、CJK 标点与全角形式。
+fn is_wide(c: char) -> bool {
+    matches!(
+        u32::from(c),
+        0x1100..=0x115F
+            | 0x2E80..=0x303E
+            | 0x3041..=0x33FF
+            | 0x3400..=0x4DBF
+            | 0x4E00..=0x9FFF
+            | 0xA000..=0xA4CF
+            | 0xAC00..=0xD7A3
+            | 0xF900..=0xFAFF
+            | 0xFE30..=0xFE6F
+            | 0xFF00..=0xFF60
+            | 0xFFE0..=0xFFE6
+    )
+}
+
+/// 渲染整层，但**跳过 `hide` 那一件**（CHG-016 消重影：再编辑一件已存在的文字时，
+/// 输入框里已经显示着它的内容，渲染层再画一遍就叠成重影）。
+/// `None` 或下标越界时与 [`render`] 完全等价——不许出现第二套渲染算法。
+pub fn render_excluding(
+    objects: &[AnnoObject],
+    hide: Option<usize>,
+    background: &RgbaImage,
+    metrics: &FileMetrics,
+) -> RgbaImage {
+    let Some(hide) = hide.filter(|i| *i < objects.len()) else {
+        return render(objects, background, metrics);
+    };
+    let visible: Vec<AnnoObject> = objects
+        .iter()
+        .enumerate()
+        .filter(|(k, _)| *k != hide)
+        .map(|(_, o)| o.clone())
+        .collect();
+    render(&visible, background, metrics)
+}
+
+#[allow(dead_code)]
 /// 按列表序逐件重渲染整层：每件先画几何进临时 tile、再用该件 erased 对 tile 自身
 /// destination-out 减 alpha，最后合成进层。叠放序＝列表序＝落笔序（H1 与旧像素引擎逐像素同源）。
-#[allow(dead_code)]
 pub fn render(objects: &[AnnoObject], background: &RgbaImage, metrics: &FileMetrics) -> RgbaImage {
     let (w, h) = (background.width(), background.height());
     let mut layer = RgbaImage::new(w, h);
@@ -2405,5 +2455,69 @@ mod tests {
             "同值不算改"
         );
         assert_eq!(ol.undo.len(), entries, "同值不吃撤销条数");
+    }
+    /// 文字选中框与命中宽度：**中文是全角（1.0 em），不是 0.6**。
+    /// 用户 2026-11-19 拍到"选中框比文本本身小太多"，根因就是那个 0.6 系数。
+    #[test]
+    fn text_advance_treats_cjk_as_full_width() {
+        assert_eq!(
+            text_advance("你好啊，我谢谢你"),
+            8.0,
+            "8 个全角字符（含全角逗号）"
+        );
+        // 浮点累加有误差（0.6×3 = 1.8000001），断言按近似判
+        assert!((text_advance("abc") - 1.8).abs() < 1e-3, "拉丁仍按 0.6");
+        assert!(
+            (text_advance("hi你") - 2.2).abs() < 1e-3,
+            "混排各自累加：0.6+0.6+1.0"
+        );
+        let obj = AnnoObject {
+            shape: Shape::Text {
+                at: (10.0, 20.0),
+                text: "你好啊，我谢谢你".into(),
+                font_size: 20.0,
+                color: RED,
+            },
+            erased: vec![],
+        };
+        let (x0, y0, x1, _y1) = obj.bbox();
+        assert_eq!((x0, y0), (10.0, 20.0));
+        assert_eq!(x1 - x0, 8.0 * 20.0, "宽 = 8 全角字 × 字号");
+        assert!(x1 - x0 > 4.8 * 20.0, "必须明显宽于旧的 0.6 估算");
+        // 右半段也要算命中（旧宽度下那里落在盒外，点上去就成了"新建"）
+        assert!(obj.hit_dist((150.0, 28.0)) <= 1.0, "点在右半段应命中");
+    }
+
+    /// 消重影：`render_excluding` 只跳过指名的那一件；None 与越界都必须与 `render`
+    /// **逐像素相同**（不许出现第二套渲染算法）。
+    #[test]
+    fn render_excluding_skips_only_the_named_object() {
+        let Ok(m) = FileMetrics::open() else { return };
+        let bg = RgbaImage::new(80, 40);
+        let rect = |x: u32| AnnoObject {
+            shape: Shape::Rect {
+                a: (x as f32, 5.0),
+                b: (x as f32 + 20.0, 30.0),
+                width: 2.0,
+                color: RED,
+                style: LineStyle::Solid,
+            },
+            erased: vec![],
+        };
+        let objs = vec![rect(5), rect(50)];
+        let all = render(&objs, &bg, &m);
+        let hidden = render_excluding(&objs, Some(0), &bg, &m);
+        assert_eq!(all.get_pixel(5, 17)[3], 255, "跳过前左边有墨");
+        assert_eq!(hidden.get_pixel(5, 17)[3], 0, "跳过的那件不许有墨");
+        assert_eq!(hidden.get_pixel(50, 17)[3], 255, "另一件不许被牵连");
+        assert_eq!(
+            render_excluding(&objs, None, &bg, &m).as_raw(),
+            all.as_raw()
+        );
+        assert_eq!(
+            render_excluding(&objs, Some(99), &bg, &m).as_raw(),
+            all.as_raw(),
+            "越界 hide 不许把整层清空"
+        );
     }
 }

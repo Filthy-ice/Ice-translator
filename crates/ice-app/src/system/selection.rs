@@ -11,7 +11,7 @@
 
 use crate::system::annotate::{
     AnnoObject, BADGE_RADIUS, LineStyle, MOSAIC_BLOCK_PT, ObjectList, PALETTE, PALETTE_NAMES,
-    Shape, TEXT_SIZE, THICKNESS, THICKNESS_NAMES, render,
+    Shape, TEXT_SIZE, THICKNESS, THICKNESS_NAMES, render_excluding,
 };
 use crate::system::bar::{self, GAP};
 use crate::system::wake_root;
@@ -604,6 +604,7 @@ fn annotation_texture(
     frozen_id: u64,
     objects: &std::sync::Arc<std::sync::Mutex<ObjectList>>,
     background: &image::RgbaImage,
+    hide: Option<usize>,
 ) -> Option<egui::TextureId> {
     let guard = objects.lock().ok()?;
     let rev = guard.revision;
@@ -611,17 +612,19 @@ fn annotation_texture(
         return None;
     }
     let key = Id::NULL.with("ice-selection.ann-tex").with(display);
-    if let Some((old_gen, old_rev, old)) =
-        child.data(|d| d.get_temp::<(u64, u64, egui::TextureHandle)>(key))
+    // 缓存键必须带上 hide：进入/退出再编辑时 revision 不变，只比 revision 会拿回
+    // 上一张"带那件文字"的纹理，重影就消不掉（用户 2026-11-19 拍到的叠字）。
+    if let Some((old_gen, old_rev, old_hide, old)) =
+        child.data(|d| d.get_temp::<(u64, u64, Option<usize>, egui::TextureHandle)>(key))
     {
-        if old_gen == frozen_id && old_rev == rev {
+        if old_gen == frozen_id && old_rev == rev && old_hide == hide {
             return Some(old.id());
         }
     }
     let Ok(metrics) = FileMetrics::open() else {
         return None;
     };
-    let image0 = render(&guard.objects, background, &metrics);
+    let image0 = render_excluding(&guard.objects, hide, background, &metrics);
     drop(guard);
     let (w, h) = (image0.width(), image0.height());
     let image = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], image0.as_raw());
@@ -1217,7 +1220,16 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
 
         // 标注层盖在压暗与选区之上：笔迹是用户画的内容，不被暗档乘色。
         // 空层不传纹理也不画——没动工具时这一扇与现状逐像素同（REQ-001）。
-        if let Some(tex) = annotation_texture(&child, display, frozen_id, &objects, &frame) {
+        // hide=正在二次编辑的那件文字：它的内容已经显示在输入框里，渲染层再画一遍
+        // 就是用户拍的"对象里再开一层对象、字叠字"（重影）。
+        if let Some(tex) = annotation_texture(
+            &child,
+            display,
+            frozen_id,
+            &objects,
+            &frame,
+            ts.editing_text,
+        ) {
             ui.painter().image(
                 tex,
                 full,
