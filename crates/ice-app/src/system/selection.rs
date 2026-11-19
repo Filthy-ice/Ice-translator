@@ -672,6 +672,46 @@ fn tool_of(icon: BarIcon) -> Option<Tool> {
     }
 }
 
+/// 一件工具的样式三格（CHG-017 REQ-002）：**每工具各存一份，互不共用**——
+/// 用户 2026-11-19 原话"箭头的展开是箭头的，修改箭头的不影响直线的"。
+/// 默认值就是本包之前的全局默认（中档、红色、实线），所以第一次画什么都不变样。
+#[derive(Clone, Copy, PartialEq)]
+struct ToolStyle {
+    /// 线样式（REQ-003）：只有框/箭头/直线/铅笔落墨读它
+    line_style: LineStyle,
+    /// 粗细档：默认中档
+    thickness_idx: usize,
+    /// 色板档：默认红
+    color_idx: usize,
+}
+
+impl Default for ToolStyle {
+    fn default() -> Self {
+        Self {
+            line_style: LineStyle::Solid,
+            thickness_idx: 1,
+            color_idx: 0,
+        }
+    }
+}
+
+/// 槽位数＝工具数（含鼠标那件；鼠标不读样式但占位，索引直接由工具算，省得判缺）。
+const STYLE_SLOTS: usize = 9;
+
+fn style_slot(tool: Tool) -> usize {
+    match tool {
+        Tool::Select => 0,
+        Tool::Rect => 1,
+        Tool::Arrow => 2,
+        Tool::Line => 3,
+        Tool::Pencil => 4,
+        Tool::Number => 5,
+        Tool::Text => 6,
+        Tool::Mosaic => 7,
+        Tool::Eraser => 8,
+    }
+}
+
 /// 工具态那一扇窗自己的运行态：激活哪件 + 这一次手势的锚点与上一帧落点。
 /// **与选区状态分开存**——工具手势不许碰 `next.rect`（互斥那条的一半就靠这个分离）。
 /// `last` 给铅笔/橡皮用：它俩是拖到哪画到哪，每帧落上一帧到这一帧那一小段。
@@ -686,10 +726,10 @@ struct ToolState {
     next_number: u32,
     /// 文字工具开着的那条输入：落点 + 正在打的字。`None` = 没在输入。
     text_input: Option<(Pos2, String)>,
-    /// 粗细档（REQ-003）：默认中档。运行态，不进 config；落层与预览同源读。
-    thickness_idx: usize,
-    /// 色板档（REQ-003）：默认红。马赛克与橡皮不读它（一个取背景色、一个只清 alpha）。
-    color_idx: usize,
+    /// **每工具一份样式**（线样式/粗细/颜色三格，REQ-002）：索引由 [`style_slot`] 算，
+    /// 读写都走 [`ToolState::cur`] / [`ToolState::style_of`]，不许再出现裸的全局档索引
+    /// （那是"改箭头把直线也带走了"的根）。运行态，不进 config。
+    styles: [ToolStyle; STYLE_SLOTS],
     /// 铅笔/马赛克这一次拖拽累积的点（点空间）：松手建**一个** Pencil 或 Mosaic 对象
     /// （CHG-016 T-002；马赛克 2026-11-18 改涂抹式，与铅笔同走这条累积）。
     stroke_points: Vec<Pos2>,
@@ -724,6 +764,20 @@ struct ToolState {
 const CP_TOL_PT: f32 = 9.0;
 const CP_BOX_PT: f32 = 7.0;
 
+impl ToolState {
+    /// 当前激活工具那一格样式；没激活工具给默认（选区态的读数/预览不许因此崩）。
+    fn cur(&self) -> ToolStyle {
+        self.tool
+            .map(|t| self.styles[style_slot(t)])
+            .unwrap_or_default()
+    }
+
+    /// 指名要某一工具的槽（控件写回用：工具在那儿是已知的，不靠"当前"这个模糊概念）。
+    fn style_of(&mut self, tool: Tool) -> &mut ToolStyle {
+        &mut self.styles[style_slot(tool)]
+    }
+}
+
 impl Default for ToolState {
     fn default() -> Self {
         Self {
@@ -733,8 +787,7 @@ impl Default for ToolState {
             dragging: false,
             next_number: 1,
             text_input: None,
-            thickness_idx: 1,
-            color_idx: 0,
+            styles: [ToolStyle::default(); STYLE_SLOTS],
             stroke_points: Vec::new(),
             erase_points: Vec::new(),
             moving: None,
@@ -841,8 +894,8 @@ fn stamp_number(
     if let Ok(mut ol) = objects.lock() {
         ol.push_serial(
             center,
-            BADGE_RADIUS[ts.thickness_idx] * scale,
-            PALETTE[ts.color_idx],
+            BADGE_RADIUS[ts.cur().thickness_idx] * scale,
+            PALETTE[ts.cur().color_idx],
         );
     }
 }
@@ -887,8 +940,8 @@ fn commit_text_input(
             shape: Shape::Text {
                 at: p,
                 text: owned,
-                font_size: TEXT_SIZE[ts.thickness_idx] * scale,
-                color: PALETTE[ts.color_idx],
+                font_size: TEXT_SIZE[ts.cur().thickness_idx] * scale,
+                color: PALETTE[ts.cur().color_idx],
             },
             erased: Vec::new(),
         });
@@ -1484,18 +1537,18 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                                         };
                                         // 编辑时粗细/颜色下拉改的就是这一件（REQ-006 选中改样式）：
                                         // 把这件的字号/颜色反查回档位索引，让下拉显示当前档
-                                        ts.thickness_idx = TEXT_SIZE
+                                        ts.style_of(Tool::Text).thickness_idx = TEXT_SIZE
                                             .iter()
                                             .position(|&t| {
                                                 (t * ann_field.scale().unwrap_or(1.0) - font_size)
                                                     .abs()
                                                     < 0.5
                                             })
-                                            .unwrap_or(ts.thickness_idx);
-                                        ts.color_idx = PALETTE
+                                            .unwrap_or(ts.cur().thickness_idx);
+                                        ts.style_of(Tool::Text).color_idx = PALETTE
                                             .iter()
                                             .position(|&c| c == *color)
-                                            .unwrap_or(ts.color_idx);
+                                            .unwrap_or(ts.cur().color_idx);
                                         Some((*at, text.clone()))
                                     });
                                     if let Some((at_px, current)) = edited {
@@ -1582,8 +1635,8 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                     (point_to_px(ann_field, a), point_to_px(ann_field, b))
                 {
                     if let Some(scale) = ann_field.scale() {
-                        let width = THICKNESS[ts.thickness_idx] * scale;
-                        let color = PALETTE[ts.color_idx];
+                        let width = THICKNESS[ts.cur().thickness_idx] * scale;
+                        let color = PALETTE[ts.cur().color_idx];
                         // 线样式（CHG-017）：T-001 先接默认实线，T-002 把这三样换成
                         // "当前工具自己那一格"（styles[slot(tool)]），此处只改数据来源。
                         let style = LineStyle::Solid;
@@ -1719,9 +1772,9 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         // 抓着重画对象（ts.moving 有值）时不画新形状预览；铅笔/橡皮改成"累积后建对象"，
         // 不再实时落像素，所以这里补上它们的拖拽预览（铅笔=累积折线，橡皮=淡白擦痕）。
         if ts.dragging && ts.moving.is_none() && ts.resize_cp.is_none() {
-            let c = PALETTE[ts.color_idx];
+            let c = PALETTE[ts.cur().color_idx];
             let stroke = egui::Stroke::new(
-                THICKNESS[ts.thickness_idx],
+                THICKNESS[ts.cur().thickness_idx],
                 egui::Color32::from_rgb(c[0], c[1], c[2]),
             );
             let painter = ui.painter();
@@ -1739,7 +1792,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                     let [h1, h2] = crate::system::annotate::arrow_head(
                         (ts.anchor.x, ts.anchor.y),
                         (here.x, here.y),
-                        THICKNESS[ts.thickness_idx],
+                        THICKNESS[ts.cur().thickness_idx],
                     );
                     painter.line_segment([here, pos2(h1.0, h1.1)], stroke);
                     painter.line_segment([here, pos2(h2.0, h2.1)], stroke);
@@ -1749,7 +1802,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                         if let Some(&p) = ts.stroke_points.first() {
                             painter.circle_filled(
                                 p,
-                                THICKNESS[ts.thickness_idx] / 2.0,
+                                THICKNESS[ts.cur().thickness_idx] / 2.0,
                                 egui::Color32::from_rgb(c[0], c[1], c[2]),
                             );
                         }
@@ -1761,14 +1814,14 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                 }
                 Some(Tool::Eraser) => {
                     let er = egui::Stroke::new(
-                        THICKNESS[ts.thickness_idx] * 3.0,
+                        THICKNESS[ts.cur().thickness_idx] * 3.0,
                         egui::Color32::from_white_alpha(60),
                     );
                     if ts.erase_points.len() < 2 {
                         if let Some(&p) = ts.erase_points.first() {
                             painter.circle_filled(
                                 p,
-                                THICKNESS[ts.thickness_idx] * 1.5,
+                                THICKNESS[ts.cur().thickness_idx] * 1.5,
                                 egui::Color32::from_white_alpha(60),
                             );
                         }
@@ -1781,14 +1834,14 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                 Some(Tool::Mosaic) => {
                     // 涂抹式预览：淡白宽线沿笔迹示意"涂到哪打到哪"（不再是方框）。
                     let mo = egui::Stroke::new(
-                        THICKNESS[ts.thickness_idx] * 3.0,
+                        THICKNESS[ts.cur().thickness_idx] * 3.0,
                         egui::Color32::from_white_alpha(40),
                     );
                     if ts.stroke_points.len() < 2 {
                         if let Some(&p) = ts.stroke_points.first() {
                             painter.circle_filled(
                                 p,
-                                THICKNESS[ts.thickness_idx] * 1.5,
+                                THICKNESS[ts.cur().thickness_idx] * 1.5,
                                 egui::Color32::from_white_alpha(40),
                             );
                         }
@@ -1846,8 +1899,8 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
             && ann_field.bounds.contains(here)
         {
             let r = match ts.tool {
-                Some(Tool::Pencil) => THICKNESS[ts.thickness_idx] / 2.0,
-                _ => THICKNESS[ts.thickness_idx] * 1.5,
+                Some(Tool::Pencil) => THICKNESS[ts.cur().thickness_idx] / 2.0,
+                _ => THICKNESS[ts.cur().thickness_idx] * 1.5,
             };
             ui.painter().circle_stroke(
                 here,
@@ -1932,13 +1985,13 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                                 }
                             }
                             // 选中工具才长出粗细 / 色板两颗下拉（REQ-003）：换档换色，落层与
-                            // 预览同源读 `ts.thickness_idx` / `ts.color_idx`。没选工具时不占位，
+                            // 预览同源读 `ts.cur().thickness_idx` / `ts.cur().color_idx`。没选工具时不占位，
                             // 药丸宽度由 [`bar_width`] 的 `tool_active` 同步收回去。两颗定宽 OPT_W，
                             // 换档时药丸不跳宽。按钮套一层暗色 visuals 与药丸同底；弹出菜单跟随
                             // 应用主题（与贴图右键菜单一致，不另造一套）。
-                            if ts.tool.is_some() {
-                                let pre_th = ts.thickness_idx;
-                                let pre_col = ts.color_idx;
+                            if let Some(tool) = ts.tool {
+                                let pre_th = ts.cur().thickness_idx;
+                                let pre_col = ts.cur().color_idx;
                                 let mut dark = ui.visuals().clone();
                                 dark.widgets.inactive.bg_fill =
                                     egui::Color32::from_rgba_premultiplied(48, 48, 52, 235);
@@ -1958,23 +2011,27 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                                 ui.scope(|ui| {
                                     *ui.visuals_mut() = dark;
                                     egui::ComboBox::from_id_salt("ice-selection.thickness")
-                                        .selected_text(THICKNESS_NAMES[ts.thickness_idx])
+                                        .selected_text(THICKNESS_NAMES[ts.cur().thickness_idx])
                                         .width(OPT_W)
                                         .show_ui(ui, |ui| {
                                             for (i, name) in THICKNESS_NAMES.iter().enumerate() {
                                                 ui.selectable_value(
-                                                    &mut ts.thickness_idx,
+                                                    &mut ts.style_of(tool).thickness_idx,
                                                     i,
                                                     *name,
                                                 );
                                             }
                                         });
                                     egui::ComboBox::from_id_salt("ice-selection.color")
-                                        .selected_text(PALETTE_NAMES[ts.color_idx])
+                                        .selected_text(PALETTE_NAMES[ts.cur().color_idx])
                                         .width(OPT_W)
                                         .show_ui(ui, |ui| {
                                             for (i, name) in PALETTE_NAMES.iter().enumerate() {
-                                                ui.selectable_value(&mut ts.color_idx, i, *name);
+                                                ui.selectable_value(
+                                                    &mut ts.style_of(tool).color_idx,
+                                                    i,
+                                                    *name,
+                                                );
                                             }
                                         });
                                 });
@@ -1982,13 +2039,15 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                                 // 的选中还能调整粗细、颜色"）：这一帧档/色变了且有选中 → restyle 它，
                                 // 一次＝一条撤销。没选中时这两档只管下一笔的默认，与旧行为一致。
                                 if let Some(sel) = ts.selected {
-                                    if ts.thickness_idx != pre_th || ts.color_idx != pre_col {
+                                    if ts.cur().thickness_idx != pre_th
+                                        || ts.cur().color_idx != pre_col
+                                    {
                                         restyle_selected(
                                             &objects,
                                             ann_field,
                                             sel,
-                                            ts.thickness_idx,
-                                            ts.color_idx,
+                                            ts.cur().thickness_idx,
+                                            ts.cur().color_idx,
                                         );
                                         child.request_repaint();
                                     }
@@ -3047,12 +3106,13 @@ mod tests {
             );
         }
         assert!(
-            body.contains("THICKNESS[ts.thickness_idx]") && body.contains("PALETTE[ts.color_idx]"),
+            body.contains("THICKNESS[ts.cur().thickness_idx]")
+                && body.contains("PALETTE[ts.cur().color_idx]"),
             "落层 / 预览 / 序号 / 文字都读运行态档位"
         );
         assert!(
-            body.contains("BADGE_RADIUS[ts.thickness_idx]")
-                && body.contains("TEXT_SIZE[ts.thickness_idx]"),
+            body.contains("BADGE_RADIUS[ts.cur().thickness_idx]")
+                && body.contains("TEXT_SIZE[ts.cur().thickness_idx]"),
             "序号半径与文字字号也随粗细档走"
         );
         assert!(
@@ -3060,13 +3120,87 @@ mod tests {
             "药丸里得有粗细与色板两颗下拉"
         );
         assert!(
-            body.contains("THICKNESS_NAMES[ts.thickness_idx]")
-                && body.contains("PALETTE_NAMES[ts.color_idx]"),
+            body.contains("THICKNESS_NAMES[ts.cur().thickness_idx]")
+                && body.contains("PALETTE_NAMES[ts.cur().color_idx]"),
             "下拉选中文字读档位名，与档位值同源（annotate 那一份常量）"
         );
         assert!(
             body.contains("if pressed && !on_bar && !ui.ctx().is_pointer_over_egui()"),
             "工具按下要避开浮层：从下拉里选色不许在菜单底下的画布上点出一笔"
+        );
+    }
+
+    /// REQ-002（用户 2026-11-19 点名）：**样式每工具各存一格**——改箭头的三样，
+    /// 直线/框/铅笔/序号/文字都不许被带走；切回箭头仍显示箭头自己那套。
+    #[test]
+    fn styles_are_per_tool_not_shared() {
+        let mut ts = ToolState::default();
+        // 默认值＝本包之前的全局默认（中档、红、实线），第一次画什么都不该变样
+        for tool in [
+            Tool::Rect,
+            Tool::Arrow,
+            Tool::Line,
+            Tool::Pencil,
+            Tool::Number,
+            Tool::Text,
+        ] {
+            let s = ts.style_of(tool);
+            assert_eq!(s.thickness_idx, 1, "{tool:?} 默认中档");
+            assert_eq!(s.color_idx, 0, "{tool:?} 默认红");
+            assert_eq!(s.line_style, LineStyle::Solid, "{tool:?} 默认实线");
+        }
+        // 改箭头那一格
+        ts.style_of(Tool::Arrow).color_idx = 3;
+        ts.style_of(Tool::Arrow).thickness_idx = 2;
+        ts.style_of(Tool::Arrow).line_style = LineStyle::Dashed;
+        // 其余各格一律不动
+        for tool in [
+            Tool::Rect,
+            Tool::Line,
+            Tool::Pencil,
+            Tool::Number,
+            Tool::Text,
+        ] {
+            let s = ts.style_of(tool);
+            assert_eq!(s.color_idx, 0, "{tool:?} 不许被箭头的改色带走");
+            assert_eq!(s.thickness_idx, 1, "{tool:?} 不许被箭头的改粗带走");
+            assert_eq!(
+                s.line_style,
+                LineStyle::Solid,
+                "{tool:?} 不许被箭头的样式带走"
+            );
+        }
+        // cur() 跟着激活工具走
+        ts.tool = Some(Tool::Arrow);
+        assert_eq!(ts.cur().line_style, LineStyle::Dashed);
+        ts.tool = Some(Tool::Line);
+        assert_eq!(
+            ts.cur().line_style,
+            LineStyle::Solid,
+            "切到直线读的是直线自己那格"
+        );
+        // 没激活工具（选区态）读数不许 panic，给默认
+        ts.tool = None;
+        assert_eq!(ts.cur().color_idx, 0);
+    }
+
+    /// **形状核查（V-006）：样式读取必须只有一个来源**。裸的全局档索引一旦回来，
+    /// "改箭头把直线也带走了"那类串味就复发；控件写回也必须指名槽位。
+    #[test]
+    fn style_reads_have_a_single_source() {
+        let body = crate::system::implementation_lines(include_str!("selection.rs"));
+        assert!(
+            !body.contains("ts.thickness_idx") && !body.contains("ts.color_idx"),
+            "不许再有裸读全局档：读写都要过 cur()/style_of()"
+        );
+        assert!(
+            body.contains("styles: [ToolStyle; STYLE_SLOTS]"),
+            "样式必须是按工具分格的数组"
+        );
+        assert!(
+            body.contains("&mut ts.style_of(tool).thickness_idx")
+                && body.contains("&mut ts.style_of(tool).color_idx"),
+            "控件写回要指名工具那一格，不许写「当前」这种模糊概念"
         );
     }
 
