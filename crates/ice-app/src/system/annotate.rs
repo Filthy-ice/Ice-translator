@@ -2631,4 +2631,57 @@ mod tests {
         // 盒外（第三行的位置，但没有第三行）不该命中
         assert!(obj.hit_dist((20.0, 60.0)) > 1.0, "盒外不该命中");
     }
+    /// **形状核查（REQ-003/REQ-004）**：多行几何**只许有一处定义**。落墨、命中、包围盒
+    /// 分头算的话，改一处忘一处就会出现"看得见却点不中"或"点第二行当成新建"——
+    /// 这类错无头用例很容易各测各的、集体漏掉，所以钉在源码形状上。
+    #[test]
+    fn multiline_geometry_has_a_single_source() {
+        let body = crate::system::implementation_lines(include_str!("annotate.rs"));
+        // 命中与包围盒都读 text_box
+        assert_eq!(
+            body.matches("text_box(text, *font_size)").count(),
+            2,
+            "hit_dist 与 bbox 必须都走 text_box（各算一次就是两套几何）"
+        );
+        // 落墨读 text_lines，而不是自己 split 或 lines()
+        assert!(
+            body.contains("text_lines(t).iter().enumerate()"),
+            "落墨必须按 text_lines 逐行"
+        );
+        // 拆行只许有一处实现：`split('\n')` 在整文件里只能出现一次（就在 text_lines 里）。
+        // 第二处拆行＝第二套行语义，将来必分叉。
+        assert_eq!(
+            body.matches("split('\\n')").count(),
+            1,
+            "拆行只许写在 text_lines 一处，别处再 split 就是第二套"
+        );
+    }
+
+    /// REQ-006：多行文字的墨必须**真的延伸到最后一行**——行高算术错就会削掉末行，
+    /// 那是"确认之后图上少一行"的成因（裁图按选区走，层里少一行就永久少一行）。
+    #[test]
+    fn multiline_ink_reaches_the_last_row_and_empty_list_stays_transparent() {
+        let Ok(m) = FileMetrics::open() else { return };
+        let bg = RgbaImage::new(140, 160);
+        let fs = 20.0;
+        let obj = AnnoObject {
+            shape: Shape::Text {
+                at: (6.0, 6.0),
+                text: "甲\n乙\n丙\n丁".into(),
+                font_size: fs,
+                color: RED,
+            },
+            erased: vec![],
+        };
+        let layer = render(&[obj], &bg, &m);
+        let line_h = m.line_height(fs);
+        // 四行：最后一行的那一档必须有墨
+        let y0 = (6.0 + 3.0 * line_h + 2.0) as u32;
+        let y1 = (6.0 + 4.0 * line_h - 2.0).min(160.0 - 1.0) as u32;
+        let inked = (y0..=y1).any(|y| (8u32..130u32).any(|x| layer.get_pixel(x, y)[3] > 0));
+        assert!(inked, "末行（第四行）必须有墨，否则裁出去就少一行");
+        // 空列表仍然全透明：没画标注时不许有任何变化（REQ-006 的"与现状逐像素同"）
+        let none = render(&[], &bg, &m);
+        assert!(none.pixels().all(|p| p[3] == 0), "空对象列表必须全透明");
+    }
 }
