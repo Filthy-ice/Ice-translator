@@ -1094,8 +1094,8 @@ impl AnnoObject {
                 font_size,
                 ..
             } => {
-                let w = text_advance(text) * font_size;
-                let (x0, y0, x1, y1) = (at.0, at.1, at.0 + w.max(1.0), at.1 + font_size);
+                let (w, h) = text_box(text, *font_size);
+                let (x0, y0, x1, y1) = (at.0, at.1, at.0 + w, at.1 + h);
                 dist_to_rect(p, x0, y0, x1, y1)
             }
             Shape::Mosaic { points, width, .. } => {
@@ -1130,8 +1130,8 @@ impl AnnoObject {
                 font_size,
                 ..
             } => {
-                let w = text_advance(text) * font_size;
-                vec![*at, (at.0 + w.max(1.0), at.1 + font_size)]
+                let (w, h) = text_box(text, *font_size);
+                vec![*at, (at.0 + w, at.1 + h)]
             }
         };
         let mut x0 = f32::INFINITY;
@@ -1304,6 +1304,29 @@ pub fn text_advance(text: &str) -> f32 {
         .sum()
 }
 
+/// 标注文字按行拆开（CHG-018 REQ-003）。用 `split('\n')` 而**不是** `lines()`：
+/// 后者会吞掉尾部空行，而"写一行、空一行、再写一行"里那个空行是要占位的——
+/// 用户按下的回车不能凭空消失。
+pub fn text_lines(text: &str) -> Vec<&str> {
+    text.split('\n').collect()
+}
+
+/// 多行文字的**几何估算**（命中与选中框用；落墨走真字体度量）。
+/// 宽 = 最宽那一行（按 [`text_advance`] 的全角/半角累加），高 = 行数 × 字号。
+/// 估算与落墨允许差几个像素，但**行数必须算对**——否则点在第二行会被当成空白，
+/// 用户想改字却新建了一件（那是本包最容易被真机抓到的一种错）。
+pub fn text_box(text: &str, font_size: f32) -> (f32, f32) {
+    let lines = text_lines(text);
+    let widest = lines
+        .iter()
+        .map(|line| text_advance(line))
+        .fold(0.0f32, f32::max);
+    (
+        (widest * font_size).max(1.0),
+        lines.len() as f32 * font_size,
+    )
+}
+
 /// 全角（占一个 em）的码位段：中日韩汉字、假名、韩文、CJK 标点与全角形式。
 fn is_wide(c: char) -> bool {
     matches!(
@@ -1471,9 +1494,18 @@ fn paint_shape(img: &mut RgbaImage, shape: &Shape, background: &RgbaImage, metri
                 return;
             }
             let line_h = metrics.line_height(*font_size);
-            let width = metrics.text_width(t, *font_size);
-            let area = PixelRect::new(at.0, at.1, width.max(1.0), line_h);
-            stamp_line(img, area, t, *font_size, Align::Left, *color, metrics);
+            // 逐行落：单行时 lines 只有一项，走的还是原来那一次调用、同一个 area 算法
+            // ——REQ-003 那条"实/单行必须与现状逐像素相同"就靠这个不変（停止条件 1）。
+            // 空行只推进 y 不落墨：回车占位，但没字就不该有墨。
+            for (i, line) in text_lines(t).iter().enumerate() {
+                let y = at.1 + i as f32 * line_h;
+                if line.trim().is_empty() {
+                    continue;
+                }
+                let width = metrics.text_width(line, *font_size);
+                let area = PixelRect::new(at.0, y, width.max(1.0), line_h);
+                stamp_line(img, area, line, *font_size, Align::Left, *color, metrics);
+            }
         }
         Shape::Mosaic {
             points,
@@ -2519,5 +2551,84 @@ mod tests {
             all.as_raw(),
             "越界 hide 不许把整层清空"
         );
+    }
+    /// REQ-003：拆行必须用 `split('\n')`——**空行要占位**。`lines()` 会把尾随空行吞掉，
+    /// 用户按下的回车就凭空少了。
+    #[test]
+    fn text_lines_keeps_blank_lines() {
+        assert_eq!(text_lines("a\n\nb"), vec!["a", "", "b"], "中间空行保留");
+        assert_eq!(
+            text_lines("a\n\n"),
+            vec!["a", "", ""],
+            "尾随空行也保留（lines() 会吞）"
+        );
+        assert_eq!(text_lines("abc"), vec!["abc"], "没有回车就还是一行");
+    }
+
+    /// REQ-003/REQ-004：几何一处定义——宽取最宽行，高按行数长；
+    /// 而**单行时必须与 patch158 的算法完全相同**（不许因为支持多行就动了旧行为）。
+    #[test]
+    fn text_box_grows_by_lines_and_keeps_single_line_math() {
+        // 单行：与旧写法 text_advance × 字号、高 = 字号 一致
+        let (w1, h1) = text_box("你好", 20.0);
+        assert_eq!((w1, h1), (2.0 * 20.0, 20.0), "单行几何不许变");
+        // 多行：两行（一个回车）⇒ 高 = 2 × 字号；宽取最宽那一行（第二行 2 全角 > 第一行 1 全角）
+        let (w2, h2) = text_box("你\n好好", 20.0);
+        assert_eq!(h2, 2.0 * 20.0, "两行高");
+        assert_eq!(w2, 2.0 * 20.0, "宽取最宽行");
+    }
+
+    /// REQ-003 端到端：多行逐行落墨，**空行那一档没墨**（占位但不画）。
+    #[test]
+    fn multiline_paints_rows_and_leaves_the_blank_one_empty() {
+        let Ok(m) = FileMetrics::open() else { return };
+        let bg = RgbaImage::new(120, 120);
+        let fs = 20.0;
+        let obj = AnnoObject {
+            shape: Shape::Text {
+                at: (4.0, 4.0),
+                text: "一二三\n\n四五六".into(),
+                font_size: fs,
+                color: RED,
+            },
+            erased: vec![],
+        };
+        let layer = render(&[obj], &bg, &m);
+        let line_h = m.line_height(fs);
+        let inked = |y0: f32, y1: f32| -> bool {
+            (y0 as u32..y1 as u32)
+                .flat_map(|y| (6u32..110u32).map(move |x| (x, y)))
+                .any(|(x, y)| layer.get_pixel(x, y)[3] > 0)
+        };
+        let band = |i: usize| {
+            (
+                4.0 + i as f32 * line_h + 2.0,
+                4.0 + (i + 1) as f32 * line_h - 2.0,
+            )
+        };
+        let (a0, a1) = band(0);
+        let (b0, b1) = band(1);
+        let (c0, c1) = band(2);
+        assert!(inked(a0, a1), "第一行必须有墨");
+        assert!(inked(c0, c1), "第三行必须有墨（空行把它顶下去了）");
+        assert!(!inked(b0, b1), "空行那一档不许有墨");
+    }
+
+    /// REQ-004：点在**第二行**上要算命中（旧的一行盒那里落在盒外，会被当成空白新建）。
+    #[test]
+    fn hit_test_reaches_the_second_line() {
+        let obj = AnnoObject {
+            shape: Shape::Text {
+                at: (10.0, 10.0),
+                text: "你好\n世界".into(),
+                font_size: 20.0,
+                color: RED,
+            },
+            erased: vec![],
+        };
+        // 盒 = 宽 2em × 高 2 行 = (40, 40)：第二行中段 (20, 30) 必须在盒内
+        assert!(obj.hit_dist((20.0, 30.0)) <= 1.0, "点在第二行应命中");
+        // 盒外（第三行的位置，但没有第三行）不该命中
+        assert!(obj.hit_dist((20.0, 60.0)) > 1.0, "盒外不该命中");
     }
 }
