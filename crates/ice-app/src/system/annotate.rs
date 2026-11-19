@@ -662,6 +662,60 @@ fn points_bounds(points: &[(f32, f32)], half: f32) -> (f32, f32, f32, f32) {
 // render 逐件先画几何进临时 tile、再用该件 erased 对 tile 自身 destination-out 减 alpha，
 // 最后合成进层——所以擦除天然随对象平移，且命中只看几何（REQ-004）。
 
+/// 线样式四档（CHG-017 REQ-003）。段长不写死物理像素：以**粗细（已含屏幕 scale）**为基数生成，
+/// 所以 2× 屏上段长自动翻倍，1× 与 2× 的视觉密度一致（design HYPOTHESIS 那条，W-17.1 真机复核）。
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineStyle {
+    /// 实线：默认档，落墨必须与 CHG-016 现状逐像素相同（H1 回归，停止条件 3）
+    Solid,
+    /// 虚线：长实段 + 长空段
+    Dashed,
+    /// 点线：点 + 短空段
+    Dotted,
+    /// 长短划：长划、空、点、空 循环
+    DashDot,
+}
+
+/// 一条线段按样式切成**实段子段**。Solid 原样返回一段（不多切一刀，逐像素与现状同）；
+/// 零长段原样返回（点状落墨交给 paint_segment 的半宽铺成小方块）；模式序列是
+/// [on, off, on, off…]，DashDot 是 [长划, 空, 点, 空]。
+#[allow(dead_code)]
+pub fn dash_segments(
+    a: (f32, f32),
+    b: (f32, f32),
+    style: LineStyle,
+    width: f32,
+) -> Vec<((f32, f32), (f32, f32))> {
+    let unit = width.max(2.0);
+    let pattern: &[f32] = match style {
+        LineStyle::Solid => return vec![(a, b)],
+        LineStyle::Dashed => &[unit * 4.0, unit * 3.0],
+        LineStyle::Dotted => &[unit, unit * 2.0],
+        LineStyle::DashDot => &[unit * 6.0, unit * 2.0, unit, unit * 2.0],
+    };
+    let dx = b.0 - a.0;
+    let dy = b.1 - a.1;
+    let len = (dx * dx + dy * dy).sqrt();
+    if len <= 0.0 {
+        return vec![(a, b)];
+    }
+    let (ux, uy) = (dx / len, dy / len);
+    let at = |t: f32| (a.0 + ux * t, a.1 + uy * t);
+    let mut out = Vec::new();
+    let mut t = 0.0;
+    let mut i = 0usize;
+    while t < len {
+        let seg = pattern[i % pattern.len()].min(len - t);
+        if i % 2 == 0 {
+            out.push((at(t), at(t + seg)));
+        }
+        t += seg;
+        i += 1;
+    }
+    out
+}
+
 /// 一件标注对象的几何＋样式（坐标物理像素，样式存具体值不是档索引）。
 #[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq)]
@@ -671,23 +725,27 @@ pub enum Shape {
         b: (f32, f32),
         width: f32,
         color: [u8; 4],
+        style: LineStyle,
     },
     Arrow {
         from: (f32, f32),
         to: (f32, f32),
         width: f32,
         color: [u8; 4],
+        style: LineStyle,
     },
     Line {
         a: (f32, f32),
         b: (f32, f32),
         width: f32,
         color: [u8; 4],
+        style: LineStyle,
     },
     Pencil {
         points: Vec<(f32, f32)>,
         width: f32,
         color: [u8; 4],
+        style: LineStyle,
     },
     Serial {
         center: (f32, f32),
@@ -911,17 +969,23 @@ impl ObjectList {
 
     /// 改选中对象样式（一次改＝一条撤销）：只在**真的会改**时才压快照，避免空点击吃撤销条数。
     /// width 语义由 shape 自己认（文字＝字号、其余＝线宽、序号/马赛克忽略 width）。
-    pub fn restyle(&mut self, idx: usize, width: f32, color: [u8; 4]) -> bool {
+    pub fn restyle(
+        &mut self,
+        idx: usize,
+        width: f32,
+        color: [u8; 4],
+        style: Option<LineStyle>,
+    ) -> bool {
         let Some(cur) = self.objects.get(idx) else {
             return false;
         };
         let mut trial = cur.clone();
-        trial.set_style(width, color);
+        trial.set_style(width, color, style);
         if trial == *cur {
             return false;
         }
         self.snapshot();
-        self.objects[idx].set_style(width, color);
+        self.objects[idx].set_style(width, color, style);
         self.touch();
         true
     }
@@ -1152,25 +1216,42 @@ impl AnnoObject {
         }
     }
 
-    /// 换样式：改线宽/颜色（文字改字号）。序号无宽度、马赛克无颜色，按各自字段处理。
-    /// 供"选中对象后改粗细/颜色"复用，返回是否改了。
-    pub fn set_style(&mut self, width: f32, color: [u8; 4]) {
+    /// 换样式：改线宽/颜色/线样式（文字那格 width 槽当字号）。序号无宽度、马赛克无样式，
+    /// 按各自字段处理。`style` 传 `None` = 这一趟不动样式（CHG-017：三项控件分开点，
+    /// 各点各的一条撤销，不许点一次粗细把样式也顺手改了）。
+    pub fn set_style(&mut self, width: f32, color: [u8; 4], style: Option<LineStyle>) {
+        let set_line = |w: &mut f32, c: &mut [u8; 4], s: &mut LineStyle| {
+            *w = width;
+            *c = color;
+            if let Some(st) = style {
+                *s = st;
+            }
+        };
         match &mut self.shape {
             Shape::Rect {
-                width: w, color: c, ..
+                width: w,
+                color: c,
+                style: s,
+                ..
             }
             | Shape::Arrow {
-                width: w, color: c, ..
+                width: w,
+                color: c,
+                style: s,
+                ..
             }
             | Shape::Line {
-                width: w, color: c, ..
+                width: w,
+                color: c,
+                style: s,
+                ..
             }
             | Shape::Pencil {
-                width: w, color: c, ..
-            } => {
-                *w = width;
-                *c = color;
-            }
+                width: w,
+                color: c,
+                style: s,
+                ..
+            } => set_line(w, c, s),
             Shape::Serial { color: c, .. } => *c = color,
             Shape::Text {
                 font_size,
@@ -1223,7 +1304,13 @@ pub fn render(objects: &[AnnoObject], background: &RgbaImage, metrics: &FileMetr
 #[allow(dead_code)]
 fn paint_shape(img: &mut RgbaImage, shape: &Shape, background: &RgbaImage, metrics: &FileMetrics) {
     match shape {
-        Shape::Rect { a, b, width, color } => {
+        Shape::Rect {
+            a,
+            b,
+            width,
+            color,
+            style,
+        } => {
             let half = width / 2.0;
             let (x0, x1) = (a.0.min(b.0), a.0.max(b.0));
             let (y0, y1) = (a.1.min(b.1), a.1.max(b.1));
@@ -1233,21 +1320,36 @@ fn paint_shape(img: &mut RgbaImage, shape: &Shape, background: &RgbaImage, metri
                 ((x1, y1), (x0, y1)),
                 ((x0, y1), (x0, y0)),
             ] {
-                paint_segment(img, p, q, half, *color);
+                for (s, e) in dash_segments(p, q, *style, *width) {
+                    paint_segment(img, s, e, half, *color);
+                }
             }
         }
-        Shape::Line { a, b, width, color } => {
-            paint_segment(img, *a, *b, width / 2.0, *color);
+        Shape::Line {
+            a,
+            b,
+            width,
+            color,
+            style,
+        } => {
+            for (s, e) in dash_segments(*a, *b, *style, *width) {
+                paint_segment(img, s, e, width / 2.0, *color);
+            }
         }
         Shape::Arrow {
             from,
             to,
             width,
             color,
+            style,
         } => {
             let half = width / 2.0;
             let [h1, h2] = arrow_head(*from, *to, *width);
-            paint_segment(img, *from, *to, half, *color);
+            // 杆按样式切段；**头保持实线**——头只有几像素长，虚线化会碎成一两个点，
+            // 方向就读不出来了（用户要的是"样式"，不是把箭头变成断点）。
+            for (s, e) in dash_segments(*from, *to, *style, *width) {
+                paint_segment(img, s, e, half, *color);
+            }
             paint_segment(img, *to, h1, half, *color);
             paint_segment(img, *to, h2, half, *color);
         }
@@ -1255,10 +1357,13 @@ fn paint_shape(img: &mut RgbaImage, shape: &Shape, background: &RgbaImage, metri
             points,
             width,
             color,
+            style,
         } => {
             let half = width / 2.0;
             for pair in points.windows(2) {
-                paint_segment(img, pair[0], pair[1], half, *color);
+                for (s, e) in dash_segments(pair[0], pair[1], *style, *width) {
+                    paint_segment(img, s, e, half, *color);
+                }
             }
             if let Some(&p) = points.first() {
                 if points.len() == 1 {
@@ -1662,6 +1767,8 @@ mod tests {
                 b: (50.0, 40.0),
                 width: 3.0,
                 color: RED,
+
+                style: LineStyle::Solid,
             },
             erased: vec![],
         };
@@ -1685,6 +1792,8 @@ mod tests {
                 b: (54.0, 32.0),
                 width: 4.0,
                 color: RED,
+
+                style: LineStyle::Solid,
             },
             erased: vec![EraseStamp::Pen {
                 points: vec![(10.0, 32.0), (30.0, 32.0)],
@@ -1714,6 +1823,8 @@ mod tests {
                 b: (1.0, 1.0),
                 width: 2.0,
                 color: RED,
+
+                style: LineStyle::Solid,
             },
             erased: vec![],
         });
@@ -1731,6 +1842,8 @@ mod tests {
                 b: (60.0, y),
                 width: 2.0,
                 color: RED,
+
+                style: LineStyle::Solid,
             },
             erased: vec![],
         };
@@ -1759,6 +1872,8 @@ mod tests {
                 b: (8.0, 8.0),
                 width: 2.0,
                 color: RED,
+
+                style: LineStyle::Solid,
             },
             erased: vec![],
         });
@@ -1771,6 +1886,8 @@ mod tests {
                 b: (9.0, 9.0),
                 width: 2.0,
                 color: RED,
+
+                style: LineStyle::Solid,
             },
             erased: vec![],
         });
@@ -1787,6 +1904,8 @@ mod tests {
                 b: (54.0, 32.0),
                 width: 4.0,
                 color: RED,
+
+                style: LineStyle::Solid,
             },
             erased: vec![],
         });
@@ -1796,6 +1915,8 @@ mod tests {
                 b: (15.0, 15.0),
                 width: 3.0,
                 color: RED,
+
+                style: LineStyle::Solid,
             },
             erased: vec![],
         });
@@ -1834,6 +1955,8 @@ mod tests {
                 b: (54.0, 32.0),
                 width: 4.0,
                 color: RED,
+
+                style: LineStyle::Solid,
             },
             erased: vec![],
         });
@@ -1877,6 +2000,8 @@ mod tests {
                 b: (10.0, 30.0),
                 width: 2.0,
                 color: RED,
+
+                style: LineStyle::Solid,
             },
             erased: vec![],
         };
@@ -1891,6 +2016,8 @@ mod tests {
                 b: (3.0, 4.0),
                 width: 2.0,
                 color: RED,
+
+                style: LineStyle::Solid,
             },
             erased: vec![],
         };
@@ -1901,6 +2028,8 @@ mod tests {
                 to: (9.0, 9.0),
                 width: 2.0,
                 color: RED,
+
+                style: LineStyle::Solid,
             },
             erased: vec![],
         };
@@ -1910,6 +2039,8 @@ mod tests {
                 points: vec![(1.0, 1.0), (2.0, 2.0)],
                 width: 2.0,
                 color: RED,
+
+                style: LineStyle::Solid,
             },
             erased: vec![],
         };
@@ -1935,6 +2066,8 @@ mod tests {
                 b: (40.0, 30.0),
                 width: 2.0,
                 color: RED,
+
+                style: LineStyle::Solid,
             },
             erased: vec![],
         });
@@ -1956,6 +2089,8 @@ mod tests {
                 b: (3.0, 4.0),
                 width: 2.0,
                 color: RED,
+
+                style: LineStyle::Solid,
             },
             erased: vec![],
         };
@@ -1973,6 +2108,8 @@ mod tests {
                 points: vec![(1.0, 1.0)],
                 width: 2.0,
                 color: RED,
+
+                style: LineStyle::Solid,
             },
             erased: vec![],
         };
@@ -1992,10 +2129,12 @@ mod tests {
                 b: (9.0, 9.0),
                 width: 2.0,
                 color: RED,
+
+                style: LineStyle::Solid,
             },
             erased: vec![],
         };
-        rect.set_style(6.0, blue);
+        rect.set_style(6.0, blue, None);
         match &rect.shape {
             Shape::Rect { width, color, .. } => {
                 assert_eq!(*width, 6.0);
@@ -2012,7 +2151,7 @@ mod tests {
             },
             erased: vec![],
         };
-        text.set_style(32.0, blue);
+        text.set_style(32.0, blue, None);
         match &text.shape {
             Shape::Text {
                 font_size, color, ..
@@ -2031,7 +2170,7 @@ mod tests {
             },
             erased: vec![],
         };
-        serial.set_style(999.0, blue);
+        serial.set_style(999.0, blue, None);
         match &serial.shape {
             Shape::Serial { radius, color, .. } => {
                 assert_eq!(*color, blue, "序号改色");
@@ -2051,6 +2190,8 @@ mod tests {
                 b: (40.0, 30.0),
                 width: 2.0,
                 color: RED,
+
+                style: LineStyle::Solid,
             },
             erased: vec![],
         });
@@ -2082,12 +2223,14 @@ mod tests {
                 b: (10.0, 10.0),
                 width: 2.0,
                 color: RED,
+
+                style: LineStyle::Solid,
             },
             erased: vec![],
         });
         let blue = [0, 0, 255, 255];
         let rev = ol.revision;
-        assert!(ol.restyle(0, 6.0, blue), "改了宽度与颜色应返回 true");
+        assert!(ol.restyle(0, 6.0, blue, None), "改了宽度与颜色应返回 true");
         assert!(ol.revision > rev);
         assert!(ol.undo(), "一次改样式＝一条撤销");
         match &ol.objects[0].shape {
@@ -2099,7 +2242,7 @@ mod tests {
         }
         // 撤销栈顶那一条现在是刚才样式改动前的快照；再点同值不应新增撤销条数
         let entries_before = ol.undo.len();
-        assert!(!ol.restyle(0, 2.0, RED), "同值不该改");
+        assert!(!ol.restyle(0, 2.0, RED, None), "同值不该改");
         assert_eq!(ol.undo.len(), entries_before, "同值不吃撤销条数");
     }
 
@@ -2141,5 +2284,113 @@ mod tests {
         let entries = ol.undo.len();
         assert!(!ol.set_text(1, "x".into()), "序号件不是文字，不许 set_text");
         assert_eq!(ol.undo.len(), entries, "失败不压快照");
+    }
+
+    /// REQ-003（H1 的另一半）：Solid **原样返回那一条**，一段都不多切——
+    /// 落墨路径上"多切一刀"就会在接缝处重新铺像素，逐像素相等当场破。
+    #[test]
+    fn solid_style_returns_the_single_original_segment() {
+        let segs = dash_segments((2.0, 4.0), (62.0, 4.0), LineStyle::Solid, 4.0);
+        assert_eq!(segs, vec![((2.0, 4.0), (62.0, 4.0))], "实线不许被切");
+        // 零长段（点状落墨）也不能被切成空列表，否则单点铅笔迹会消失
+        assert_eq!(
+            dash_segments((5.0, 5.0), (5.0, 5.0), LineStyle::Dashed, 4.0),
+            vec![((5.0, 5.0), (5.0, 5.0))],
+            "零长段原样返回"
+        );
+    }
+
+    /// REQ-003：段长以**粗细为基数**生成——宽度翻倍（含屏幕 scale 翻倍）段长跟着翻倍，
+    /// 同一条线上切出的段数因此减半，视觉密度与屏幕分辨率无关（design HYPOTHESIS 那条）。
+    #[test]
+    fn dash_pattern_scales_with_the_stroke_width() {
+        let fine = dash_segments((0.0, 0.0), (100.0, 0.0), LineStyle::Dashed, 4.0);
+        let thick = dash_segments((0.0, 0.0), (100.0, 0.0), LineStyle::Dashed, 8.0);
+        assert!(fine.len() > thick.len(), "更粗→段更长→段数更少");
+        assert_eq!(fine[0].1.0 - fine[0].0.0, 16.0, "实段 = 4×粗细档");
+        assert_eq!(thick[0].1.0 - thick[0].0.0, 32.0, "宽度翻倍实段也翻倍");
+        // 点线比虚线碎；长短划是四段一循环，段数最多
+        let dotted = dash_segments((0.0, 0.0), (100.0, 0.0), LineStyle::Dotted, 4.0);
+        let dashdot = dash_segments((0.0, 0.0), (100.0, 0.0), LineStyle::DashDot, 4.0);
+        assert!(dotted.len() > fine.len(), "点线更碎");
+        assert!(dashdot.len() > fine.len(), "长短划含点，段数也多");
+        // 段不许越界：每段都落在原线段范围内
+        for (s, e) in &dashdot {
+            assert!(s.0 >= 0.0 && e.0 <= 100.0, "切段越界：{s:?}→{e:?}");
+        }
+    }
+
+    /// REQ-003 端到端：虚线**真的留出空档**，实线不留（同一条线同一粗细，只差样式）。
+    /// 这是"样式只在控件里存在、落墨没接上"那种假实装的判据。
+    #[test]
+    fn dashed_render_leaves_gaps_that_solid_does_not() {
+        let Ok(m) = FileMetrics::open() else { return };
+        let bg = RgbaImage::new(64, 8);
+        let line = |style: LineStyle| AnnoObject {
+            shape: Shape::Line {
+                a: (2.0, 4.0),
+                b: (62.0, 4.0),
+                width: 4.0,
+                color: RED,
+                style,
+            },
+            erased: vec![],
+        };
+        let solid = render(&[line(LineStyle::Solid)], &bg, &m);
+        let dashed = render(&[line(LineStyle::Dashed)], &bg, &m);
+        // 实线沿程每像素都带墨（端点角上可能差一两像素，取中段）
+        for x in 20..45 {
+            assert_eq!(solid.get_pixel(x, 4)[3], 255, "实线 {x} 处不该有空档");
+        }
+        // 虚线：实段处有墨、空档处透明，两种都出现才算接上了
+        assert_eq!(dashed.get_pixel(5, 4)[3], 255, "第一段是实段");
+        assert_eq!(dashed.get_pixel(25, 4)[3], 0, "18..30 该是空档");
+        assert_eq!(dashed.get_pixel(33, 4)[3], 255, "第二段实段又出现");
+    }
+
+    /// REQ-003/REQ-004：选中对象改样式——`style` 传 `Some` 才动样式，传 `None` 只动粗细颜色，
+    /// 同值不压快照（与 restyle 那条纪律一致）。
+    #[test]
+    fn style_change_is_opt_in_and_undoable() {
+        let mut ol = ObjectList::new();
+        ol.push(AnnoObject {
+            shape: Shape::Rect {
+                a: (0.0, 0.0),
+                b: (20.0, 20.0),
+                width: 4.0,
+                color: RED,
+                style: LineStyle::Solid,
+            },
+            erased: vec![],
+        });
+        // 只改粗细：样式必须原样留着
+        assert!(ol.restyle(0, 8.0, RED, None));
+        match &ol.objects[0].shape {
+            Shape::Rect { width, style, .. } => {
+                assert_eq!(*width, 8.0);
+                assert_eq!(*style, LineStyle::Solid, "没让改样式就不许动");
+            }
+            _ => unreachable!(),
+        }
+        // 改样式：一次一条撤销
+        let entries = ol.undo.len();
+        assert!(ol.restyle(0, 8.0, RED, Some(LineStyle::Dashed)));
+        assert_eq!(ol.undo.len(), entries + 1, "改样式压一条撤销");
+        match &ol.objects[0].shape {
+            Shape::Rect { style, .. } => assert_eq!(*style, LineStyle::Dashed),
+            _ => unreachable!(),
+        }
+        ol.undo();
+        match &ol.objects[0].shape {
+            Shape::Rect { style, .. } => assert_eq!(*style, LineStyle::Solid, "撤销退回样式"),
+            _ => unreachable!(),
+        }
+        // 同值再点一次：不压快照
+        let entries = ol.undo.len();
+        assert!(
+            !ol.restyle(0, 8.0, RED, Some(LineStyle::Solid)),
+            "同值不算改"
+        );
+        assert_eq!(ol.undo.len(), entries, "同值不吃撤销条数");
     }
 }

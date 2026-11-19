@@ -5327,6 +5327,8 @@ mod tests {
                     b: (20.0, 10.0),
                     width: 3.0,
                     color: [220, 40, 40, 255],
+
+                    style: crate::system::annotate::LineStyle::Solid,
                 },
                 erased: Vec::new(),
             });

@@ -10,8 +10,8 @@
 //!    两处各除一次或都忘了除的现场：贴图大一倍、文字层整体错位。
 
 use crate::system::annotate::{
-    AnnoObject, BADGE_RADIUS, MOSAIC_BLOCK_PT, ObjectList, PALETTE, PALETTE_NAMES, Shape,
-    TEXT_SIZE, THICKNESS, THICKNESS_NAMES, render,
+    AnnoObject, BADGE_RADIUS, LineStyle, MOSAIC_BLOCK_PT, ObjectList, PALETTE, PALETTE_NAMES,
+    Shape, TEXT_SIZE, THICKNESS, THICKNESS_NAMES, render,
 };
 use crate::system::bar::{self, GAP};
 use crate::system::wake_root;
@@ -822,7 +822,9 @@ fn restyle_selected(
     } else {
         THICKNESS[thickness_idx] * scale
     };
-    ol.restyle(sel, width, PALETTE[color_idx]);
+    // 样式入参：T-001 先不动样式（None＝点粗细/颜色不许顺手改线样式），
+    // T-003 二级样式药丸上线后换成"当前工具那一格的 line_style"。
+    ol.restyle(sel, width, PALETTE[color_idx], None);
 }
 
 /// 序号标落一件：点换像素 → 建 Serial 对象（号取对象列表的 next_serial 并自增，默认 1 起）。
@@ -1582,6 +1584,9 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                     if let Some(scale) = ann_field.scale() {
                         let width = THICKNESS[ts.thickness_idx] * scale;
                         let color = PALETTE[ts.color_idx];
+                        // 线样式（CHG-017）：T-001 先接默认实线，T-002 把这三样换成
+                        // "当前工具自己那一格"（styles[slot(tool)]），此处只改数据来源。
+                        let style = LineStyle::Solid;
                         match ts.tool {
                             Some(Tool::Rect) => {
                                 let rect = ann_field.clamp(Rect::from_two_pos(a, b));
@@ -1597,6 +1602,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                                                     ),
                                                     width,
                                                     color,
+                                                    style,
                                                 },
                                                 erased: Vec::new(),
                                             });
@@ -1612,6 +1618,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                                             b: pb,
                                             width,
                                             color,
+                                            style,
                                         },
                                         erased: Vec::new(),
                                     });
@@ -1625,6 +1632,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                                             to: pb,
                                             width,
                                             color,
+                                            style,
                                         },
                                         erased: Vec::new(),
                                     });
@@ -1644,6 +1652,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                                                 points: pts,
                                                 width,
                                                 color,
+                                                style,
                                             },
                                             erased: Vec::new(),
                                         });
@@ -2938,6 +2947,7 @@ mod tests {
                 b: (10.0, 10.0),
                 width: 2.0,
                 color: PALETTE[0],
+                style: LineStyle::Solid,
             },
             erased: Vec::new(),
         });
