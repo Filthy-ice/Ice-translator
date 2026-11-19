@@ -33,6 +33,15 @@ SECRETS = {
     # 两侧不会是 a-f；这里收窄的只有"嵌在哈希里的一串数字"这一种误报。
     'phone-cn': re.compile(r'(?<![0-9a-f])1[3-9]\d{9}(?![0-9a-f])'),
     'internal-host': re.compile(r'https?://[^\s/]+\.(?:internal|local|corp)(?:[/\s]|$)'),
+    # 公开仓纪律（用户 2026-11-19 点名要门禁兜底）：第三方产品名与"扒过二进制"的
+    # 过程措辞**一律不许进仓**。参照行为只借鉴、不点名、不写过程——写进公开仓
+    # 等于留下一份自述。文案里要提参照对象，统一说"某截图工具 / 同类工具"。
+    'third-party-brand': re.compile(
+        r'(?i)\b(?:redacted-brand-1|redacted-brand-2|redacted-brand-3|redacted-brand-4)\b|脱敏品牌词5|(?<![A-Za-z])脱敏品牌词6'
+    ),
+    'reverse-engineering': re.compile(
+        r'(?i)脱敏过程词1|脱敏过程词2|redacted-process-3|redacted-process-4|redacted-process-5|otool\s+-'
+    ),
 }
 
 
