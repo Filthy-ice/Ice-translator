@@ -716,9 +716,11 @@ fn style_slot(tool: Tool) -> usize {
 /// - 鼠标：什么都拖——"鼠标样式的工具能拖动所有的"；
 /// - 框 / 箭头 / 直线：只拖**自己画的那一类**——"除铅笔外其他都应该是用自己的工具才能拖动"，
 ///   今天的报缺陷就是这句被我做没了（箭头工具选不中箭头）；
+/// - 文字：**也拖自己那类**（用户 2026-11-19 晚改口："文字还是改为本身能拖动……文字工具应该
+///   能选中自己的对象，双击后再次编辑"）——早先"文字归鼠标挪"那句以此为准作废；
 /// - 铅笔：不拖自己的线——"铅笔自己无法拖动自己的线条"，只有鼠标拖得动；
-/// - 序号 / 文字 / 马赛克：**不拖自己之前的对象**——"序号、文字和马赛克是不能拖动自己之前的
-///   对象"，它们要挪都归鼠标；
+/// - 序号 / 马赛克：**不拖自己之前的对象**（"序号、文字和马赛克是不能拖动自己之前的对象"，
+///   文字那句已被上面改口覆盖，序号与马赛克仍照办），要挪都归鼠标；
 /// - 橡皮：不拖，它的活是擦。
 fn tool_grabs(tool: Tool, shape: &Shape) -> bool {
     match tool {
@@ -726,7 +728,8 @@ fn tool_grabs(tool: Tool, shape: &Shape) -> bool {
         Tool::Rect => matches!(shape, Shape::Rect { .. }),
         Tool::Arrow => matches!(shape, Shape::Arrow { .. }),
         Tool::Line => matches!(shape, Shape::Line { .. }),
-        Tool::Pencil | Tool::Eraser | Tool::Number | Tool::Text | Tool::Mosaic => false,
+        Tool::Text => matches!(shape, Shape::Text { .. }),
+        Tool::Pencil | Tool::Eraser | Tool::Number | Tool::Mosaic => false,
     }
 }
 
@@ -1401,6 +1404,17 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
 
         // 文字输入框：**先画再派发手势**——「按下落在框外 = 确认这条输入」要先知道框在哪。
         // 键盘三键在上面已经先处理过（回车落字、esc 收输入），这里 TextEdit 只吃字符。
+        // 打字时的字色/字号先取出来（用户 2026-11-19："输入的时候文字颜色是灰黑色，文字本身
+        // 不应该透明，应该是和下面选择颜色大小一样的格式"）——**必须在下面 as_mut() 可变借用
+        // 之前读**，否则借用打架；也必须是**文字工具自己那一格**，不是全局默认。
+        let input_style = ts.cur();
+        let input_ink = egui::Color32::from_rgba_unmultiplied(
+            PALETTE[input_style.color_idx][0],
+            PALETTE[input_style.color_idx][1],
+            PALETTE[input_style.color_idx][2],
+            255,
+        );
+        let input_font = egui::FontId::proportional(TEXT_SIZE[input_style.thickness_idx]);
         let mut input_rect = None;
         if let Some((at, text)) = ts.text_input.as_mut() {
             let id = Id::NULL.with("ice-selection.text-input").with(display);
@@ -1423,6 +1437,10 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                             let edit = egui::TextEdit::singleline(text)
                                 .id(id.with("edit"))
                                 .frame(egui::Frame::NONE)
+                                // 打出来的字用**所选的颜色与字号**（不是默认灰黑前景），
+                                // 与落下去的那件文字同一格样式⇒所见即所得。
+                                .text_color(input_ink)
+                                .font(input_font.clone())
                                 .desired_width(180.0)
                                 .hint_text("输入文字，回车落下去")
                                 .show(ui);
@@ -1629,13 +1647,18 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                                     }
                                 }
                                 Some(i) => {
-                                    // 未选中的文字：抓起来（可拖、可改样式、可 Delete）——
-                                    // 文字工具也是"自己的工具拖自己的"（用户 2026-11-19）。
-                                    // 只**选中**，不拖——用户 2026-11-19："序号、文字和马赛克是
-                                    // 不能拖动自己之前的对象"，文字要挪归鼠标工具。
-                                    // 选中态给两件事用：① 再点一下就进编辑 ② 改粗细颜色只改这一件。
+                                    // 未选中的文字：**抓起来**（可拖、可改样式、可 Delete）——
+                                    // 用户 2026-11-19 晚改口"文字还是改为本身能拖动，文字工具
+                                    // 应该能选中自己的对象"。抓住后松开=选中；已选中再点一下
+                                    // 才进编辑（上面那一格）。
+                                    if let Ok(mut ol) = objects.lock() {
+                                        ol.begin_move();
+                                    }
+                                    ts.moving = Some(i);
                                     ts.selected = Some(i);
-                                    ts.resize_cp = None;
+                                    ts.move_last = clamp_pt(here);
+                                    ts.grab_press = true;
+                                    ts.dragging = true;
                                 }
                                 None => {
                                     ts.selected = None;
@@ -3277,8 +3300,8 @@ mod tests {
         );
     }
 
-    /// **抓取判据表**（用户 2026-11-19 完整裁定，逐条钉住，防止再来回摆）：
-    /// 鼠标拖所有；框/箭头/直线只拖自己那一类；铅笔/序号/文字/马赛克/橡皮一律不拖。
+    /// **抓取判据表**（用户 2026-11-19 裁定，逐条钉住，防止再来回摆）：
+    /// 鼠标拖所有；框/箭头/直线/文字只拖自己那一类；铅笔/序号/马赛克/橡皮一律不拖。
     #[test]
     fn grab_table_matches_the_users_ruling() {
         let all = vec![
@@ -3331,22 +3354,21 @@ mod tests {
         for shape in &all {
             assert!(tool_grabs(Tool::Select, shape), "鼠标该拖得动 {shape:?}");
         }
-        // ② 框/箭头/直线：只拖自己那一类
+        // ② 框/箭头/直线/文字：只拖自己那一类
         assert!(tool_grabs(Tool::Rect, &all[0]) && !tool_grabs(Tool::Rect, &all[1]));
         assert!(tool_grabs(Tool::Arrow, &all[1]) && !tool_grabs(Tool::Arrow, &all[0]));
         assert!(tool_grabs(Tool::Line, &all[2]) && !tool_grabs(Tool::Line, &all[1]));
-        // ③ 铅笔/序号/文字/马赛克/橡皮：什么都不拖（要挪都归鼠标）
-        for tool in [
-            Tool::Pencil,
-            Tool::Number,
-            Tool::Text,
-            Tool::Mosaic,
-            Tool::Eraser,
-        ] {
+        // 文字：用户 2026-11-19 晚改口"文字还是改为本身能拖动，文字工具应该能选中自己的对象"
+        assert!(
+            tool_grabs(Tool::Text, &all[5]) && !tool_grabs(Tool::Text, &all[4]),
+            "文字工具要能选中自己的文字，但不许抢序号"
+        );
+        // ③ 铅笔/序号/马赛克/橡皮：什么都不拖（要挪都归鼠标）
+        for tool in [Tool::Pencil, Tool::Number, Tool::Mosaic, Tool::Eraser] {
             for shape in &all {
                 assert!(
                     !tool_grabs(tool, shape),
-                    "{tool:?} 不许拖 {shape:?}（用户：序号、文字和马赛克不能拖动自己之前的对象；铅笔线只有鼠标拖得动）"
+                    "{tool:?} 不许拖 {shape:?}（用户：铅笔线只有鼠标拖得动；序号与马赛克不能拖自己之前的对象）"
                 );
             }
         }
