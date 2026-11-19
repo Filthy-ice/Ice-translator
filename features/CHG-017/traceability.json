@@ -1,0 +1,186 @@
+{
+  "baseline": {
+    "change": "CHG-017",
+    "version": "v0.1",
+    "spec_hash": null
+  },
+  "design": [
+    {
+      "requirement": "REQ-001",
+      "section": "## REQ-001 实现与验证"
+    },
+    {
+      "requirement": "REQ-002",
+      "section": "## REQ-002 实现与验证"
+    },
+    {
+      "requirement": "REQ-003",
+      "section": "## REQ-003 实现与验证"
+    },
+    {
+      "requirement": "REQ-004",
+      "section": "## REQ-004 实现与验证"
+    },
+    {
+      "requirement": "REQ-005",
+      "section": "## REQ-005 实现与验证"
+    },
+    {
+      "requirement": "REQ-006",
+      "section": "## REQ-006 实现与验证"
+    },
+    {
+      "requirement": "REQ-007",
+      "section": "## REQ-007 实现与验证"
+    }
+  ],
+  "verifications": [
+    {
+      "id": "V-001",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "ice-app"
+      ],
+      "note": "本包定向无头：Solid 与现状逐像素相等（H1）、dash_segments 段图案随档与 scale 变、改样式 bump revision 且 undo 回退、每工具样式互不串（改箭头不动直线）、切工具读到各自样式、新一轮复位、样式药丸只在框/箭头/直线/铅笔出现其余零占位、resize_keep_center 中心不动与屏内夹取回填、非法输入零副作用、2× 屏宽高换算与 to_pixels 一致、比例锁下拖角与输入反推都守比例且解锁恢复自由"
+    },
+    {
+      "id": "V-002",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006",
+        "REQ-007"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "cargo",
+        "test",
+        "--workspace"
+      ],
+      "note": "全量回归：既有遮罩形状核查、CHG-016 对象模型/撤销/控制点、翻译链与贴图侧不许被本包碰坏"
+    },
+    {
+      "id": "V-003",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006",
+        "REQ-007"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "cargo",
+        "clippy",
+        "--workspace",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "note": "零告警（含未用字段/冗余克隆——样式数组最易犯）"
+    },
+    {
+      "id": "V-004",
+      "requirements": [
+        "REQ-007"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "cargo",
+        "tree",
+        "-p",
+        "ice-app",
+        "-e",
+        "normal"
+      ],
+      "note": "依赖零增量：本包不许新增 crate 名；同时人工核对 config.toml 结构未新增键（样式/比例锁/输入格都是运行态）"
+    },
+    {
+      "id": "V-005",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006",
+        "REQ-007"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "./sdd",
+        "scan"
+      ],
+      "note": "敏感信息与公开纪律扫描（含第三方产品名不许出现在仓内可见文件）"
+    },
+    {
+      "id": "V-006",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-005",
+        "REQ-007"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "bash",
+        "-c",
+        "grep -c 'is_pointer_over_egui' crates/ice-app/src/system/selection.rs && grep -c 'to_pixels' crates/ice-app/src/system/selection.rs && grep -c 'fn style_bar_rect' crates/ice-app/src/system/bar.rs"
+      ],
+      "note": "形状核查：样式读取单点（不再裸读全局 thickness_idx/color_idx）、宽高换算只走 to_pixels/px_to_point 一条漏斗（不许第二套几何）、第二颗药丸只在四件线样式工具分支建 Area、护栏 is_pointer_over_egui 仍在、pill.rs 未被牵连改动"
+    },
+    {
+      "id": "V-007",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006",
+        "REQ-007"
+      ],
+      "repo": "ice-translator",
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "required": true,
+      "note": "W-17.1..W-17.4 用户真机：①选箭头/直线/框/铅笔才展开第二颗，两颗位置/缝/翻转不压选区、点色块不穿透起笔；②箭头改虚线粗细颜色不影响直线，切回各是各的；③虚线/点线/长短划在遮罩预览、烧录、贴图显示三处一致，实线与现在逐像素一样；④输入宽高以中心扩缩、贴屏边夹取且数字显示实际尺寸、乱输不改动选框；⑤锁比例后拖角与输入都守比例、解锁恢复自由、锁定态看得出来；⑥数字粗细/色块/示例线认得出、浅色块不发糊。观感与手感只有用户眼睛能判，不许拿日志或无头用例冒充。停止条件：虚线要动公共光栅基元=1、出现第二套像素换算=2、实线默认档漂移=3、遮罩活路径真机报缺陷=4，都回来报"
+    }
+  ]
+}
