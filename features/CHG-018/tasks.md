@@ -13,4 +13,5 @@ Spec-Hash: f063c9548f0b86051fdcec6b72c353690b00ae8f9e3a33d33c8a7315dd55c8df
   Code/Test: crates/ice-app/src/system/selection.rs
 - [x] T-005 回归与形状核查同步：无文字对象时遮罩与现状逐像素相同；确认/复制/保存/贴图显示走同一 render 且行高算术不削掉最后一行；singleline 不再出现、split('\n') 在、text_layout 被落墨/命中/包围盒三处消费、grab_table_matches_the_users_ruling 等既有判据全保持；不新增 config 键、不新增依赖 crate；cargo test --workspace 全绿、clippy -D warnings、./sdd scan 过 | ice-translator | REQ-006, REQ-001, REQ-002, REQ-003, REQ-004, REQ-005
   Code/Test: crates/ice-app/src/system/selection.rs
-- [ ] T-006 文档回写与证据一次性留档：docs/06 加 W-18.1..W-18.4 真机走查项与无头口径、docs/07 登记本包改判（回车语义从'落字'改判为'换行'、落字改由失焦承担；文字标注从单行扩到多行，命中/包围盒/二次编辑同步）；docs/ 在树指纹内，改完一次性重跑 check/record 全部 V-001..V-007 | ice-translator | REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006
+- [x] T-006 文档回写与证据一次性留档：docs/06 加 W-18.1..W-18.4 真机走查项与无头口径、docs/07 登记本包改判（回车语义从'落字'改判为'换行'、落字改由失焦承担；文字标注从单行扩到多行，命中/包围盒/二次编辑同步）；docs/ 在树指纹内，改完一次性重跑 check/record 全部 V-001..V-007 | ice-translator | REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006
+  Code/Test: crates/ice-app/src/system/annotate.rs

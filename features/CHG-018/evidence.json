@@ -1,3 +1,346 @@
 {
-  "events": []
+  "events": [
+    {
+      "at": "2026-11-19T08:16:47+00:00",
+      "verification": "V-001",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "f3d33b7c7ce6af7152e96f4fadf1567b740b8f96",
+        "tree_hash": "6a5c547a314d7183e025bee212ceaf65ac03d30f130b3e8ca38696d7335148ce",
+        "dirty": false
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-018",
+        "version": "v0.1",
+        "spec_hash": "f063c9548f0b86051fdcec6b72c353690b00ae8f9e3a33d33c8a7315dd55c8df"
+      },
+      "plan_hash": "5f67a44273d1bb972840928b76eb3c5ea32db2659f45447d63b0772ec32d2ce3",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"test\", \"-p\", \"ice-app\"] exit=0",
+      "artifact": "evidence/0001-V-001.txt",
+      "artifact_hash": "70ad964db43877957d59f99ec1fd0842d2881924022aef87cb083c1adcad548f"
+    },
+    {
+      "at": "2026-11-19T08:16:51+00:00",
+      "verification": "V-002",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "f3d33b7c7ce6af7152e96f4fadf1567b740b8f96",
+        "tree_hash": "6a5c547a314d7183e025bee212ceaf65ac03d30f130b3e8ca38696d7335148ce",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-018",
+        "version": "v0.1",
+        "spec_hash": "f063c9548f0b86051fdcec6b72c353690b00ae8f9e3a33d33c8a7315dd55c8df"
+      },
+      "plan_hash": "5f67a44273d1bb972840928b76eb3c5ea32db2659f45447d63b0772ec32d2ce3",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"test\", \"--workspace\"] exit=0",
+      "artifact": "evidence/0002-V-002.txt",
+      "artifact_hash": "2fce9d94582bcc2ca248d1dbdb7e86df0666b7cf8b695242dd668cd486c23ff9"
+    },
+    {
+      "at": "2026-11-19T08:16:56+00:00",
+      "verification": "V-003",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "f3d33b7c7ce6af7152e96f4fadf1567b740b8f96",
+        "tree_hash": "6a5c547a314d7183e025bee212ceaf65ac03d30f130b3e8ca38696d7335148ce",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-018",
+        "version": "v0.1",
+        "spec_hash": "f063c9548f0b86051fdcec6b72c353690b00ae8f9e3a33d33c8a7315dd55c8df"
+      },
+      "plan_hash": "5f67a44273d1bb972840928b76eb3c5ea32db2659f45447d63b0772ec32d2ce3",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"clippy\", \"--workspace\", \"--all-targets\", \"--\", \"-D\", \"warnings\"] exit=0",
+      "artifact": "evidence/0003-V-003.txt",
+      "artifact_hash": "51cc663510972c1310b3d3d07a5b2066df1cf5548d8f0c0e29fde8daa2454c3d"
+    },
+    {
+      "at": "2026-11-19T08:16:56+00:00",
+      "verification": "V-004",
+      "requirements": [
+        "REQ-006"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "f3d33b7c7ce6af7152e96f4fadf1567b740b8f96",
+        "tree_hash": "6a5c547a314d7183e025bee212ceaf65ac03d30f130b3e8ca38696d7335148ce",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-018",
+        "version": "v0.1",
+        "spec_hash": "f063c9548f0b86051fdcec6b72c353690b00ae8f9e3a33d33c8a7315dd55c8df"
+      },
+      "plan_hash": "5f67a44273d1bb972840928b76eb3c5ea32db2659f45447d63b0772ec32d2ce3",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"tree\", \"-p\", \"ice-app\", \"-e\", \"normal\"] exit=0",
+      "artifact": "evidence/0004-V-004.txt",
+      "artifact_hash": "52331e81cd6c7f838d5104e1041a85e103da59bdbd095643476cd24903e0ceba"
+    },
+    {
+      "at": "2026-11-19T08:16:57+00:00",
+      "verification": "V-005",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "f3d33b7c7ce6af7152e96f4fadf1567b740b8f96",
+        "tree_hash": "6a5c547a314d7183e025bee212ceaf65ac03d30f130b3e8ca38696d7335148ce",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-018",
+        "version": "v0.1",
+        "spec_hash": "f063c9548f0b86051fdcec6b72c353690b00ae8f9e3a33d33c8a7315dd55c8df"
+      },
+      "plan_hash": "5f67a44273d1bb972840928b76eb3c5ea32db2659f45447d63b0772ec32d2ce3",
+      "result": "passed",
+      "summary": "argv=[\"./sdd\", \"scan\"] exit=0",
+      "artifact": "evidence/0005-V-005.txt",
+      "artifact_hash": "0aeba1998fea21b35462abc8486766f93bf061a7339e02280daffb374af459de"
+    },
+    {
+      "at": "2026-11-19T08:16:57+00:00",
+      "verification": "V-006",
+      "requirements": [
+        "REQ-001",
+        "REQ-003",
+        "REQ-006"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "f3d33b7c7ce6af7152e96f4fadf1567b740b8f96",
+        "tree_hash": "6a5c547a314d7183e025bee212ceaf65ac03d30f130b3e8ca38696d7335148ce",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-018",
+        "version": "v0.1",
+        "spec_hash": "f063c9548f0b86051fdcec6b72c353690b00ae8f9e3a33d33c8a7315dd55c8df"
+      },
+      "plan_hash": "5f67a44273d1bb972840928b76eb3c5ea32db2659f45447d63b0772ec32d2ce3",
+      "result": "failed",
+      "summary": "argv=[\"bash\", \"-c\", \"grep -c 'singleline' crates/ice-app/src/system/selection.rs; grep -c \\\"split('\\\\\\\\\\\\\\\\n')\\\" crates/ice-app/src/system/annotate.rs; grep -c 'fn text_layout' crates/ice-app/src/system/annotate.rs\"] exit=1",
+      "artifact": "evidence/0006-V-006.txt",
+      "artifact_hash": "58e4fee983f7ec7e2b361c8989dfef648097a97e1247ea9828a4ae5e2e0ceff7"
+    },
+    {
+      "at": "2026-11-19T08:19:57+00:00",
+      "verification": "V-001",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "6d995ee6650cd3b42e710f6ff123f088149f10f9",
+        "tree_hash": "229d2508c2d330423ebe36948ed3458c097b9ddd5167f1345306162228da155f",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-018",
+        "version": "v0.1",
+        "spec_hash": "f063c9548f0b86051fdcec6b72c353690b00ae8f9e3a33d33c8a7315dd55c8df"
+      },
+      "plan_hash": "5f67a44273d1bb972840928b76eb3c5ea32db2659f45447d63b0772ec32d2ce3",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"test\", \"-p\", \"ice-app\"] exit=0",
+      "artifact": "evidence/0007-V-001.txt",
+      "artifact_hash": "42298181efb29c6b6551a88d59b5b3ed4cefda8c244548d1293261e429c5338e"
+    },
+    {
+      "at": "2026-11-19T08:20:02+00:00",
+      "verification": "V-002",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "6d995ee6650cd3b42e710f6ff123f088149f10f9",
+        "tree_hash": "229d2508c2d330423ebe36948ed3458c097b9ddd5167f1345306162228da155f",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-018",
+        "version": "v0.1",
+        "spec_hash": "f063c9548f0b86051fdcec6b72c353690b00ae8f9e3a33d33c8a7315dd55c8df"
+      },
+      "plan_hash": "5f67a44273d1bb972840928b76eb3c5ea32db2659f45447d63b0772ec32d2ce3",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"test\", \"--workspace\"] exit=0",
+      "artifact": "evidence/0008-V-002.txt",
+      "artifact_hash": "8b0646221f0635e885aaef18dee37e3dd0f659105c75dee67626ea8bb7a1735f"
+    },
+    {
+      "at": "2026-11-19T08:20:03+00:00",
+      "verification": "V-003",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "6d995ee6650cd3b42e710f6ff123f088149f10f9",
+        "tree_hash": "229d2508c2d330423ebe36948ed3458c097b9ddd5167f1345306162228da155f",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-018",
+        "version": "v0.1",
+        "spec_hash": "f063c9548f0b86051fdcec6b72c353690b00ae8f9e3a33d33c8a7315dd55c8df"
+      },
+      "plan_hash": "5f67a44273d1bb972840928b76eb3c5ea32db2659f45447d63b0772ec32d2ce3",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"clippy\", \"--workspace\", \"--all-targets\", \"--\", \"-D\", \"warnings\"] exit=0",
+      "artifact": "evidence/0009-V-003.txt",
+      "artifact_hash": "20a89d009dc5d22124c0ef34c59bcf9faa0affe44fc7a8a3357df53a8e3ae1fa"
+    },
+    {
+      "at": "2026-11-19T08:20:04+00:00",
+      "verification": "V-004",
+      "requirements": [
+        "REQ-006"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "6d995ee6650cd3b42e710f6ff123f088149f10f9",
+        "tree_hash": "229d2508c2d330423ebe36948ed3458c097b9ddd5167f1345306162228da155f",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-018",
+        "version": "v0.1",
+        "spec_hash": "f063c9548f0b86051fdcec6b72c353690b00ae8f9e3a33d33c8a7315dd55c8df"
+      },
+      "plan_hash": "5f67a44273d1bb972840928b76eb3c5ea32db2659f45447d63b0772ec32d2ce3",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"tree\", \"-p\", \"ice-app\", \"-e\", \"normal\"] exit=0",
+      "artifact": "evidence/0010-V-004.txt",
+      "artifact_hash": "52331e81cd6c7f838d5104e1041a85e103da59bdbd095643476cd24903e0ceba"
+    },
+    {
+      "at": "2026-11-19T08:20:05+00:00",
+      "verification": "V-005",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "6d995ee6650cd3b42e710f6ff123f088149f10f9",
+        "tree_hash": "229d2508c2d330423ebe36948ed3458c097b9ddd5167f1345306162228da155f",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-018",
+        "version": "v0.1",
+        "spec_hash": "f063c9548f0b86051fdcec6b72c353690b00ae8f9e3a33d33c8a7315dd55c8df"
+      },
+      "plan_hash": "5f67a44273d1bb972840928b76eb3c5ea32db2659f45447d63b0772ec32d2ce3",
+      "result": "passed",
+      "summary": "argv=[\"./sdd\", \"scan\"] exit=0",
+      "artifact": "evidence/0011-V-005.txt",
+      "artifact_hash": "0aeba1998fea21b35462abc8486766f93bf061a7339e02280daffb374af459de"
+    },
+    {
+      "at": "2026-11-19T08:20:05+00:00",
+      "verification": "V-006",
+      "requirements": [
+        "REQ-001",
+        "REQ-003",
+        "REQ-006"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "6d995ee6650cd3b42e710f6ff123f088149f10f9",
+        "tree_hash": "229d2508c2d330423ebe36948ed3458c097b9ddd5167f1345306162228da155f",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-018",
+        "version": "v0.1",
+        "spec_hash": "f063c9548f0b86051fdcec6b72c353690b00ae8f9e3a33d33c8a7315dd55c8df"
+      },
+      "plan_hash": "5f67a44273d1bb972840928b76eb3c5ea32db2659f45447d63b0772ec32d2ce3",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"grep -c 'singleline' crates/ice-app/src/system/selection.rs; grep -c \\\"split('\\\\\\\\\\\\\\\\n')\\\" crates/ice-app/src/system/annotate.rs; grep -c 'fn text_layout' crates/ice-app/src/system/annotate.rs\"] exit=0",
+      "artifact": "evidence/0012-V-006.txt",
+      "artifact_hash": "6a2e07f536e08abbd401ca44e9b5134d0357653663bbdb96eda586dc8cde6003"
+    }
+  ]
 }
