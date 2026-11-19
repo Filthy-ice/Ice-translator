@@ -10,8 +10,8 @@
 //!    两处各除一次或都忘了除的现场：贴图大一倍、文字层整体错位。
 
 use crate::system::annotate::{
-    AnnoObject, BADGE_RADIUS, LineStyle, MOSAIC_BLOCK_PT, ObjectList, PALETTE, PALETTE_NAMES,
-    Shape, TEXT_SIZE, THICKNESS, THICKNESS_NAMES, render_excluding, text_lines,
+    AnnoObject, BADGE_RADIUS, LineStyle, MOSAIC_BLOCK_PT, ObjectList, PALETTE, Shape, TEXT_SIZE,
+    THICKNESS, dash_segments, render_excluding, text_lines,
 };
 use crate::system::bar::{self, GAP};
 use crate::system::wake_root;
@@ -403,36 +403,81 @@ fn resize(rect: Rect, index: u8, to: Pos2) -> Rect {
 // 读同一套几何，各写一份迟早分岔）。这里只留遮罩自己的行高 `BAR_H`、线稿槽宽 `ICON_W`
 // 与下面这一处调用，线稿 `icon_button` 的画法一字不动。
 
-/// 这一刻药丸占的那一块矩形；**没有有效选区就没有药丸**。
+/// 这一刻两条药丸各占哪一块：`(主药丸, 第二颗样式药丸)`；**没有有效选区就两块都没有**。
 ///
 /// 绘制与"按下落在哪"的判定都读这一处。两处各算一次迟早分岔——上一版正是分岔出来的：
 /// 按下落在药丸上被当成"在空白处起新框"，框缩成一个点、药丸那一帧没了位置，
-/// 那颗按钮再也收不到完整的按下—抬起。
+/// 那颗按钮再也收不到完整的按下—抬起。第二颗上线后这条更要紧：**按下落在第二颗上同样不许起笔**。
 ///
 /// 宽度**按内容定**（[`bar_width`]）：全部线稿颗 + 一句尺寸读数 + 两端留白，不再写死一个
 /// 300——内容只占约一半、右边空一大截黑底，正是用户那句"按钮文字排列好丑"（2026-11-11）。
 /// `label_w` 由 [`label_width`] 用绘制同一字体量出，按下判定与绘制各按自己那一刻的选区量，
 /// 读的都是同一个 `next`，不会分岔。
-fn bar_of(sel: &Selection, field: &Field, label_w: f32, tool_active: bool) -> Option<Rect> {
+///
+/// 翻上翻下**把两颗当一块整体**量高度（CHG-017 REQ-001）：主药丸单独放得下、加上第二颗
+/// 放不下时，两颗一起翻，不许只翻一颗或让第二颗压住选区。没有第二颗时这块高度就是主药丸自己，
+/// 所以选区态与其余工具的读数与现状逐字相同。
+fn bars_of(
+    sel: &Selection,
+    field: &Field,
+    label_w: f32,
+    tool: Option<Tool>,
+) -> Option<(Rect, Option<Rect>)> {
     let rect = sel
         .rect
         .filter(|rect| rect.width() > 0.0 && rect.height() > 0.0)?;
-    let size = Vec2::new(bar_width(label_w, tool_active), BAR_H);
-    Some(bar::rect(
-        rect,
-        size,
-        bar::side(rect, size, field.bounds),
-        field.bounds,
+    let main = Vec2::new(bar_width(label_w, opts_in_bar(tool)), BAR_H);
+    let second = style_bar(tool);
+    let stack = match second {
+        Some(size) => Vec2::new(main.x.max(size.x), main.y + bar::GAP + size.y),
+        None => main,
+    };
+    let side = bar::side(rect, stack, field.bounds);
+    let main_bar = bar::rect(rect, main, side, field.bounds);
+    Some((
+        main_bar,
+        second.map(|size| bar::style_bar_rect(main_bar, size, side, field.bounds)),
     ))
 }
+
+/// 第二颗样式药丸的尺寸；**只有带线样式的四件**（框/箭头/直线/铅笔）给值。
+/// 给 `None` 同时管住三件事：不建那个 Area、主药丸继续挂两颗下拉、翻转高度不计这一颗。
+fn style_bar(tool: Option<Tool>) -> Option<Vec2> {
+    match tool {
+        Some(Tool::Rect) | Some(Tool::Arrow) | Some(Tool::Line) | Some(Tool::Pencil) => {
+            Some(Vec2::new(
+                bar::style_width(LINE_STYLES.len(), THICKNESS.len(), PALETTE.len()),
+                BAR_H,
+            ))
+        }
+        _ => None,
+    }
+}
+
+/// 粗细/颜色那两颗**下拉**留给不展开第二颗的工具（序号/文字/马赛克/橡皮——用户 2026-11-19
+/// 裁定"只有带线样式的展开"）；四件线工具的两格搬进了第二颗，主药丸不再为它们占宽。
+fn opts_in_bar(tool: Option<Tool>) -> bool {
+    tool.is_some() && style_bar(tool).is_none()
+}
+
+/// 第二颗里的四档线样式，顺序就是显示顺序（与 `annotate::LineStyle` 同序）。
+/// 画的是**示例线**（线稿走 `dash_segments`，与落墨同一个函数），不是文字——
+/// 本仓有前科：拿字符当图标会显示成方块（D-5 那族）。
+const LINE_STYLES: [LineStyle; 4] = [
+    LineStyle::Solid,
+    LineStyle::Dashed,
+    LineStyle::Dotted,
+    LineStyle::DashDot,
+];
 
 /// 药丸宽 = 全部线稿颗（[`BAR_ICONS`]）+ 选中工具时两颗定宽下拉（[`OPT_W`]）+ 一句尺寸读数，
 /// 再加上各项之间的 [`bar::BTN_GAP`] 与两端 [`bar::SIDE_PAD`]。项数按"线稿颗 + 下拉 + 读数"数，
 /// 缝 = 项数 − 1；没有读数（屏比例不可信、量不出像素）时少一项、也少一条缝。与贴图那条
 /// `width_for` 同一条"按内容定宽"的纪律，只是这边末颗是变宽的尺寸文字而非定宽文字按钮。
-fn bar_width(label_w: f32, tool_active: bool) -> f32 {
+/// `opts_in_bar` 由 [`opts_in_bar`] 给：**展开第二颗的四件工具不再在主药丸里挂下拉**。
+fn bar_width(label_w: f32, opts_in_bar: bool) -> f32 {
     let icons = BAR_ICONS.len() as f32;
-    let opts = if tool_active { 2.0 } else { 0.0 };
+    let opts = if opts_in_bar { 2.0 } else { 0.0 };
     let label = if label_w > 0.0 { 1.0 } else { 0.0 };
     let gaps = icons + opts + label - 1.0;
     2.0 * bar::SIDE_PAD + icons * ICON_W + opts * OPT_W + gaps * bar::BTN_GAP + label_w
@@ -952,7 +997,9 @@ fn grab_control_point(
     })
 }
 
-/// 改选中对象样式（REQ-006/T-005）：文字取字号档、其余取线宽档，马赛克不改（只吃背景）。
+/// 改选中对象样式（REQ-006/T-005 ＋ CHG-017 REQ-001）：文字取字号档、其余取线宽档，
+/// 马赛克不改（只吃背景）。线样式**只在手上这一格有它的控件时才给**（[`restyle_line_style`]），
+/// 给不给都由调用方决定，这里不替它猜。
 /// 换算成物理像素后交给 `ObjectList::restyle`（内部压一条撤销快照，一次改＝一条撤销）。
 fn restyle_selected(
     objects: &std::sync::Arc<std::sync::Mutex<ObjectList>>,
@@ -960,6 +1007,7 @@ fn restyle_selected(
     sel: usize,
     thickness_idx: usize,
     color_idx: usize,
+    line_style: Option<LineStyle>,
 ) {
     let Some(scale) = field.scale() else { return };
     let Ok(mut ol) = objects.lock() else { return };
@@ -973,9 +1021,18 @@ fn restyle_selected(
     } else {
         THICKNESS[thickness_idx] * scale
     };
-    // 样式入参：T-001 先不动样式（None＝点粗细/颜色不许顺手改线样式），
-    // T-003 二级样式药丸上线后换成"当前工具那一格的 line_style"。
-    ol.restyle(sel, width, PALETTE[color_idx], None);
+    // 样式入参：T-001 那阵子这里恒给 None（点粗细/颜色不许顺手改线样式）。
+    // T-003 上线后由 [`restyle_line_style`] 决定给不给：给就是 Some(当前工具那一格)。
+    ol.restyle(sel, width, PALETTE[color_idx], line_style);
+}
+
+/// 选中态改样式时，**线样式这一项只在"手上那格有它的控件"才下发**。
+///
+/// 四件线工具的第二颗样式药丸就是那件控件，所以它们改样式连着线样式一起改；
+/// 鼠标那件按 REQ-001 **不展开第二颗**，可它什么对象都能选中——要是拿它那一格的默认实线
+/// 去 restyle，箭头刚设好的虚线就会被悄悄压回实线（用户看不见的原因）。
+fn restyle_line_style(tool: Option<Tool>, style: LineStyle) -> Option<LineStyle> {
+    style_bar(tool).map(|_| style)
 }
 
 /// 序号标落一件：点换像素 → 建 Serial 对象（号取对象列表的 next_serial 并自增，默认 1 起）。
@@ -1506,13 +1563,10 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         // **落在药丸上的那一下不算框选手势。** 先前没有这一条：按下落在对勾上，`press` 先把
         // 旧框换成一个零尺寸的点，药丸那一块下一帧就没了位置，那颗按钮收不到完整的
         // "按下—抬起"——真机上的表现就是"点了对勾什么都不钉"（用户 2026-11-09 晚第二条原话）。
-        let bar_now = bar_of(
-            &next,
-            &field,
-            label_width(ui, &next, &field),
-            ts.tool.is_some(),
-        );
-        let on_bar = bar_now.is_some_and(|bar| bar.contains(here));
+        let bars_now = bars_of(&next, &field, label_width(ui, &next, &field), ts.tool);
+        let on_bar = bars_now.is_some_and(|(bar, style)| {
+            bar.contains(here) || style.is_some_and(|second| second.contains(here))
+        });
         let pressed = ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Primary));
         let released = ui.input(|i| i.pointer.button_released(egui::PointerButton::Primary));
         if ts.tool.is_none() {
@@ -1781,9 +1835,9 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                     if let Some(scale) = ann_field.scale() {
                         let width = THICKNESS[ts.cur().thickness_idx] * scale;
                         let color = PALETTE[ts.cur().color_idx];
-                        // 线样式（CHG-017）：T-001 先接默认实线，T-002 把这三样换成
-                        // "当前工具自己那一格"（styles[slot(tool)]），此处只改数据来源。
-                        let style = LineStyle::Solid;
+                        // 线样式（CHG-017 REQ-001/003）：落墨读**当前工具自己那一格**，
+                        // 与第二颗样式药丸写的、拖动预览画的三处同源（不许"示例虚、落墨实"）。
+                        let style = ts.cur().line_style;
                         match ts.tool {
                             Some(Tool::Rect) => {
                                 let rect = ann_field.clamp(Rect::from_two_pos(a, b));
@@ -1917,21 +1971,34 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         // 不再实时落像素，所以这里补上它们的拖拽预览（铅笔=累积折线，橡皮=淡白擦痕）。
         if ts.dragging && ts.moving.is_none() && ts.resize_cp.is_none() {
             let c = PALETTE[ts.cur().color_idx];
-            let stroke = egui::Stroke::new(
-                THICKNESS[ts.cur().thickness_idx],
-                egui::Color32::from_rgb(c[0], c[1], c[2]),
-            );
+            let w = THICKNESS[ts.cur().thickness_idx];
+            let style = ts.cur().line_style;
+            let stroke = egui::Stroke::new(w, egui::Color32::from_rgb(c[0], c[1], c[2]));
             let painter = ui.painter();
             match ts.tool {
                 Some(Tool::Rect) => {
                     let rect = ann_field.clamp(Rect::from_two_pos(ts.anchor, here));
-                    painter.rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
+                    if style == LineStyle::Solid {
+                        painter.rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
+                    } else {
+                        // 四条边各走一次切段：与落墨（annotate 里框的四边同一条 dash_segments）
+                        // 同一个画法，松手前后不许看到两种线
+                        for (a, b) in [
+                            (rect.left_top(), rect.right_top()),
+                            (rect.right_top(), rect.right_bottom()),
+                            (rect.right_bottom(), rect.left_bottom()),
+                            (rect.left_bottom(), rect.left_top()),
+                        ] {
+                            stroke_by_style(painter, a, b, style, w, stroke);
+                        }
+                    }
                 }
                 Some(Tool::Line) => {
-                    painter.line_segment([ts.anchor, here], stroke);
+                    stroke_by_style(painter, ts.anchor, here, style, w, stroke);
                 }
                 Some(Tool::Arrow) => {
-                    painter.line_segment([ts.anchor, here], stroke);
+                    // 杆随样式切段、**头始终是实的**（与 paint_shape 里箭头的画法一致）
+                    stroke_by_style(painter, ts.anchor, here, style, w, stroke);
                     // 头的几何与落层读同一份（annotate::arrow_head），预览即所得
                     let [h1, h2] = crate::system::annotate::arrow_head(
                         (ts.anchor.x, ts.anchor.y),
@@ -1952,7 +2019,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                         }
                     } else {
                         for pair in ts.stroke_points.windows(2) {
-                            painter.line_segment([pair[0], pair[1]], stroke);
+                            stroke_by_style(painter, pair[0], pair[1], style, w, stroke);
                         }
                     }
                 }
@@ -2056,12 +2123,14 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         // 动作条：**圆角药丸，浮在选区下方，放不下翻上方**；不许铺满整幅图宽（REQ-103）。
         // 宽度按内容定（[`bar_width`]），版式照贴图那条已批准药丸（`pill.rs`）：两端让出
         // `SIDE_PAD`、颗间 `BTN_GAP`、整行在 `BAR_H` 里垂直居中——不再齐平顶格、右边空一大截。
-        if let Some(bar) = bar_of(
-            &next,
-            &field,
-            label_width(ui, &next, &field),
-            ts.tool.is_some(),
-        ) {
+        // 样式改动的落点：主药丸的下拉与第二颗样式药丸**都只写 `ts.styles[工具]` 那一格**，
+        // 而"有选中时改样式＝改那一件（一次＝一条撤销）"统一在两颗都画完之后判一次。
+        // 各写各的迟早分岔成"下拉改了对象、第二颗只改了默认"。
+        let pre_style = ts.cur();
+        let pre_selected = ts.selected;
+        if let Some((bar, style_bar)) =
+            bars_of(&next, &field, label_width(ui, &next, &field), ts.tool)
+        {
             // 用 Area 浮在遮罩之上：药丸的位置跟着选区算，不占窗口布局（占位会把图片挤走）。
             // Area 原点左移一格 SIDE_PAD，下面那一行就从药丸左缘往里 SIDE_PAD 处起摆。
             egui::Area::new(Id::NULL.with("ice-selection.bar"))
@@ -2072,11 +2141,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                     // 而 Area 的 painter 用的是**全局**坐标——于是底色跑到屏幕左上角去了，
                     // 药丸本体只剩三颗线稿浮在画面上（真机逐点量到：(0,0) 处有一块 36 的暗档，
                     // 而选区下方那一块仍是 132 的画面对比）。`bar` 是全局矩形，与 Area 原点无关。
-                    ui.painter().rect_filled(
-                        bar,
-                        bar.height() / 2.0,
-                        egui::Color32::from_rgba_premultiplied(28, 28, 30, 235),
-                    );
+                    ui.painter().rect_filled(bar, bar.height() / 2.0, BAR_BG);
                     ui.spacing_mut().item_spacing.x = bar::BTN_GAP;
                     ui.allocate_ui_with_layout(
                         egui::vec2(bar.width() - 2.0 * bar::SIDE_PAD, bar.height()),
@@ -2128,14 +2193,14 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                                     wake_root(&root);
                                 }
                             }
-                            // 选中工具才长出粗细 / 色板两颗下拉（REQ-003）：换档换色，落层与
-                            // 预览同源读 `ts.cur().thickness_idx` / `ts.cur().color_idx`。没选工具时不占位，
-                            // 药丸宽度由 [`bar_width`] 的 `tool_active` 同步收回去。两颗定宽 OPT_W，
-                            // 换档时药丸不跳宽。按钮套一层暗色 visuals 与药丸同底；弹出菜单跟随
-                            // 应用主题（与贴图右键菜单一致，不另造一套）。
-                            if let Some(tool) = ts.tool {
-                                let pre_th = ts.cur().thickness_idx;
-                                let pre_col = ts.cur().color_idx;
+                            // 粗细 / 颜色两颗**下拉**留给不展开第二颗的那四件（序号 / 文字 /
+                            // 马赛克 / 橡皮，用户 2026-11-19 裁定"只有带线样式的展开"）。
+                            // 呈现按 REQ-004 换：粗细给**数字**（档位的点值）、颜色给**色块**，
+                            // 都不再给中文档名；档位数量与取值一个没动。带线样式的四件这两格
+                            // 搬进下面的第二颗样式药丸，这里给它们让位——不占宽，也不许两处
+                            // 同时挂同一个槽（会互相盖掉）。没选工具时同样不占位，
+                            // 药丸宽度由 [`bar_width`] 的 `opts_in_bar` 同步收回去。
+                            if let Some(tool) = ts.tool.filter(|t| opts_in_bar(Some(*t))) {
                                 let mut dark = ui.visuals().clone();
                                 dark.widgets.inactive.bg_fill =
                                     egui::Color32::from_rgba_premultiplied(48, 48, 52, 235);
@@ -2155,47 +2220,55 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                                 ui.scope(|ui| {
                                     *ui.visuals_mut() = dark;
                                     egui::ComboBox::from_id_salt("ice-selection.thickness")
-                                        .selected_text(THICKNESS_NAMES[ts.cur().thickness_idx])
+                                        .selected_text(thickness_label(ts.cur().thickness_idx))
                                         .width(OPT_W)
                                         .show_ui(ui, |ui| {
-                                            for (i, name) in THICKNESS_NAMES.iter().enumerate() {
+                                            for i in 0..THICKNESS.len() {
                                                 ui.selectable_value(
                                                     &mut ts.style_of(tool).thickness_idx,
                                                     i,
-                                                    *name,
+                                                    thickness_label(i),
                                                 );
                                             }
                                         });
-                                    egui::ComboBox::from_id_salt("ice-selection.color")
-                                        .selected_text(PALETTE_NAMES[ts.cur().color_idx])
-                                        .width(OPT_W)
-                                        .show_ui(ui, |ui| {
-                                            for (i, name) in PALETTE_NAMES.iter().enumerate() {
-                                                ui.selectable_value(
-                                                    &mut ts.style_of(tool).color_idx,
-                                                    i,
-                                                    *name,
-                                                );
-                                            }
-                                        });
+                                    // 颜色下拉：**收起时那块也是色块，不是字**（REQ-004）。
+                                    // ComboBox 的按钮只认文字，所以给它两格空白占位、再把色块
+                                    // 画在按钮自己的矩形上——后画的盖在字的位置上，弹层里每一项
+                                    // 同样画块，两处同一支 `color_swatch`，不会一处有环一处没环。
+                                    let button =
+                                        egui::ComboBox::from_id_salt("ice-selection.color")
+                                            .selected_text("  ")
+                                            .width(OPT_W)
+                                            .show_ui(ui, |ui| {
+                                                for i in 0..PALETTE.len() {
+                                                    let item = ui.selectable_value(
+                                                        &mut ts.style_of(tool).color_idx,
+                                                        i,
+                                                        "    ",
+                                                    );
+                                                    color_swatch(
+                                                        ui.painter(),
+                                                        pos2(
+                                                            item.rect.min.x + 14.0,
+                                                            item.rect.center().y,
+                                                        ),
+                                                        5.5,
+                                                        i,
+                                                        false,
+                                                    );
+                                                }
+                                            });
+                                    color_swatch(
+                                        ui.painter(),
+                                        pos2(
+                                            button.response.rect.min.x + 14.0,
+                                            button.response.rect.center().y,
+                                        ),
+                                        5.5,
+                                        ts.cur().color_idx,
+                                        false,
+                                    );
                                 });
-                                // **选中态换档换色只改选中那一件**（REQ-006/T-005，用户"已经画出来
-                                // 的选中还能调整粗细、颜色"）：这一帧档/色变了且有选中 → restyle 它，
-                                // 一次＝一条撤销。没选中时这两档只管下一笔的默认，与旧行为一致。
-                                if let Some(sel) = ts.selected {
-                                    if ts.cur().thickness_idx != pre_th
-                                        || ts.cur().color_idx != pre_col
-                                    {
-                                        restyle_selected(
-                                            &objects,
-                                            ann_field,
-                                            sel,
-                                            ts.cur().thickness_idx,
-                                            ts.cur().color_idx,
-                                        );
-                                        child.request_repaint();
-                                    }
-                                }
                             }
                             // 尺寸读数与裁剪同源（同一个 `Field`），这里只报一次。
                             // 字体就是 Body（[`label_width`] 量的也是它），画出来的宽与量出来的同源。
@@ -2205,6 +2278,115 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                         },
                     );
                 });
+            // 第二颗样式药丸（CHG-017 REQ-001）：**只有带线样式的四件**（框/箭头/直线/铅笔）
+            // 选中才建这个 Area。其余工具与选区态拿到的 `style_bar` 是 `None`，连矩形都不算——
+            // 不许为不存在的第二颗留白（宽度、高度、翻转判据三处都不计它）。
+            // 三项写的都是 `ts.style_of(tool)` 那一格，与落墨读的同一处。
+            if let (Some(sb), Some(tool)) = (style_bar, ts.tool) {
+                egui::Area::new(Id::NULL.with("ice-selection.style-bar"))
+                    .fixed_pos(sb.min + egui::vec2(bar::SIDE_PAD, 0.0))
+                    .order(egui::Order::Foreground)
+                    .show(ui.ctx(), |ui| {
+                        ui.painter().rect_filled(sb, sb.height() / 2.0, BAR_BG);
+                        ui.spacing_mut().item_spacing.x = bar::BTN_GAP;
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(sb.width() - 2.0 * bar::SIDE_PAD, sb.height()),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                let cur = ts.cur();
+                                let w = THICKNESS[cur.thickness_idx];
+                                let c = PALETTE[cur.color_idx];
+                                let ink = egui::Color32::from_rgb(c[0], c[1], c[2]);
+                                // ① 线样式四格：示例线本身，画它走的正是落墨那个切段函数。
+                                //    示例的粗细跟着当前档走——虚线的疏密本来就是"段长×粗细"，
+                                //    用统一细线画出来四档会长得一样，等于没给读数。
+                                for (i, style) in LINE_STYLES.iter().enumerate() {
+                                    let slot = pill_slot(
+                                        ui,
+                                        &format!("line-{i}"),
+                                        bar::LINE_SLOT_W,
+                                        cur.line_style == *style,
+                                    );
+                                    stroke_by_style(
+                                        ui.painter(),
+                                        pos2(slot.rect.min.x + 3.0, slot.rect.center().y),
+                                        pos2(slot.rect.max.x - 3.0, slot.rect.center().y),
+                                        *style,
+                                        w,
+                                        egui::Stroke::new(w.min(4.0), ink),
+                                    );
+                                    if slot.clicked() {
+                                        ts.style_of(tool).line_style = *style;
+                                    }
+                                }
+                                // 组与组之间插一截 [`bar::GROUP_GAP`]：egui 在颗前后各留一条
+                                // BTN_GAP，所以这条缝的实际观感是"缝+块+缝"，而 [`bar::style_width`]
+                                // 把**插块本身**计入——两边同一口径，宽度才不会算少而把最后一组挤到下一行。
+                                ui.add_space(bar::GROUP_GAP);
+                                // ② 粗细三格数字（REQ-004：不再是"细/中/粗"）
+                                for i in 0..THICKNESS.len() {
+                                    let slot = pill_slot(
+                                        ui,
+                                        &format!("thick-{i}"),
+                                        bar::THICK_SLOT_W,
+                                        cur.thickness_idx == i,
+                                    );
+                                    ui.painter().text(
+                                        slot.rect.center(),
+                                        egui::Align2::CENTER_CENTER,
+                                        thickness_label(i),
+                                        egui::TextStyle::Button.resolve(ui.style()),
+                                        egui::Color32::from_rgb(0xC8, 0xCA, 0xCF),
+                                    );
+                                    if slot.clicked() {
+                                        ts.style_of(tool).thickness_idx = i;
+                                    }
+                                }
+                                ui.add_space(bar::GROUP_GAP);
+                                // ③ 颜色六块色块（选中那一块白环，浅色块靠环与深底分开）
+                                for i in 0..PALETTE.len() {
+                                    let slot = pill_slot(
+                                        ui,
+                                        &format!("color-{i}"),
+                                        bar::COLOR_SLOT_W,
+                                        cur.color_idx == i,
+                                    );
+                                    color_swatch(
+                                        ui.painter(),
+                                        slot.rect.center(),
+                                        5.0,
+                                        i,
+                                        cur.color_idx == i,
+                                    );
+                                    if slot.clicked() {
+                                        ts.style_of(tool).color_idx = i;
+                                    }
+                                }
+                            },
+                        );
+                    });
+            }
+        }
+        // **选中态改样式只改选中那一件**（REQ-006/T-005，用户"已经画出来的选中还能调整粗细、
+        // 颜色"）：主药丸下拉与第二颗样式药丸都汇到这里判一次，一次＝一条撤销。
+        // 没选中时这几档只管下一笔的默认，与旧行为一致。线样式对文字/序号/马赛克这类
+        // 不吃线样式的对象由 `Shape::set_style` 自己忽略，这里不分岔。
+        if let Some(sel) = pre_selected {
+            let now = ts.cur();
+            if now.thickness_idx != pre_style.thickness_idx
+                || now.color_idx != pre_style.color_idx
+                || now.line_style != pre_style.line_style
+            {
+                restyle_selected(
+                    &objects,
+                    ann_field,
+                    sel,
+                    now.thickness_idx,
+                    now.color_idx,
+                    restyle_line_style(ts.tool, now.line_style),
+                );
+                child.request_repaint();
+            }
         }
         // 工具态写回：与选区那格同形（带轮号），变了才写、才叫醒自己。
         // **必须放在药丸循环之后**：工具开关在那循环里才拨动，写回若抢在它前面，
@@ -2450,6 +2632,80 @@ fn icon_button(ui: &mut egui::Ui, icon: BarIcon, active: bool) -> egui::Response
         BarIcon::Save => "存成文件",
     };
     response.on_hover_text(tip)
+}
+
+// ── CHG-017 REQ-001 / REQ-004：第二颗样式药丸的三件呈现 ──────────────────────
+
+/// 药丸本体的底色。**主药丸与第二颗读这一处**——REQ-001 要两颗是同一套暗色 visuals 语言，
+/// 两处各写一遍 RGBA 迟早分岔成"两条颜色不一样的药丸"。
+const BAR_BG: egui::Color32 = egui::Color32::from_rgba_premultiplied(28, 28, 30, 235);
+
+/// 样式药丸里的一格：定宽槽 + 点击。选中或悬停垫一层淡白圆角，与主药丸那颗同一语言
+/// （**不许实心白**——真机拍过"选中工具纯白什么都看不到"那一幕，D-48）。
+/// 命中矩形就是槽本身，垫底只作用于画，颗不会跟着鼠标跳。
+fn pill_slot(ui: &mut egui::Ui, salt: &str, w: f32, active: bool) -> egui::Response {
+    let (id, rect) = ui.allocate_space(egui::vec2(w, ui.available_height()));
+    let response = ui.interact(rect, id.with(salt), egui::Sense::click());
+    if active || response.hovered() {
+        // 淡底**收在颗内**：主药丸那颗线稿高 26、行高 34，往外扩 3 刚好；这里槽本身就占满
+        // 行高，再往外扩就顶出药丸圆头了——所以反过来往里收（上下各让 3 点）。
+        let chip = egui::Rect::from_center_size(
+            rect.center(),
+            egui::vec2(rect.width() - 2.0, rect.height() - 6.0),
+        );
+        ui.painter().rect_filled(
+            chip,
+            5.0,
+            egui::Color32::from_white_alpha(if active { 34 } else { 18 }),
+        );
+    }
+    response
+}
+
+/// 按线样式把一段线画出来：实线走整段（**逐字不变**，默认档不许被这一笔牵连），其余走
+/// `annotate::dash_segments` 切段——示例线与拖动预览、落墨三处共用这一个函数，
+/// 才不会出现"示例是虚的、画下去是实的"。
+fn stroke_by_style(
+    painter: &egui::Painter,
+    a: egui::Pos2,
+    b: egui::Pos2,
+    style: LineStyle,
+    width: f32,
+    stroke: egui::Stroke,
+) {
+    if style == LineStyle::Solid {
+        painter.line_segment([a, b], stroke);
+        return;
+    }
+    for (s, e) in dash_segments((a.x, a.y), (b.x, b.y), style, width) {
+        painter.line_segment([egui::pos2(s.0, s.1), egui::pos2(e.0, e.1)], stroke);
+    }
+}
+
+/// 一块颜色色块：实心圆加一圈环。**选中给白环 2.0、未选中给灰环 1.0**——
+/// REQ-004 那句"浅色块不许与药丸底糊在一起"靠的就是这圈环（药丸底是深色，
+/// 白块本身有对比，黑块全靠灰环勾出边界）。
+fn color_swatch(painter: &egui::Painter, at: egui::Pos2, r: f32, idx: usize, active: bool) {
+    let c = PALETTE[idx];
+    painter.circle_filled(at, r, egui::Color32::from_rgb(c[0], c[1], c[2]));
+    painter.circle_stroke(
+        at,
+        r + 2.0,
+        egui::Stroke::new(
+            if active { 2.0 } else { 1.0 },
+            if active {
+                egui::Color32::WHITE
+            } else {
+                egui::Color32::from_gray(130)
+            },
+        ),
+    );
+}
+
+/// 粗细档的读数：**数字而不是档名**（REQ-004）。档位值本来就是整数点，直接取整显示，
+/// 与 `THICKNESS` 同源；扩档属另一次改判，本包不动档位数量。
+fn thickness_label(idx: usize) -> String {
+    format!("{}", THICKNESS[idx].round() as i32)
 }
 
 /// 动作条的行高（药丸）。**宽度不再写死**——按内容定（[`bar_width`]：全部线稿颗、一句尺寸
@@ -2960,8 +3216,10 @@ mod tests {
             &field,
             Rect::from_min_max(pos2(100.0, 100.0), pos2(900.0, 500.0)),
         );
-        let a = bar_of(&narrow, &field, 60.0, false).expect("有框就有药丸");
-        let b = bar_of(&wide, &field, 60.0, false).expect("有框就有药丸");
+        let a = bars_of(&narrow, &field, 60.0, None)
+            .expect("有框就有药丸")
+            .0;
+        let b = bars_of(&wide, &field, 60.0, None).expect("有框就有药丸").0;
         assert_eq!(a.width(), b.width(), "同一句读数，窄框宽框配同一颗药丸");
         assert_eq!(a.width(), bar_width(60.0, false));
         // 水平靠右（2026-11-19 由居中改来）：右缘贴选区右缘；
@@ -3006,7 +3264,7 @@ mod tests {
         let field = main_screen();
         let box_rect = Rect::from_min_max(pos2(600.0, 300.0), pos2(900.0, 500.0));
         let sel = Selection::from_rect(&field, box_rect);
-        let bar = bar_of(&sel, &field, 60.0, false).expect("有框就该有药丸");
+        let bar = bars_of(&sel, &field, 60.0, None).expect("有框就该有药丸").0;
         assert_eq!(bar.min.y, box_rect.max.y + GAP, "药丸浮在选区下方 3 点");
         assert!(!bar.intersects(box_rect), "药丸不许压住选区");
 
@@ -3030,8 +3288,12 @@ mod tests {
             "没真的拖过的抬起不许把 previous 那份旧值当结果还回来"
         );
         assert!(
-            body.contains("let on_bar = bar_now.is_some_and"),
+            body.contains("let on_bar = bars_now.is_some_and"),
             "按下落点的判定与绘制必须读同一块矩形"
+        );
+        assert!(
+            body.contains("style.is_some_and(|second| second.contains(here))"),
+            "第二颗样式药丸也纳入护栏：从色块上按下不许在底下的画布起一笔"
         );
     }
 
@@ -3263,15 +3525,230 @@ mod tests {
             body.contains("ice-selection.thickness") && body.contains("ice-selection.color"),
             "药丸里得有粗细与色板两颗下拉"
         );
+        // REQ-004（本包改判）：读数从中文档名换成**数字 + 色块**。档位值的出处仍只有
+        // annotate 那一份常量，但遮罩里不许再拿档名当呈现——那正是用户要换掉的东西。
         assert!(
-            body.contains("THICKNESS_NAMES[ts.cur().thickness_idx]")
-                && body.contains("PALETTE_NAMES[ts.cur().color_idx]"),
-            "下拉选中文字读档位名，与档位值同源（annotate 那一份常量）"
+            body.contains("thickness_label(ts.cur().thickness_idx)")
+                && body.contains("color_swatch("),
+            "粗细给数字、颜色给色块（下拉与第二颗都是）"
         );
+        for name in ["THICKNESS_NAMES", "PALETTE_NAMES"] {
+            assert!(
+                !body.contains(name),
+                "遮罩实现段不许再出现档位名常量 {name}：档名当读数是被改掉的那一版"
+            );
+        }
         assert!(
             body.contains("if pressed && !on_bar && !ui.ctx().is_pointer_over_egui()"),
             "工具按下要避开浮层：从下拉里选色不许在菜单底下的画布上点出一笔"
         );
+    }
+
+    /// CHG-017 REQ-001：**第二颗样式药丸只在那四件带线样式的工具出现**。
+    /// 其余工具与选区态必须拿到 `None`——不建 Area、不为它占宽、翻转高度也不计它。
+    /// 顺带钉住主药丸的宽度差：那四件的两格下拉搬走了，少的必须正好是"两颗 + 两条缝"。
+    #[test]
+    fn the_second_pill_exists_only_for_the_four_line_tools() {
+        for tool in [Tool::Rect, Tool::Arrow, Tool::Line, Tool::Pencil] {
+            assert!(style_bar(Some(tool)).is_some(), "{tool:?} 该展开第二颗");
+            assert!(
+                !opts_in_bar(Some(tool)),
+                "{tool:?} 的粗细/颜色已搬进第二颗，主药丸不许再挂下拉"
+            );
+        }
+        for tool in [
+            Tool::Select,
+            Tool::Number,
+            Tool::Text,
+            Tool::Mosaic,
+            Tool::Eraser,
+        ] {
+            assert!(style_bar(Some(tool)).is_none(), "{tool:?} 不许展开第二颗");
+            assert!(
+                opts_in_bar(Some(tool)),
+                "{tool:?} 仍用主药丸里现有那两颗下拉（用户只批了带线样式的展开）"
+            );
+        }
+        assert!(
+            style_bar(None).is_none() && !opts_in_bar(None),
+            "选区态两颗下拉都不该有，宽度与现状一致"
+        );
+
+        let field = main_screen();
+        let sel = Selection::from_rect(
+            &field,
+            Rect::from_min_max(pos2(100.0, 100.0), pos2(400.0, 300.0)),
+        );
+        let (arrow_bar, arrow_second) =
+            bars_of(&sel, &field, 60.0, Some(Tool::Arrow)).expect("有框就有药丸");
+        let (text_bar, text_second) =
+            bars_of(&sel, &field, 60.0, Some(Tool::Text)).expect("有框就有药丸");
+        assert!(arrow_second.is_some() && text_second.is_none());
+        assert_eq!(
+            text_bar.width() - arrow_bar.width(),
+            2.0 * OPT_W + 2.0 * bar::BTN_GAP,
+            "主药丸少的就是两颗下拉与它们的两条颗间缝（缝是 BTN_GAP，不是药丸与选区那条 GAP）"
+        );
+    }
+
+    /// CHG-017 REQ-001：**两颗作为一个整体翻**，任何一侧都不许压住选区或彼此。
+    /// 第二颗永远排在主药丸的外侧，右缘与主药丸同一条线；贴屏边时整块夹回屏内。
+    #[test]
+    fn the_two_pills_flip_as_one_unit_and_never_cover_the_crop() {
+        let field = main_screen();
+        let bottom = field.bounds.max.y;
+        // 选区贴着屏幕下缘：下方连一颗都放不下多少 → 两颗一起翻到选区上方
+        let low = Selection::from_rect(
+            &field,
+            Rect::from_min_max(pos2(200.0, bottom - 220.0), pos2(700.0, bottom - 20.0)),
+        );
+        let (main, second) = bars_of(&low, &field, 60.0, Some(Tool::Rect)).expect("有框就有药丸");
+        let second = second.expect("画框该有第二颗");
+        let crop = low.rect.expect("测试里选区是有效的");
+        assert!(
+            main.max.y <= crop.min.y - GAP + 0.001,
+            "翻上去了：主药丸整块在选区上方"
+        );
+        assert!(
+            second.max.y <= main.min.y - GAP + 0.001,
+            "第二颗排在主药丸更外侧，中间隔着一条 GAP 缝"
+        );
+        assert!(
+            field.bounds.contains_rect(second),
+            "第二颗整块在屏内：{:?} 对 {:?}",
+            second,
+            field.bounds
+        );
+        assert_eq!(
+            second.max.x, main.max.x,
+            "两颗右缘同一条线（都贴选区右缘那一侧）"
+        );
+
+        // 选区靠上：下方放得下两颗，顺序是选区→主药丸→第二颗，两块互不相交
+        let high = Selection::from_rect(
+            &field,
+            Rect::from_min_max(pos2(200.0, 60.0), pos2(700.0, 260.0)),
+        );
+        let (main, second) = bars_of(&high, &field, 60.0, Some(Tool::Line)).expect("有框就有药丸");
+        let second = second.expect("直线该有第二颗");
+        let crop = high.rect.expect("测试里选区是有效的");
+        assert!(main.min.y >= crop.max.y + GAP, "主药丸在选区下方 3 点");
+        assert!(
+            second.min.y >= main.max.y + GAP,
+            "第二颗在主药丸下方再隔 3 点"
+        );
+        assert!(!second.intersects(crop), "第二颗不许压住选区");
+        assert!(!second.intersects(main), "两颗不许互相压住");
+
+        // 没有第二颗的工具：翻转判据不计它，主药丸那一行**待在原来的高度上**
+        // （宽度本来就按内容各自算，这里比的是纵向，不是整块矩形）
+        let (plain_main, plain_second) =
+            bars_of(&high, &field, 60.0, Some(Tool::Text)).expect("有框就有药丸");
+        assert!(plain_second.is_none());
+        assert_eq!(
+            plain_main.min.y, main.min.y,
+            "文字工具那一行不许被第二颗的判据挪高"
+        );
+        assert_eq!(plain_main.max.y, main.max.y, "行高同源");
+    }
+
+    /// **形状核查（V-006）：第二颗写的、落墨读的、示例画的必须是同一格同一个函数**。
+    /// 落墨若还写死实线，样式就成了"点了没用的读数"；示例线若另画一套，就会"示例虚、落墨实"。
+    #[test]
+    fn the_style_pill_writes_the_slot_the_ink_reads() {
+        let body = crate::system::implementation_lines(include_str!("selection.rs"));
+        assert!(
+            body.contains("let style = ts.cur().line_style;"),
+            "落墨读当前工具那一格的线样式，不再写死实线"
+        );
+        assert!(
+            !body.contains("let style = LineStyle::Solid;"),
+            "写死实线是被这一笔替掉的那一版"
+        );
+        assert!(
+            body.contains("ice-selection.style-bar") && body.contains("bar::style_bar_rect("),
+            "第二颗要有自己的 Area 与定位函数（定位在 bar.rs 共用件里）"
+        );
+        assert!(
+            body.contains("bar::style_width(LINE_STYLES.len(), THICKNESS.len(), PALETTE.len())"),
+            "第二颗按内容定宽，项数从常量数组来，不写死数字"
+        );
+        assert!(
+            body.contains("stroke_by_style(painter, ts.anchor, here, style, w, stroke)"),
+            "拖动预览走与落墨同一条切段函数（不许预览一套、落墨一套）"
+        );
+        assert!(
+            body.contains("dash_segments((a.x, a.y), (b.x, b.y), style, width)"),
+            "示例线与落墨共用 annotate::dash_segments 这一个切段函数"
+        );
+        assert!(
+            body.contains("ol.restyle(sel, width, PALETTE[color_idx], line_style)"),
+            "选中态改样式走 CHG-016 那条一次＝一条撤销的路，线样式由上游决定给不给"
+        );
+        assert!(
+            body.contains("restyle_line_style(ts.tool, now.line_style)"),
+            "上游必须过这道判定：没控件的工具不许顺手把对象改回实线"
+        );
+        // 下拉与第二颗**汇到一处判**：restyle_selected 只允许一个调用点（加定义本身两处出现）
+        assert_eq!(
+            body.matches("restyle_selected(").count(),
+            2,
+            "改样式只判一次：定义 1 处 ＋ 调用 1 处，两处各写迟早分岔"
+        );
+    }
+
+    /// 第二颗的**宽度算式与摆放它的版式必须同一口径**：版式是 13 颗 + 两截组间插块，
+    /// 于是缝 = 14 条 [`bar::BTN_GAP`]（颗与插块之间也算缝）再加两截 [`bar::GROUP_GAP`]。
+    /// 算少一截，最后一组就会掉到第二行——药丸只有一行高，那就是"色块少一半"的真机读法。
+    #[test]
+    fn the_style_pill_width_matches_its_own_layout() {
+        let (a, b, c) = (LINE_STYLES.len(), THICKNESS.len(), PALETTE.len());
+        let laid_out = 2.0 * bar::SIDE_PAD
+            + a as f32 * bar::LINE_SLOT_W
+            + b as f32 * bar::THICK_SLOT_W
+            + c as f32 * bar::COLOR_SLOT_W
+            + (a + b + c + 1) as f32 * bar::BTN_GAP
+            + 2.0 * bar::GROUP_GAP;
+        assert_eq!(bar::style_width(a, b, c), laid_out, "宽与版式同源");
+        let body = crate::system::implementation_lines(include_str!("selection.rs"));
+        assert_eq!(
+            body.matches("ui.add_space(bar::GROUP_GAP);").count(),
+            2,
+            "三组之间两截插块，与算式里的 2.0 * GROUP_GAP 一对一"
+        );
+    }
+
+    /// 选中态改样式：**没有线样式控件的工具不许顺手把对象改回实线**。
+    /// 鼠标不展开第二颗（REQ-001）却能选中任何对象——它那一格永远是默认实线，
+    /// 若照原样下发，"给箭头设成虚线、再用鼠标挪一下箭头"就把虚线抹成实线。
+    #[test]
+    fn the_mouse_tool_must_not_flatten_an_objects_line_style() {
+        for tool in [
+            Some(Tool::Rect),
+            Some(Tool::Arrow),
+            Some(Tool::Line),
+            Some(Tool::Pencil),
+        ] {
+            assert_eq!(
+                restyle_line_style(tool, LineStyle::Dashed),
+                Some(LineStyle::Dashed),
+                "{tool:?} 有第二颗，线样式连着一起改"
+            );
+        }
+        for tool in [
+            None,
+            Some(Tool::Select),
+            Some(Tool::Number),
+            Some(Tool::Text),
+            Some(Tool::Mosaic),
+            Some(Tool::Eraser),
+        ] {
+            assert_eq!(
+                restyle_line_style(tool, LineStyle::Solid),
+                None,
+                "{tool:?} 没有线样式控件：改粗细/颜色可以，动线样式不行"
+            );
+        }
     }
 
     /// REQ-002（用户 2026-11-19 点名）：**样式每工具各存一格**——改箭头的三样，

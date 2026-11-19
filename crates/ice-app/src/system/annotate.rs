@@ -16,9 +16,6 @@ use image::RgbaImage;
 /// 默认中档；档位选择是运行态，不进 config（REQ-003）。
 pub const THICKNESS: [f32; 3] = [2.0, 4.0, 7.0];
 
-/// 粗细档的下拉文案，与 [`THICKNESS`] 同序（REQ-003 药丸下拉读这一份）。
-pub const THICKNESS_NAMES: [&str; 3] = ["细", "中", "粗"];
-
 /// 序号标半径三档（点）：与粗细同一个档位读法（REQ-003）。默认中档。
 pub const BADGE_RADIUS: [f32; 3] = [10.0, 14.0, 18.0];
 
@@ -37,9 +34,6 @@ pub const PALETTE: [[u8; 4]; 6] = [
     [245, 245, 245, 255],
     [20, 20, 20, 255],
 ];
-
-/// 色板六色的下拉文案，与 [`PALETTE`] 同序、红在最前（REQ-003）。
-pub const PALETTE_NAMES: [&str; 6] = ["红", "黄", "蓝", "绿", "白", "黑"];
 
 // ── 旧像素引擎（CHG-016 T-002 起 app 已改走对象路径，不再调用这一套）───────────
 // 暂留作两件事：① H1 逐像素回归的比对参照（render == 旧引擎落像素）；② 真机若报对象
@@ -1740,13 +1734,17 @@ mod tests {
         assert_ne!(red, blue);
     }
 
-    /// REQ-003：下拉文案与档值同序同长（名字表错位＝下拉选的是另一档）。
+    /// REQ-004（CHG-017 改判）：呈现从档名换成**数字与色块**后，档名常量没人读了、随这一笔删掉。
+    /// 删它们不许动档位本身——数量与取值仍是一格没改：3 档粗细、6 档颜色，默认中档与红。
     #[test]
-    fn tier_names_line_up_with_tier_values() {
-        assert_eq!(THICKNESS_NAMES.len(), THICKNESS.len());
-        assert_eq!(PALETTE_NAMES.len(), PALETTE.len());
-        assert_eq!(THICKNESS_NAMES[1], "中", "默认中档");
-        assert_eq!(PALETTE_NAMES[0], "红", "默认红");
+    fn tier_counts_and_defaults_are_unchanged() {
+        assert_eq!(THICKNESS.len(), 3, "粗细仍是三档");
+        assert_eq!(
+            THICKNESS[1], 4.0,
+            "默认中档＝4 点：样式药丸里显示的数字就是它"
+        );
+        assert_eq!(PALETTE.len(), 6, "颜色仍是六块");
+        assert_eq!(PALETTE[0], [220, 40, 40, 255], "默认红在最前");
     }
 
     /// REQ-001：撤销把整层恢复到落笔前**逐像素一致**（含 alpha=0 的还原），

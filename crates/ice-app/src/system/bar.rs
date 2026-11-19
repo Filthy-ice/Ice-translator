@@ -100,6 +100,52 @@ pub const fn width_for(n: usize) -> f32 {
     n as f32 * TEXT_BTN_W + (n as f32 - 1.0) * BTN_GAP + 2.0 * SIDE_PAD
 }
 
+// ── CHG-017 REQ-001：遮罩的第二颗"样式药丸" ──────────────────────────────────
+// 只有带线样式的四件工具（框/箭头/直线/铅笔）选中时才展开，里面三项：线样式示例线、
+// 粗细数字、颜色色块。定位与定宽放在这一份共用件里，与主药丸读同一套 GAP / SIDE_PAD /
+// BTN_GAP——再写一份到 `selection.rs` 就会分岔出"两颗重叠"或"翻转时只翻一颗"。
+
+/// 一颗线样式示例的槽宽（点）：示例线要看得出实/虚/点/长短划的差别，太窄就糊成一段。
+pub const LINE_SLOT_W: f32 = 30.0;
+
+/// 一档粗细数字的槽宽（点）。
+pub const THICK_SLOT_W: f32 = 20.0;
+
+/// 一块颜色色块的槽宽（点）。
+pub const COLOR_SLOT_W: f32 = 16.0;
+
+/// 三项**之间**插入的那一截（点）。egui 在颗前后还各留一条 [`BTN_GAP`]，所以这条缝看上去
+/// 是 6+12+6；[`style_width`] 计入的正是**插块本身**，两处必须同一口径——写成"缝的总宽"
+/// 就会算少，最后一组会被挤到下一行去（药丸只有一行高）。
+pub const GROUP_GAP: f32 = 12.0;
+
+/// 样式药丸按内容定宽：`a` 颗示例线 + `b` 档数字 + `c` 块色块，**外加两块组间插块**。
+/// 版式是 `a+b+c` 颗 + 2 块 = `a+b+c+2` 个槽，槽间缝 `a+b+c+1` 条 [`BTN_GAP`]，
+/// 两块插 [`GROUP_GAP`]，两端 [`SIDE_PAD`]。项数由调用方按常量数组的长度给，不写死数字
+/// （扩档属另一次改判，本包档位数量不许动）。
+pub const fn style_width(a: usize, b: usize, c: usize) -> f32 {
+    2.0 * SIDE_PAD
+        + a as f32 * LINE_SLOT_W
+        + b as f32 * THICK_SLOT_W
+        + c as f32 * COLOR_SLOT_W
+        + (a + b + c + 1) as f32 * BTN_GAP
+        + 2.0 * GROUP_GAP
+}
+
+/// 第二颗放哪：**永远排在主药丸的外侧**，与主药丸同一条右缘线。
+///
+/// 主药丸在选区下方 → 第二颗在它下面再隔一格 `GAP`；两颗一起翻到上方 → 第二颗跑到最上面
+/// （离选区更远那一头）。上下都不许压住主药丸或选区：判据和主药丸同一套（[`side`]），
+/// 差别只是"锚"从选区换成了主药丸。右缘同样贴主药丸右缘，超屏时夹回屏内。
+pub fn style_bar_rect(main: Rect, size: Vec2, side: BarSide, bounds: Rect) -> Rect {
+    let min_y = match side {
+        BarSide::Below => main.max.y + GAP,
+        BarSide::Above => main.min.y - GAP - size.y,
+    };
+    let min_x = (main.max.x - size.x).max(bounds.min.x);
+    Rect::from_min_size(pos2(min_x, min_y), size)
+}
+
 /// 贴图药丸里的一颗文字按钮（REQ-002 / REQ-009）。
 ///
 /// **平时只画字本身**（不画底、不画框、不画边）；悬停整颗垫一层 [`HOVER_TINT`] 淡圆角底、
