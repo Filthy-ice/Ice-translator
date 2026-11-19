@@ -1,6 +1,6 @@
 Change: CHG-018
 Version: v0.1
-Spec-Hash: UNAPPROVED
+Spec-Hash: f063c9548f0b86051fdcec6b72c353690b00ae8f9e3a33d33c8a7315dd55c8df
 
 # CHG-018 · Design
 

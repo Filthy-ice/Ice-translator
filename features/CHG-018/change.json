@@ -3,7 +3,7 @@
   "id": "CHG-018",
   "title": "遮罩文字标注支持多行：回车换行、失焦落字，落墨按行排版",
   "version": "v0.1",
-  "status": "SPEC_REVIEW",
+  "status": "IMPLEMENTING",
   "kind": "feature",
   "repos": [
     "ice-translator"
@@ -46,8 +46,56 @@
       "at": "2026-11-19T07:04:52+00:00",
       "action": "transition",
       "detail": "SPEC_REVIEW"
+    },
+    {
+      "at": "2026-11-19T07:08:39+00:00",
+      "action": "approve",
+      "detail": {
+        "hash": "f063c9548f0b86051fdcec6b72c353690b00ae8f9e3a33d33c8a7315dd55c8df",
+        "version": "v0.1",
+        "by": "Filthy-ice",
+        "reference": "用户2026-11-19：回车换行、失焦时落字，开新包走门禁",
+        "at": "2026-11-19T07:08:39+00:00",
+        "snapshot": "approvals/v0.1-f063c9548f0b86051fdcec6b72c353690b00ae8f9e3a33d33c8a7315dd55c8df.md",
+        "scope": "local-delivery",
+        "context_hash": "bab786338f442ec9284a00f65b1ad030b8cf2be6d3afa4e536325165ee6cabcd",
+        "branches": {
+          "ice-translator": "main"
+        }
+      }
+    },
+    {
+      "at": "2026-11-19T07:37:57+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-018",
+        "version": "v0.1",
+        "spec_hash": "f063c9548f0b86051fdcec6b72c353690b00ae8f9e3a33d33c8a7315dd55c8df"
+      }
+    },
+    {
+      "at": "2026-11-19T07:37:58+00:00",
+      "action": "seal-plan",
+      "detail": "5f67a44273d1bb972840928b76eb3c5ea32db2659f45447d63b0772ec32d2ce3"
+    },
+    {
+      "at": "2026-11-19T07:37:58+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
     }
   ],
-  "approval": null,
-  "plan_hash": null
+  "approval": {
+    "hash": "f063c9548f0b86051fdcec6b72c353690b00ae8f9e3a33d33c8a7315dd55c8df",
+    "version": "v0.1",
+    "by": "Filthy-ice",
+    "reference": "用户2026-11-19：回车换行、失焦时落字，开新包走门禁",
+    "at": "2026-11-19T07:08:39+00:00",
+    "snapshot": "approvals/v0.1-f063c9548f0b86051fdcec6b72c353690b00ae8f9e3a33d33c8a7315dd55c8df.md",
+    "scope": "local-delivery",
+    "context_hash": "bab786338f442ec9284a00f65b1ad030b8cf2be6d3afa4e536325165ee6cabcd",
+    "branches": {
+      "ice-translator": "main"
+    }
+  },
+  "plan_hash": "5f67a44273d1bb972840928b76eb3c5ea32db2659f45447d63b0772ec32d2ce3"
 }

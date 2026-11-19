@@ -1,6 +1,6 @@
 Change: CHG-018
 Version: v0.1
-Spec-Hash: UNAPPROVED
+Spec-Hash: f063c9548f0b86051fdcec6b72c353690b00ae8f9e3a33d33c8a7315dd55c8df
 
 # Tasks（由 tasks.json 生成，勿直接修改）
 - [ ] T-001 annotate.rs 多行排版与几何一处定义：新增 text_lines(text) 用 split('\n')（不用 lines()，它会吞尾空行、空行要占一行高）＋纯函数 text_layout(text,font_size,metrics)->(每行宽, 最宽行宽, 行数, 行高=line_height(font_size))；paint_shape 的 Shape::Text 分支改为逐行 stamp_line、y 每行推进一个行高（stamp_line/BlockPlan 本体不动，只是多次调用）；hit_dist 与 bbox 的 Text 分支都改读同一个 text_layout（宽=最宽行、高=行数×行高），落墨/命中/包围盒三处不许各算各的；无头断言 单行输出与现状逐像素相同（H1）、'a\n\nb' 高=2 行宽=最宽行、'a\n\nb' 三行含空行占位、全换行/全空白不落对象 | ice-translator | REQ-003, REQ-004
