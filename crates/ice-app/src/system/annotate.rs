@@ -1094,7 +1094,7 @@ impl AnnoObject {
                 font_size,
                 ..
             } => {
-                let (w, h) = text_box(text, *font_size);
+                let (_, w, h) = text_layout(text, *font_size);
                 let (x0, y0, x1, y1) = (at.0, at.1, at.0 + w, at.1 + h);
                 dist_to_rect(p, x0, y0, x1, y1)
             }
@@ -1130,7 +1130,7 @@ impl AnnoObject {
                 font_size,
                 ..
             } => {
-                let (w, h) = text_box(text, *font_size);
+                let (_, w, h) = text_layout(text, *font_size);
                 vec![*at, (at.0 + w, at.1 + h)]
             }
         };
@@ -1311,20 +1311,19 @@ pub fn text_lines(text: &str) -> Vec<&str> {
     text.split('\n').collect()
 }
 
-/// 多行文字的**几何估算**（命中与选中框用；落墨走真字体度量）。
+/// 多行文字的**几何估算——全仓唯一一处定义**：返回 (各行, 宽, 高)。命中与包围盒读它；
 /// 宽 = 最宽那一行（按 [`text_advance`] 的全角/半角累加），高 = 行数 × 字号。
 /// 估算与落墨允许差几个像素，但**行数必须算对**——否则点在第二行会被当成空白，
 /// 用户想改字却新建了一件（那是本包最容易被真机抓到的一种错）。
-pub fn text_box(text: &str, font_size: f32) -> (f32, f32) {
+pub fn text_layout(text: &str, font_size: f32) -> (Vec<&str>, f32, f32) {
     let lines = text_lines(text);
     let widest = lines
         .iter()
         .map(|line| text_advance(line))
         .fold(0.0f32, f32::max);
-    (
-        (widest * font_size).max(1.0),
-        lines.len() as f32 * font_size,
-    )
+    let w = (widest * font_size).max(1.0);
+    let h = lines.len() as f32 * font_size;
+    (lines, w, h)
 }
 
 /// 全角（占一个 em）的码位段：中日韩汉字、假名、韩文、CJK 标点与全角形式。
@@ -2568,12 +2567,12 @@ mod tests {
     /// REQ-003/REQ-004：几何一处定义——宽取最宽行，高按行数长；
     /// 而**单行时必须与 patch158 的算法完全相同**（不许因为支持多行就动了旧行为）。
     #[test]
-    fn text_box_grows_by_lines_and_keeps_single_line_math() {
+    fn text_layout_grows_by_lines_and_keeps_single_line_math() {
         // 单行：与旧写法 text_advance × 字号、高 = 字号 一致
-        let (w1, h1) = text_box("你好", 20.0);
+        let (_, w1, h1) = text_layout("你好", 20.0);
         assert_eq!((w1, h1), (2.0 * 20.0, 20.0), "单行几何不许变");
         // 多行：两行（一个回车）⇒ 高 = 2 × 字号；宽取最宽那一行（第二行 2 全角 > 第一行 1 全角）
-        let (w2, h2) = text_box("你\n好好", 20.0);
+        let (_, w2, h2) = text_layout("你\n好好", 20.0);
         assert_eq!(h2, 2.0 * 20.0, "两行高");
         assert_eq!(w2, 2.0 * 20.0, "宽取最宽行");
     }
@@ -2637,11 +2636,11 @@ mod tests {
     #[test]
     fn multiline_geometry_has_a_single_source() {
         let body = crate::system::implementation_lines(include_str!("annotate.rs"));
-        // 命中与包围盒都读 text_box
+        // 命中与包围盒都读 text_layout（同一处定义）
         assert_eq!(
-            body.matches("text_box(text, *font_size)").count(),
+            body.matches("text_layout(text, *font_size)").count(),
             2,
-            "hit_dist 与 bbox 必须都走 text_box（各算一次就是两套几何）"
+            "hit_dist 与 bbox 必须都走 text_layout（各算一次就是两套几何）"
         );
         // 落墨读 text_lines，而不是自己 split 或 lines()
         assert!(
