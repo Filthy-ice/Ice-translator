@@ -445,14 +445,16 @@ fn bars_of(
 fn style_bar(tool: Option<Tool>) -> Option<Vec2> {
     match tool {
         Some(Tool::Rect) | Some(Tool::Arrow) | Some(Tool::Line) | Some(Tool::Pencil) => {
-            Some(Vec2::new(
-                bar::style_width(LINE_STYLES.len(), THICKNESS.len(), PALETTE.len()),
-                BAR_H,
-            ))
+            Some(Vec2::new(bar::style_width(DROPDOWN_SIZES), BAR_H))
         }
         _ => None,
     }
 }
+
+/// 第二颗里三颗下拉的槽宽（点）：**线样式那颗要装得下一条看得清的示例线**，
+/// 粗细与颜色沿用主药丸下拉的 [`OPT_W`]。总宽由 [`bar::style_width`] 一处汇总。
+const STYLE_OPT_W: f32 = 64.0;
+const DROPDOWN_SIZES: [f32; 3] = [STYLE_OPT_W, OPT_W, OPT_W];
 
 /// 粗细/颜色那两颗**下拉**留给不展开第二颗的工具（序号/文字/马赛克/橡皮——用户 2026-11-19
 /// 裁定"只有带线样式的展开"）；四件线工具的两格搬进了第二颗，主药丸不再为它们占宽。
@@ -2225,80 +2227,12 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                             }
                             // 粗细 / 颜色两颗**下拉**留给不展开第二颗的那四件（序号 / 文字 /
                             // 马赛克 / 橡皮，用户 2026-11-19 裁定"只有带线样式的展开"）。
-                            // 呈现按 REQ-004 换：粗细给**数字**（档位的点值）、颜色给**色块**，
-                            // 都不再给中文档名；档位数量与取值一个没动。带线样式的四件这两格
-                            // 搬进下面的第二颗样式药丸，这里给它们让位——不占宽，也不许两处
-                            // 同时挂同一个槽（会互相盖掉）。没选工具时同样不占位，
+                            // 带线样式的四件这两格搬进下面的第二颗样式药丸，这里给它们让位——
+                            // 不占宽，也不许两处同时挂同一个槽（会互相盖掉）。没选工具时同样不占位，
                             // 药丸宽度由 [`bar_width`] 的 `opts_in_bar` 同步收回去。
+                            // 控件本身与第二颗**同一支函数**（`style_dropdowns`），只是少一项线样式。
                             if let Some(tool) = ts.tool.filter(|t| opts_in_bar(Some(*t))) {
-                                let mut dark = ui.visuals().clone();
-                                dark.widgets.inactive.bg_fill =
-                                    egui::Color32::from_rgba_premultiplied(48, 48, 52, 235);
-                                dark.widgets.inactive.weak_bg_fill =
-                                    egui::Color32::from_rgba_premultiplied(48, 48, 52, 235);
-                                dark.widgets.inactive.fg_stroke =
-                                    egui::Stroke::new(1.0, egui::Color32::from_gray(235));
-                                dark.widgets.hovered.bg_fill =
-                                    egui::Color32::from_rgba_premultiplied(66, 66, 72, 245);
-                                dark.widgets.hovered.weak_bg_fill =
-                                    egui::Color32::from_rgba_premultiplied(66, 66, 72, 245);
-                                // 暗色只套在这两颗下拉上：**必须走 `visuals_mut`**（clone-on-write，
-                                // 只改这一个 Ui 及其子）。`ui.set_visuals` 看着像 Ui 的方法，实则
-                                // Ui Deref 到 Context，调的是全局 `Context::set_visuals`——scope 拦不住，
-                                // 会把整扇上下文的文字墨色改成浅灰，亮色主界面随后整排按钮字发白
-                                // （D-46，真机像素量到 238 对 247 的底）。
-                                ui.scope(|ui| {
-                                    *ui.visuals_mut() = dark;
-                                    egui::ComboBox::from_id_salt("ice-selection.thickness")
-                                        .selected_text(thickness_label(ts.cur().thickness_idx))
-                                        .width(OPT_W)
-                                        .show_ui(ui, |ui| {
-                                            for i in 0..THICKNESS.len() {
-                                                ui.selectable_value(
-                                                    &mut ts.style_of(tool).thickness_idx,
-                                                    i,
-                                                    thickness_label(i),
-                                                );
-                                            }
-                                        });
-                                    // 颜色下拉：**收起时那块也是色块，不是字**（REQ-004）。
-                                    // ComboBox 的按钮只认文字，所以给它两格空白占位、再把色块
-                                    // 画在按钮自己的矩形上——后画的盖在字的位置上，弹层里每一项
-                                    // 同样画块，两处同一支 `color_swatch`，不会一处有环一处没环。
-                                    let button =
-                                        egui::ComboBox::from_id_salt("ice-selection.color")
-                                            .selected_text("  ")
-                                            .width(OPT_W)
-                                            .show_ui(ui, |ui| {
-                                                for i in 0..PALETTE.len() {
-                                                    let item = ui.selectable_value(
-                                                        &mut ts.style_of(tool).color_idx,
-                                                        i,
-                                                        "    ",
-                                                    );
-                                                    color_swatch(
-                                                        ui.painter(),
-                                                        pos2(
-                                                            item.rect.min.x + 14.0,
-                                                            item.rect.center().y,
-                                                        ),
-                                                        5.5,
-                                                        i,
-                                                        false,
-                                                    );
-                                                }
-                                            });
-                                    color_swatch(
-                                        ui.painter(),
-                                        pos2(
-                                            button.response.rect.min.x + 14.0,
-                                            button.response.rect.center().y,
-                                        ),
-                                        5.5,
-                                        ts.cur().color_idx,
-                                        false,
-                                    );
-                                });
+                                style_dropdowns(ui, &mut ts, tool, false);
                             }
                             // 尺寸读数与裁剪同源（同一个 `Field`），这里只报一次。
                             // 字体就是 Body（[`label_width`] 量的也是它），画出来的宽与量出来的同源。
@@ -2312,7 +2246,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
             // 选中才建这个 Area。其余工具与选区态拿到的 `style_bar` 是 `None`，连矩形都不算——
             // 不许为不存在的第二颗留白（宽度、高度、翻转判据三处都不计它）。
             // 三项写的都是 `ts.style_of(tool)` 那一格，与落墨读的同一处。
-            if let (Some(sb), Some(tool)) = (style_bar, ts.tool) {
+            if let Some(sb) = style_bar {
                 egui::Area::new(Id::NULL.with("ice-selection.style-bar"))
                     .fixed_pos(sb.min + egui::vec2(bar::SIDE_PAD, 0.0))
                     .order(egui::Order::Foreground)
@@ -2323,74 +2257,11 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                             egui::vec2(sb.width() - 2.0 * bar::SIDE_PAD, sb.height()),
                             egui::Layout::left_to_right(egui::Align::Center),
                             |ui| {
-                                let cur = ts.cur();
-                                let w = THICKNESS[cur.thickness_idx];
-                                let c = PALETTE[cur.color_idx];
-                                let ink = egui::Color32::from_rgb(c[0], c[1], c[2]);
-                                // ① 线样式四格：示例线本身，画它走的正是落墨那个切段函数。
-                                //    示例的粗细跟着当前档走——虚线的疏密本来就是"段长×粗细"，
-                                //    用统一细线画出来四档会长得一样，等于没给读数。
-                                for (i, style) in LINE_STYLES.iter().enumerate() {
-                                    let slot = pill_slot(
-                                        ui,
-                                        &format!("line-{i}"),
-                                        bar::LINE_SLOT_W,
-                                        cur.line_style == *style,
-                                    );
-                                    stroke_by_style(
-                                        ui.painter(),
-                                        pos2(slot.rect.min.x + 3.0, slot.rect.center().y),
-                                        pos2(slot.rect.max.x - 3.0, slot.rect.center().y),
-                                        *style,
-                                        w,
-                                        egui::Stroke::new(w.min(4.0), ink),
-                                    );
-                                    if slot.clicked() {
-                                        ts.style_of(tool).line_style = *style;
-                                    }
-                                }
-                                // 组与组之间插一截 [`bar::GROUP_GAP`]：egui 在颗前后各留一条
-                                // BTN_GAP，所以这条缝的实际观感是"缝+块+缝"，而 [`bar::style_width`]
-                                // 把**插块本身**计入——两边同一口径，宽度才不会算少而把最后一组挤到下一行。
-                                ui.add_space(bar::GROUP_GAP);
-                                // ② 粗细三格数字（REQ-004：不再是"细/中/粗"）
-                                for i in 0..THICKNESS.len() {
-                                    let slot = pill_slot(
-                                        ui,
-                                        &format!("thick-{i}"),
-                                        bar::THICK_SLOT_W,
-                                        cur.thickness_idx == i,
-                                    );
-                                    ui.painter().text(
-                                        slot.rect.center(),
-                                        egui::Align2::CENTER_CENTER,
-                                        thickness_label(i),
-                                        egui::TextStyle::Button.resolve(ui.style()),
-                                        egui::Color32::from_rgb(0xC8, 0xCA, 0xCF),
-                                    );
-                                    if slot.clicked() {
-                                        ts.style_of(tool).thickness_idx = i;
-                                    }
-                                }
-                                ui.add_space(bar::GROUP_GAP);
-                                // ③ 颜色六块色块（选中那一块白环，浅色块靠环与深底分开）
-                                for i in 0..PALETTE.len() {
-                                    let slot = pill_slot(
-                                        ui,
-                                        &format!("color-{i}"),
-                                        bar::COLOR_SLOT_W,
-                                        cur.color_idx == i,
-                                    );
-                                    color_swatch(
-                                        ui.painter(),
-                                        slot.rect.center(),
-                                        5.0,
-                                        i,
-                                        cur.color_idx == i,
-                                    );
-                                    if slot.clicked() {
-                                        ts.style_of(tool).color_idx = i;
-                                    }
+                                // 三项各是一颗**下拉**（用户 2026-11-19："线条样式需要下拉，
+                                // 粗细也做成下拉，颜色也做下拉"），与主药丸那两颗同一支函数，
+                                // 只是这里多一项线样式；写的仍是 `ts.style_of(tool)` 那一格。
+                                if let Some(tool) = ts.tool {
+                                    style_dropdowns(ui, &mut ts, tool, true);
                                 }
                             },
                         );
@@ -2670,26 +2541,117 @@ fn icon_button(ui: &mut egui::Ui, icon: BarIcon, active: bool) -> egui::Response
 /// 两处各写一遍 RGBA 迟早分岔成"两条颜色不一样的药丸"。
 const BAR_BG: egui::Color32 = egui::Color32::from_rgba_premultiplied(28, 28, 30, 235);
 
-/// 样式药丸里的一格：定宽槽 + 点击。选中或悬停垫一层淡白圆角，与主药丸那颗同一语言
-/// （**不许实心白**——真机拍过"选中工具纯白什么都看不到"那一幕，D-48）。
-/// 命中矩形就是槽本身，垫底只作用于画，颗不会跟着鼠标跳。
-fn pill_slot(ui: &mut egui::Ui, salt: &str, w: f32, active: bool) -> egui::Response {
-    let (id, rect) = ui.allocate_space(egui::vec2(w, ui.available_height()));
-    let response = ui.interact(rect, id.with(salt), egui::Sense::click());
-    if active || response.hovered() {
-        // 淡底**收在颗内**：主药丸那颗线稿高 26、行高 34，往外扩 3 刚好；这里槽本身就占满
-        // 行高，再往外扩就顶出药丸圆头了——所以反过来往里收（上下各让 3 点）。
-        let chip = egui::Rect::from_center_size(
-            rect.center(),
-            egui::vec2(rect.width() - 2.0, rect.height() - 6.0),
+/// 下拉里的**示例线**：在一格横向区间内画一条按线样式切段的线，收起状态与弹层里每一项
+/// 都读这一处。画它走的正是落墨那个切段函数（[`stroke_by_style`]→`dash_segments`），
+/// 所以"看到的虚线"就是"画下去的虚线"；疏密跟着粗细档变——段长本来就是粗细的倍数，
+/// 用统一细线画四档会长得一样，等于没给读数。右边让 16 点是留给下拉那颗箭头的。
+fn sample_line(
+    painter: &egui::Painter,
+    rect: Rect,
+    style: LineStyle,
+    width: f32,
+    color: egui::Color32,
+) {
+    stroke_by_style(
+        painter,
+        pos2(rect.min.x + 10.0, rect.center().y),
+        pos2(rect.max.x - 16.0, rect.center().y),
+        style,
+        width,
+        egui::Stroke::new(width.min(4.0), color),
+    );
+}
+
+/// 色块在一格里的落点与半径：靠左让开文字位，弹层项与收起状态同一个读法。
+fn swatch_at(rect: Rect) -> egui::Pos2 {
+    pos2(rect.min.x + 14.0, rect.center().y)
+}
+const SWATCH_R: f32 = 5.5;
+
+/// 下拉那颗的暗色 visuals（与药丸同底）。调用方 MUST 把它套进 `visuals_mut` 的 scope 里
+/// （[`style_dropdowns`] 就是这么用的）：**不许 `ui.set_visuals`**——那看着像 Ui 的方法，
+/// 实则 Ui Deref 到 Context、改的是全局，会把亮色主界面整排按钮的字也改白
+/// （D-46，真机像素量到 238 对 247 的底）。
+fn dropdown_visuals(ui: &egui::Ui) -> egui::Visuals {
+    let mut dark = ui.visuals().clone();
+    dark.widgets.inactive.bg_fill = egui::Color32::from_rgba_premultiplied(48, 48, 52, 235);
+    dark.widgets.inactive.weak_bg_fill = egui::Color32::from_rgba_premultiplied(48, 48, 52, 235);
+    dark.widgets.inactive.fg_stroke = egui::Stroke::new(1.0, egui::Color32::from_gray(235));
+    dark.widgets.hovered.bg_fill = egui::Color32::from_rgba_premultiplied(66, 66, 72, 245);
+    dark.widgets.hovered.weak_bg_fill = egui::Color32::from_rgba_premultiplied(66, 66, 72, 245);
+    dark
+}
+
+/// 样式三项控件的**唯一出处**：主药丸那两颗下拉与第二颗样式药丸走同一支函数，
+/// 第二颗只是多一项线样式（`with_line_style`）。三项写的都是 `ts.style_of(tool)` 那一格，
+/// 与落墨、预览、二次编辑读的是同一格——两处各写迟早分岔成"下拉改了对象、第二颗只改默认"。
+///
+/// 呈现按 REQ-004 ＋ 用户 2026-11-19 那句"都做成下拉"：**线样式收示例线、粗细收数字、
+/// 颜色收色块**，收起与弹出都是这三样，一律不是"细/中/粗""红/黄/…"这种档名。
+fn style_dropdowns(ui: &mut egui::Ui, ts: &mut ToolState, tool: Tool, with_line_style: bool) {
+    let dark = dropdown_visuals(ui);
+    let cur = ts.cur();
+    let sample_w = THICKNESS[cur.thickness_idx];
+    let sample_ink = egui::Color32::from_rgb(
+        PALETTE[cur.color_idx][0],
+        PALETTE[cur.color_idx][1],
+        PALETTE[cur.color_idx][2],
+    );
+    ui.scope(|ui| {
+        *ui.visuals_mut() = dark;
+        if with_line_style {
+            // 项上的示例线用**该项自己的样式**画（不是当前选中那项），选之前就看得出区别；
+            // 按钮上那一条才跟着当前档走。
+            let button = egui::ComboBox::from_id_salt("ice-selection.line-style")
+                .selected_text(" ")
+                .width(STYLE_OPT_W)
+                .show_ui(ui, |ui| {
+                    for style in LINE_STYLES {
+                        let item =
+                            ui.selectable_value(&mut ts.style_of(tool).line_style, style, " ");
+                        sample_line(ui.painter(), item.rect, style, sample_w, sample_ink);
+                    }
+                });
+            sample_line(
+                ui.painter(),
+                button.response.rect,
+                ts.cur().line_style,
+                sample_w,
+                sample_ink,
+            );
+        }
+        // ② 粗细：数字（REQ-004 改的就是"细/中/粗"那三个档名）
+        egui::ComboBox::from_id_salt("ice-selection.thickness")
+            .selected_text(thickness_label(ts.cur().thickness_idx))
+            .width(OPT_W)
+            .show_ui(ui, |ui| {
+                for i in 0..THICKNESS.len() {
+                    ui.selectable_value(
+                        &mut ts.style_of(tool).thickness_idx,
+                        i,
+                        thickness_label(i),
+                    );
+                }
+            });
+        // ③ 颜色：色块。ComboBox 的按钮只认文字，所以给它两格空白占位、再把色块画在按钮
+        //    自己的矩形上（后画的盖在字的位置上）；弹层里每一项同样画块，两处同一支函数。
+        let button = egui::ComboBox::from_id_salt("ice-selection.color")
+            .selected_text("  ")
+            .width(OPT_W)
+            .show_ui(ui, |ui| {
+                for i in 0..PALETTE.len() {
+                    let item = ui.selectable_value(&mut ts.style_of(tool).color_idx, i, "    ");
+                    color_swatch(ui.painter(), swatch_at(item.rect), SWATCH_R, i, false);
+                }
+            });
+        color_swatch(
+            ui.painter(),
+            swatch_at(button.response.rect),
+            SWATCH_R,
+            ts.cur().color_idx,
+            false,
         );
-        ui.painter().rect_filled(
-            chip,
-            5.0,
-            egui::Color32::from_white_alpha(if active { 34 } else { 18 }),
-        );
-    }
-    response
+    });
 }
 
 /// 按线样式把一段线画出来：实线走整段（**逐字不变**，默认档不许被这一笔牵连），其余走
@@ -3700,8 +3662,8 @@ mod tests {
             "第二颗要有自己的 Area 与定位函数（定位在 bar.rs 共用件里）"
         );
         assert!(
-            body.contains("bar::style_width(LINE_STYLES.len(), THICKNESS.len(), PALETTE.len())"),
-            "第二颗按内容定宽，项数从常量数组来，不写死数字"
+            body.contains("bar::style_width(DROPDOWN_SIZES)"),
+            "第二颗按内容定宽，三项的槽宽在 DROPDOWN_SIZES 一处给"
         );
         assert!(
             body.contains("stroke_by_style(painter, ts.anchor, here, style, w, stroke)"),
