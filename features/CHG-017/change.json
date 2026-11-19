@@ -94,6 +94,11 @@
       "at": "2026-11-19T05:54:47+00:00",
       "action": "task-done",
       "detail": "T-001"
+    },
+    {
+      "at": "2026-11-19T06:00:22+00:00",
+      "action": "task-done",
+      "detail": "T-002"
     }
   ],
   "approval": {
