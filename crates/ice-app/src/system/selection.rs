@@ -352,19 +352,18 @@ impl Selection {
         self.grabbed = None;
     }
 
-    /// 尺寸读数（`宽 × 高`，**像素**不是点）。
+    /// 尺寸读数（**物理像素**的宽高，不是点）。
     ///
     /// 用户拿它判断"我框的是不是那块"，所以它必须与 [`Field::to_pixels`] 同源：
     /// 一个报点、一个裁像素，Retina 屏上就差一倍（H4 那一档本机量不到，判据先立住）。
-    pub fn size_label(&self, field: &Field) -> Option<String> {
+    ///
+    /// CHG-017 REQ-005 把它从"一句只读文字"改成"两个可输入的格子"之后，这里就是
+    /// 那两格的**唯一真值来源**：格子的显示、提交的校验、夹取后的回填，全从这一处读。
+    /// 报的是**宽高**，不是左上角——上一版写成 `px.x × px.w`，测试当场抓到：
+    /// 一个 400×300 的框会念成"200 × 400"，用户照着这个数字判断自己框对了没有，就是假信息。
+    pub fn size_px(&self, field: &Field) -> Option<(f32, f32)> {
         let px = self.rect.and_then(|rect| field.to_pixels(rect))?;
-        // 报的是**宽高**，不是左上角——上一版这里写成 `px.x × px.w`，测试当场抓到：
-        // 一个 400×300 的框会念成"200 × 400"，用户照着这个数字判断自己框对了没有，就是假信息。
-        Some(format!(
-            "{} × {}",
-            px.w.round().max(0.0) as i32,
-            px.h.round().max(0.0) as i32
-        ))
+        Some((px.w.round().max(0.0), px.h.round().max(0.0)))
     }
 }
 
@@ -411,8 +410,8 @@ fn resize(rect: Rect, index: u8, to: Pos2) -> Rect {
 ///
 /// 宽度**按内容定**（[`bar_width`]）：全部线稿颗 + 一句尺寸读数 + 两端留白，不再写死一个
 /// 300——内容只占约一半、右边空一大截黑底，正是用户那句"按钮文字排列好丑"（2026-11-11）。
-/// `label_w` 由 [`label_width`] 用绘制同一字体量出，按下判定与绘制各按自己那一刻的选区量，
-/// 读的都是同一个 `next`，不会分岔。
+/// `label_w` 现在由 [`readout_w`] 从"两格定宽输入 ＋ 一枚 ×"算出来（不再量文字），
+/// 按下判定与绘制读的都是同一个 `next`，不会分岔。
 ///
 /// 翻上翻下**把两颗当一块整体**量高度（CHG-017 REQ-001）：主药丸单独放得下、加上第二颗
 /// 放不下时，两颗一起翻，不许只翻一颗或让第二颗压住选区。没有第二颗时这块高度就是主药丸自己，
@@ -501,18 +500,74 @@ fn bar_width(label_w: f32, opts_in_bar: bool) -> f32 {
     2.0 * bar::SIDE_PAD + icons * ICON_W + opts * OPT_W + gaps * bar::BTN_GAP + label_w
 }
 
-/// 量一句尺寸读数在**绘制用的同一字体**（Body）下占多宽（点）。`ui.label` 默认就是 Body，
-/// 这里用同一字体量，量出来的宽与画出来的宽同源——药丸才能恰好贴合内容。
-fn label_width(ui: &egui::Ui, sel: &Selection, field: &Field) -> f32 {
-    let Some(text) = sel.size_label(field) else {
-        return 0.0;
+/// 药丸末段占的宽（点）：**两个定宽的像素输入格 ＋ 中间一枚「×」 ＋ 两条内部缝**。
+///
+/// 原来这一段是一句只读文字，宽由 `label_width` 用 Body 字体现量（量出来的宽与画出来的宽同源，
+/// 药丸才贴内容）。CHG-017 REQ-005 把它换成输入格之后，**三件都是定宽**，
+/// 于是宽度成一个算得出来的常数——不再需要量，也就没有"量的和画的不一致"那一族缺陷。
+/// 量不出像素（屏比例不可信）时给 0：那一格整段不占位，与原来"没有读数就少一项、也少一条缝"同口径。
+const SIZE_CELL_W: f32 = 46.0;
+const SIZE_SEP_W: f32 = 14.0;
+
+fn readout_w(px: Option<(f32, f32)>) -> f32 {
+    px.map_or(0.0, |_| 2.0 * SIZE_CELL_W + SIZE_SEP_W + 2.0 * bar::BTN_GAP)
+}
+
+/// 一格像素输入的身份。**绘制那一格与"esc 交回焦点"两处必须从这里取**——
+/// 两边各拼一次就会 esc 撤不掉焦点，下一帧它又自称还在编辑，回车就永远提交不出去。
+fn size_cell_id(salt: &str, display: u8) -> Id {
+    Id::NULL.with(salt).with(display)
+}
+
+/// 输入格里那串文本的校验口径：**空、非数字、≤0、大过这块屏的像素上限，一律算非法**。
+/// 非法不改框，也**不许顺手夹一个值**——那会把用户打错的一个数字变成一个看不懂的框；
+/// 由 [`size_cell`] 在下一帧把格内文本同步回真实尺寸（REQ-005 要的就是这个回填）。
+fn parse_size_cell(text: &str, max_px: f32) -> Option<f32> {
+    let value: f32 = text.trim().parse().ok()?;
+    if value.is_finite() && value >= 1.0 && value <= max_px {
+        Some(value.round())
+    } else {
+        None
+    }
+}
+
+/// 一格像素输入（宽或高）。返回 `Some(像素值)` 表示**这一帧这一格提交了**
+/// （提交时机＝回车或失焦，点别处/切工具都算失焦）。
+///
+/// 没在编辑时，格里的文本**永远等于当前真实像素**：拖把手、滚轮、认窗改了框，数字跟着走；
+/// 提交的是非法值就不改框，下一帧它自己变回真实数字（调用方不需要额外的回填逻辑）。
+/// 焦点状态顺手或进 `focused_out`：上面那段键位要靠它把"回车提交宽高"与"回车＝确认并钉住"分开。
+fn size_cell(
+    ui: &mut egui::Ui,
+    text: &mut String,
+    salt: &str,
+    display: u8,
+    actual_px: f32,
+    max_px: f32,
+    focused_out: &mut bool,
+) -> Option<f32> {
+    let response = egui::TextEdit::singleline(text)
+        .id(size_cell_id(salt, display))
+        .desired_width(SIZE_CELL_W - 12.0)
+        .margin(egui::vec2(6.0, 3.0))
+        .show(ui)
+        .response;
+    let focused = response.has_focus();
+    *focused_out |= focused;
+    let committed = if focused {
+        ui.input(|i| i.key_pressed(egui::Key::Enter))
+    } else {
+        response.lost_focus()
     };
-    let font = egui::TextStyle::Body.resolve(ui.style());
-    ui.fonts_mut(|f| {
-        f.layout_no_wrap(text, font, egui::Color32::TRANSPARENT)
-            .size()
-            .x
-    })
+    let parsed = if committed {
+        parse_size_cell(text, max_px)
+    } else {
+        None
+    };
+    if !focused {
+        *text = format!("{}", actual_px.round() as i32);
+    }
+    parsed
 }
 
 /// 一块矩形在**整屏光栅**里对应的 uv（0..1）。背景亮回来、悬停亮窗、标注层三处都从这里取，
@@ -909,6 +964,13 @@ struct ToolState {
     /// "再按鼠标工具、框外空白处按住拖——整个选框跟着挪"。按住期间逐帧走
     /// [`Selection::drag`]，松手走 [`Selection::release`]。
     crop_moving: bool,
+    /// 药丸末段那两格的**当前文本**（CHG-017 REQ-005）。没在编辑时它们等于真实像素尺寸
+    /// （[`size_cell`] 每帧同步），所以打错了不改框、下一帧自己回正。运行态，不进 config。
+    size_w_text: String,
+    size_h_text: String,
+    /// 这两格里**有没有一格正拿着键盘焦点**：上一帧的状态，给上面那段键位用的门。
+    /// 没这道门就会"在宽格里按回车 = 提交宽高 ＋ 同时确认并钉住"，一按两件事。
+    size_focused: bool,
 }
 
 /// 控制点抓取半径与画出的方块边长（点空间）：抓取比画的大一点，好按不准也抓得住。
@@ -1013,6 +1075,10 @@ impl Default for ToolState {
             grab_press: false,
             editing_text: None,
             crop_moving: false,
+            // 两格先给空串：第一帧没焦点就会立刻被同步成真实像素尺寸（不会出现"空框在闪"）
+            size_w_text: String::new(),
+            size_h_text: String::new(),
+            size_focused: false,
         }
     }
 }
@@ -1398,6 +1464,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         // 那一步在 `cover::focus`，头几帧重下、收敛即收手（实测激活要一两帧才落地，"发一次就当成功"是错的）。
         // **三个键都先过状态机再交意图**：esc 要把这一扇窗自己的框清掉，状态各窗自持，
         // 主窗不会替它清，留着它下一次开遮罩就带着上一次的框。
+        let mut esc_closed_size = false;
         let mut keys: Vec<MaskOut> = child.input(|i| {
             i.events
                 .iter()
@@ -1407,10 +1474,16 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                         pressed: true,
                         ..
                     } => {
-                        // esc 四层由近及远：先收文字输入（不落字，esc 是取消键）、
+                        // esc 五层由近及远：先收**宽高输入格**（不改框，也不退工具、不关遮罩）、
+                        // 再收文字输入（不落字，esc 是取消键）、
                         // 再**取消选中**（有控制点/选中框先收起它，工具不退）、
                         // 再退工具（REQ-006，框还在）、选区态才是取消遮罩。
-                        if ts.text_input.is_some() {
+                        if ts.size_focused {
+                            // 焦点表在 Context 那边，这个闭包里动不了——记一笔到闭包外去交回。
+                            ts.size_focused = false;
+                            esc_closed_size = true;
+                            None
+                        } else if ts.text_input.is_some() {
                             ts.text_input = None;
                             ts.editing_text = None;
                             None
@@ -1437,7 +1510,11 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                         // TextEdit 自己吃掉回车插一个 `\n`——我们若在这一格把它消费掉，
                         // 换行就永远进不了缓冲。落字交给三条失焦路径（点框外 / 切工具 /
                         // 对勾·复制·保存出口前）。
-                        if ts.text_input.is_some() {
+                        //
+                        // 宽高那一格拿着焦点时同样什么都不做：这里的回车由 [`size_cell`] 消费成
+                        // "提交宽高"。少了这一条，在宽格里按一次回车会**既改框又确认钉住**，
+                        // 一按两件事（用户最不能忍的那种）。
+                        if ts.text_input.is_some() || ts.size_focused {
                             None
                         } else {
                             next.confirm();
@@ -1455,6 +1532,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                     } if (modifiers.command || modifiers.ctrl)
                         && !modifiers.alt
                         && !modifiers.shift
+                        && !ts.size_focused
                         && next.rect.is_some() =>
                     {
                         // 复制的是落完字的成品：开着的输入先落层
@@ -1465,6 +1543,14 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                 })
                 .collect()
         });
+        // esc 收了宽高那一格：焦点表在 Context 那边，闭包里动不了，只能在闭包外把它交回去。
+        // 不交回去，那一格下帧仍自称 focused，于是回车永远只提交宽高、永远退不出来。
+        if esc_closed_size {
+            ui.ctx().memory_mut(|m| {
+                m.surrender_focus(size_cell_id("ice-selection.size-w", display));
+                m.surrender_focus(size_cell_id("ice-selection.size-h", display));
+            });
+        }
         // 「固定」热键（F3）按下来的那一帧：手里真有框的这一扇遮窗替用户按下对勾。
         // 并进上面同一个 `keys`，走同一条推意图的出口——不新开 queue.push / wake_root 的点。
         // 没框就留着这个请求（下一次有框再兑现），主窗那侧在新轮开始时清掉，不跨轮误触。
@@ -1663,7 +1749,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         // **落在药丸上的那一下不算框选手势。** 先前没有这一条：按下落在对勾上，`press` 先把
         // 旧框换成一个零尺寸的点，药丸那一块下一帧就没了位置，那颗按钮收不到完整的
         // "按下—抬起"——真机上的表现就是"点了对勾什么都不钉"（用户 2026-11-09 晚第二条原话）。
-        let bars_now = bars_of(&next, &field, label_width(ui, &next, &field), ts.tool);
+        let bars_now = bars_of(&next, &field, readout_w(next.size_px(&field)), ts.tool);
         let on_bar = bars_now.is_some_and(|(bar, style)| {
             bar.contains(here) || style.is_some_and(|second| second.contains(here))
         });
@@ -2103,18 +2189,6 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                 }
             }
         }
-        if changed {
-            if next.rect.is_some() {
-                mark_selection(&root, frozen_id);
-            }
-            ui.ctx()
-                .data_mut(|d| d.insert_temp(sel_key(display), (frozen_id, next)));
-            // 自己叫醒自己：指针事件只到这一扇子窗，不叫它重画，框就停在上一次画出来的样子
-            // （"拖了没框/一闪一闪"的根在这儿，与绕不绕主窗无关）
-            child.request_repaint();
-            // 这里**不**叫主窗：拖动与悬停每帧都在变，主窗那一侧没有要跟着变的东西，
-            // 每帧把它叫醒一次正是 D-31~D-35 那一族。要它醒的只有"推进槽里的那一刻"。
-        }
         // 拖动中的矢量预览：与落层同一份几何、同一个色，松手落下去的就是看到的那个。
         // 抓着重画对象（ts.moving 有值）时不画新形状预览；铅笔/橡皮改成"累积后建对象"，
         // 不再实时落像素，所以这里补上它们的拖拽预览（铅笔=累积折线，橡皮=淡白擦痕）。
@@ -2275,10 +2349,14 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         // 样式改动的落点：主药丸的下拉与第二颗样式药丸**都只写 `ts.styles[工具]` 那一格**，
         // 而"有选中时改样式＝改那一件（一次＝一条撤销）"统一在两颗都画完之后判一次。
         // 各写各的迟早分岔成"下拉改了对象、第二颗只改了默认"。
+        // 宽高格的焦点门用的是**上一帧**的状态（上面那段键位已经拿它判过了）；这里先清掉，
+        // 再由下面那两格按这一帧的实际焦点重新点亮——不清就会永远卡在「还在编辑」。
+        ts.size_focused = false;
+
         let pre_style = ts.cur();
         let pre_selected = ts.selected;
         if let Some((bar, style_bar)) =
-            bars_of(&next, &field, label_width(ui, &next, &field), ts.tool)
+            bars_of(&next, &field, readout_w(next.size_px(&field)), ts.tool)
         {
             // 用 Area 浮在遮罩之上：药丸的位置跟着选区算，不占窗口布局（占位会把图片挤走）。
             // Area 原点左移一格 SIDE_PAD，下面那一行就从药丸左缘往里 SIDE_PAD 处起摆。
@@ -2351,10 +2429,73 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                             if let Some(tool) = ts.tool.filter(|t| opts_in_bar(Some(*t))) {
                                 style_dropdowns(ui, &mut ts, tool, false);
                             }
-                            // 尺寸读数与裁剪同源（同一个 `Field`），这里只报一次。
-                            // 字体就是 Body（[`label_width`] 量的也是它），画出来的宽与量出来的同源。
-                            if let Some(text) = next.size_label(&field) {
-                                ui.label(text);
+                            // 尺寸读数与裁剪同源（同一个 `Field`）。CHG-017 REQ-005：
+                            // 这里从"只报一次"改成**两个可以打数字的格子**（宽 / 高，单位像素），
+                            // 生效走 `resize_keep_center`——**中心不动**，与滚轮那一条同一个函数。
+                            // 打错了（空/字母/≤0/超屏）不改框，下一帧格子里自己变回真实尺寸。
+                            if let Some((now_w, now_h)) = next.size_px(&field) {
+                                let mut typed: Option<(f32, f32)> = None;
+                                ui.allocate_ui_with_layout(
+                                    egui::vec2(
+                                        readout_w(Some((now_w, now_h))),
+                                        ui.available_height(),
+                                    ),
+                                    egui::Layout::left_to_right(egui::Align::Center),
+                                    |ui| {
+                                        ui.spacing_mut().item_spacing.x = bar::BTN_GAP;
+                                        // 两格套**与下拉同一份暗色 visuals**：不然它们是应用主题的浅色输入框，
+                                        // 落在深色药丸上就成了"药丸里嵌两个白块"——与 155 那轮
+                                        // "外面一个框、里面一个白输入框"是同一种观感错。
+                                        // 必须走 `visuals_mut` ＋ scope（clone-on-write，只改这个 Ui 及其子）；
+                                        // `ui.set_visuals` 实则改的是全局 Context，D-46 就栽在这上头。
+                                        let dark = dropdown_visuals(ui);
+                                        ui.scope(|ui| {
+                                            *ui.visuals_mut() = dark;
+                                            if let Some(w) = size_cell(
+                                                ui,
+                                                &mut ts.size_w_text,
+                                                "ice-selection.size-w",
+                                                display,
+                                                now_w,
+                                                field.px.x,
+                                                &mut ts.size_focused,
+                                            ) {
+                                                typed = Some((w, now_h));
+                                            }
+                                            // 中间的「×」占定宽，不参与任何计算：它是给眼睛看的分隔。
+                                            let sep =
+                                                ui.allocate_space(egui::vec2(SIZE_SEP_W, 0.0)).1;
+                                            ui.painter().text(
+                                                sep.center(),
+                                                egui::Align2::CENTER_CENTER,
+                                                "×",
+                                                egui::TextStyle::Body.resolve(ui.style()),
+                                                egui::Color32::from_gray(170),
+                                            );
+                                            if let Some(h) = size_cell(
+                                                ui,
+                                                &mut ts.size_h_text,
+                                                "ice-selection.size-h",
+                                                display,
+                                                now_h,
+                                                field.px.y,
+                                                &mut ts.size_focused,
+                                            ) {
+                                                let w = typed.map_or(now_w, |v| v.0);
+                                                typed = Some((w, h));
+                                            }
+                                        });
+                                    },
+                                );
+                                if let Some((w, h)) = typed {
+                                    if let Some(rect) = next.rect {
+                                        let sized = resize_keep_center(rect, w, h, field);
+                                        if next.rect != Some(sized) {
+                                            next.rect = Some(sized);
+                                            changed = true;
+                                        }
+                                    }
+                                }
                             }
                         },
                     );
@@ -2410,6 +2551,21 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         // **必须放在药丸循环之后**：工具开关在那循环里才拨动，写回若抢在它前面，
         // 拨动的结果存不进去、下一帧读回还是旧态——真机报的"工具按钮点了没反应"
         // 正是这条顺序错（D-44）。落层那一笔也在这里被看见：revision 变了下一帧重传纹理。
+        // 选框那一份的写回**挪到两颗药丸都画完之后**：REQ-005 那两个宽高输入格就在药丸里，
+        // 提交与否要在那一段才判得出来。写回留在原处就会「改了不生效、下一帧又被同步回原尺寸」，
+        // 与 D-44 那条「工具写回必须排在药丸循环之后」是同一个顺序错。
+        if changed {
+            if next.rect.is_some() {
+                mark_selection(&root, frozen_id);
+            }
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(sel_key(display), (frozen_id, next)));
+            // 自己叫醒自己：指针事件只到这一扇子窗，不叫它重画，框就停在上一次画出来的样子
+            // （"拖了没框/一闪一闪"的根在这儿，与绕不绕主窗无关）
+            child.request_repaint();
+            // 这里**不**叫主窗：拖动与悬停每帧都在变，主窗那一侧没有要跟着变的东西，
+            // 每帧把它叫醒一次正是 D-31~D-35 那一族。要它醒的只有"推进槽里的那一刻"。
+        }
         if ts != tool_before {
             ui.ctx()
                 .data_mut(|d| d.insert_temp(tool_key(display), (frozen_id, ts.clone())));
@@ -2878,7 +3034,7 @@ mod tests {
             (100.0, 100.0, 300.0, 250.0)
         );
         // 200×150 点，2 倍屏 → 400×300 像素。读数报的是**像素**，不是点
-        assert_eq!(sel.size_label(&field).as_deref(), Some("400 × 300"));
+        assert_eq!(sel.size_px(&field), Some((400.0, 300.0)));
     }
 
     /// 越界一律夹在屏内：拖出去、拖过右缘、拖到屏外抬起，都只能是屏内那块。
@@ -2892,7 +3048,7 @@ mod tests {
             (1920.0, 1080.0),
             "右下一角死死停在屏角"
         );
-        assert_eq!(sel.size_label(&field).as_deref(), Some("240 × 160"));
+        assert_eq!(sel.size_px(&field), Some((240.0, 160.0)));
     }
 
     /// 副屏的**负坐标**没有特殊分支：同一套夹取与换算在那块屏上照样成立。
@@ -2903,7 +3059,7 @@ mod tests {
         let rect = sel.rect.expect("负坐标那块屏照样能框");
         assert_eq!((rect.min.x, rect.min.y), (-1900.0, -100.0));
         // 1.0 倍屏：200×200 点 = 200×200 像素，且原点从**那块屏自己的左上角**量起
-        assert_eq!(sel.size_label(&field).as_deref(), Some("200 × 200"));
+        assert_eq!(sel.size_px(&field), Some((200.0, 200.0)));
         // 拖出这块屏的边界要夹住（它的顶边在全局 y=-120）
         let out = drag_all_the_way(&field, pos2(-1900.0, -110.0), pos2(-999999.0, -999999.0));
         assert_eq!(
@@ -3200,7 +3356,7 @@ mod tests {
         sel.cancel();
         assert_eq!(sel.stage, Stage::Cancelled);
         assert!(sel.rect.is_none());
-        assert!(sel.size_label(&field).is_none(), "取消了就不该还有尺寸可报");
+        assert!(sel.size_px(&field).is_none(), "取消了就不该还有尺寸可报");
     }
 
     /// 没选区时 `confirm` 不许凭空造一个：确认要有东西可裁，否则历史目录里会多一张空气。
@@ -3925,6 +4081,103 @@ mod tests {
         );
     }
 
+    /// 输入宽高＝**以选框中心为固定点**扩缩到那个像素尺寸（REQ-005，用户原话
+    /// "修改后自动以当前选框中心点扩展到对应大小"）。2× 屏上输 1200×400 像素
+    /// ⇒ 点空间必须是 600×200，中心一格不差；再读回来的格子显示的就是真实值（夹取后回显同源）。
+    #[test]
+    fn typing_a_pixel_size_resizes_around_the_center() {
+        let field = main_screen(); // 1920×1080 点 / 3840×2160 像素 ⇒ 2 倍
+        let rect = Rect::from_min_max(pos2(400.0, 300.0), pos2(800.0, 500.0));
+        assert_eq!(
+            Selection::from_rect(&field, rect).size_px(&field),
+            Some((800.0, 400.0)),
+            "读数先要报像素，不是点：这块框是 400×200 点，2× 屏上就是 800×400 像素"
+        );
+        let sized = resize_keep_center(rect, 1200.0, 400.0, field);
+        assert_eq!(
+            (sized.width(), sized.height()),
+            (600.0, 200.0),
+            "1200×400 像素在 2× 屏上＝600×200 点"
+        );
+        let drift = (sized.center() - rect.center()).length();
+        assert!(drift < 0.001, "中心必须一动不动，差了 {drift}");
+        assert_eq!(
+            Selection::from_rect(&field, sized).size_px(&field),
+            Some((1200.0, 400.0)),
+            "改完之后读数与那块框同源"
+        );
+        // 末段占的宽：两格 ＋ 一枚分隔 ＋ 两条内部缝；量不出像素时整段不占位
+        assert!(readout_w(Some((1200.0, 400.0))) > 2.0 * SIZE_CELL_W);
+        assert_eq!(readout_w(None), 0.0, "屏比例不可信就没有读数，也不许占宽");
+    }
+
+    /// 非法输入**一律不改框**（REQ-005）：空、纯空格、字母、0、负数、大过这块屏的像素上限，
+    /// 都不许"顺手夹一个值进去"——那是把用户打错的一个数字变成一个他看不懂的框。
+    /// 回填由 [`size_cell`] 在下一帧把格子同步回真实尺寸，所以这里只需判"放行不放行"。
+    #[test]
+    fn an_illegal_typed_size_changes_nothing() {
+        let max = 3840.0; // 2× 屏的横向像素上限
+        for bad in ["", "   ", "abc", "0", "-12", "1.5e9", "4000", "８００"] {
+            assert_eq!(parse_size_cell(bad, max), None, "非法读数被放行了：{bad:?}");
+        }
+        assert_eq!(parse_size_cell("800", max), Some(800.0));
+        assert_eq!(
+            parse_size_cell(" 700 ", max),
+            Some(700.0),
+            "前后空格是打字时的常态，不该算非法"
+        );
+        assert_eq!(
+            parse_size_cell("800.6", max),
+            Some(801.0),
+            "小数四舍五入到整像素"
+        );
+        assert_eq!(parse_size_cell("1", max), Some(1.0), "1 像素还在合法区");
+    }
+
+    /// **形状核查（REQ-005 的两条护栏）**：在格子里打字/回车，不许被遮罩当成画布手势，
+    /// 也不许被当成"确认并钉住"。键盘门与那两格的身份都必须只有一个出处——
+    /// 加一个输入格就漏一处门（这一笔就差点漏掉 command+c，以及 esc 只清了标志没交回焦点）。
+    #[test]
+    fn typing_in_the_size_boxes_does_not_confirm_or_paint() {
+        let body = crate::system::implementation_lines(include_str!("selection.rs"));
+        assert!(
+            body.contains("if ts.text_input.is_some() || ts.size_focused {"),
+            "回车那一格要先看宽高格的焦点门，否则一次回车既改框又钉住"
+        );
+        assert!(
+            body.contains("&& !ts.size_focused"),
+            "command+c 也要过这道门：格子里打字不该把整张图复制出去"
+        );
+        assert_eq!(
+            body.matches("fn size_cell_id").count(),
+            1,
+            "两格的身份只许一个出处：绘制与 esc 交回焦点必须拿到同一个 id"
+        );
+        assert!(
+            body.contains("m.surrender_focus(size_cell_id(\"ice-selection.size-w\", display));"),
+            "esc 要真把焦点交回去，只清自己那面标志不算数"
+        );
+        // 顺序：两份写回都得排在药丸之后，否则格子里提交的框赶不上这一帧的存盘
+        let pill = body
+            .find("ice-selection.style-bar")
+            .expect("第二颗样式药丸要有出处");
+        let write_back = body
+            .find("insert_temp(sel_key(display), (frozen_id, next))")
+            .expect("选框那一份写回要有出处");
+        let tool_write = body
+            .find("insert_temp(tool_key(display), (frozen_id, ts.clone()))")
+            .expect("工具那一份写回要有出处");
+        assert!(
+            pill < write_back,
+            "药丸必须画在写回之前，提交结果才赶得上这一帧的存盘"
+        );
+        assert!(write_back < tool_write, "两份写回挨在一起排在最后");
+        assert!(
+            body.matches("ts.size_focused = false;").count() >= 2,
+            "焦点门每帧清一次（画药丸前）＋ esc 那一层各一次"
+        );
+    }
+
     /// 代码形状：**任何工具按下都先问八个把手**，拖把手那一格不许同时预览一支新笔迹；
     /// 选框拖动仍然只有 `crop_moving` 那一扇门（两个入口、一扇门，不另写第二套）。
     #[test]
@@ -4587,14 +4840,36 @@ mod tests {
     #[test]
     fn enter_types_a_newline_and_the_control_is_multiline() {
         let body = crate::system::implementation_lines(include_str!("selection.rs"));
-        assert!(
-            !body.contains("TextEdit::singleline"),
-            "输入控件还留着单行版：回车永远进不了缓冲"
+        // 文字标注那条**只许多行**。CHG-017 之后文件里还有一处合法的单行控件——
+        // 药丸末段那两个像素输入格（一格一个整数，走 `size_cell`）——所以这里按"几处、在哪"判，
+        // 不再一刀切禁止 singleline（一刀切会把合法的那一处也当成违规，或者反过来让人加回单行版）。
+        assert_eq!(
+            body.matches("egui::TextEdit::multiline").count(),
+            1,
+            "文字标注的输入控件只许这一处，且必须是多行"
         );
         assert!(
             body.contains("egui::TextEdit::multiline(text)"),
             "输入控件必须是多行"
         );
+        let singleline = body.matches("egui::TextEdit::singleline").count();
+        assert!(
+            singleline <= 1,
+            "单行只许出现在宽高那两格共用的 `size_cell` 里（一处），现在 {singleline} 处"
+        );
+        if singleline == 1 {
+            let at = body
+                .find("egui::TextEdit::singleline")
+                .expect("上面数过一定有");
+            let from = body[..at]
+                .rfind("fn size_cell(")
+                .expect("单行控件必须在 size_cell 里");
+            let to = body[at..].find("\n}").map(|d| at + d).unwrap_or(body.len());
+            assert!(
+                !body[from..to].contains("multiline"),
+                "宽高那两格与文字标注必须分属两支函数，混在一处就会两边口径互相带跑"
+            );
+        }
         let enter_from = body
             .find("key: egui::Key::Enter,")
             .expect("回车那一格得有出处");
@@ -4608,8 +4883,8 @@ mod tests {
             "回车不许再落字（现在它是换行，落字交给失焦三条路径）"
         );
         assert!(
-            enter_arm.contains("if ts.text_input.is_some() {\n                            None"),
-            "输入开着时回车要整格什么都不做，把事件留给 TextEdit"
+            enter_arm.contains("if ts.text_input.is_some() || ts.size_focused {"),
+            "文字输入或宽高格拿着焦点时，回车要整格什么都不做，把事件交给控件自己"
         );
     }
 }

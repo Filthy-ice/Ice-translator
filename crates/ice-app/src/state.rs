@@ -2664,9 +2664,9 @@ mod tests {
         sel.drag(&field, Pos2::new(300.0, 250.0));
         sel.release(&field, Pos2::new(300.0, 250.0));
         st.apply_selection(0, sel);
-        let label = st.capture.as_ref().unwrap().sel.size_label(&field);
+        let label = st.capture.as_ref().unwrap().sel.size_px(&field);
         let cut = st.crop_selection(None).expect("该裁得出来");
-        assert_eq!(label.as_deref(), Some("400 × 300"), "读数与实际裁剪对不上");
+        assert_eq!(label, Some((400.0, 300.0)), "读数与实际裁剪对不上");
         assert_eq!((cut.width(), cut.height()), (400, 300));
     }
 
