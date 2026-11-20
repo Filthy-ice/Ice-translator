@@ -402,30 +402,31 @@ fn resize(rect: Rect, index: u8, to: Pos2) -> Rect {
 // 读同一套几何，各写一份迟早分岔）。这里只留遮罩自己的行高 `BAR_H`、线稿槽宽 `ICON_W`
 // 与下面这一处调用，线稿 `icon_button` 的画法一字不动。
 
-/// 这一刻两条药丸各占哪一块：`(主药丸, 第二颗样式药丸)`；**没有有效选区就两块都没有**。
+/// 这一刻浮在选区边的三样各占哪一块：`(主药丸, 第二颗样式药丸, 宽高读数条)`；
+/// **没有有效选区就三样都没有**。
 ///
 /// 绘制与"按下落在哪"的判定都读这一处。两处各算一次迟早分岔——上一版正是分岔出来的：
 /// 按下落在药丸上被当成"在空白处起新框"，框缩成一个点、药丸那一帧没了位置，
-/// 那颗按钮再也收不到完整的按下—抬起。第二颗上线后这条更要紧：**按下落在第二颗上同样不许起笔**。
+/// 那颗按钮再也收不到完整的按下—抬起。第二颗与读数条上线后这条更要紧：**按下落在它们上同样不许起笔**。
 ///
-/// 宽度**按内容定**（[`bar_width`]）：全部线稿颗 + 一句尺寸读数 + 两端留白，不再写死一个
-/// 300——内容只占约一半、右边空一大截黑底，正是用户那句"按钮文字排列好丑"（2026-11-11）。
-/// `label_w` 现在由 [`readout_w`] 从"两格定宽输入 ＋ 一枚 ×"算出来（不再量文字），
-/// 按下判定与绘制读的都是同一个 `next`，不会分岔。
+/// 宽度**按内容定**（[`bar_width`]）：全部线稿颗（＋不展开第二颗时那两颗下拉）＋两端留白，
+/// 不再写死一个 300——内容只占约一半、右边空一大截黑底，正是用户那句"按钮文字排列好丑"（2026-11-11）。
+/// 尺寸读数**从药丸末段挪到选区左上角**（用户 2026-11-19 两次说的那句"大小还不在左上角"），
+/// 所以主药丸的宽不再计它——药丸那一块与已批准的现状一致，没有读数条时也不许多占一段。
 ///
 /// 翻上翻下**把两颗当一块整体**量高度（CHG-017 REQ-001）：主药丸单独放得下、加上第二颗
 /// 放不下时，两颗一起翻，不许只翻一颗或让第二颗压住选区。没有第二颗时这块高度就是主药丸自己，
-/// 所以选区态与其余工具的读数与现状逐字相同。
+/// 所以选区态与其余工具的读数与现状逐字相同。读数条不参与这个判据：它锚在**左上角**，
+/// 自己那一档"外侧放不下就收进框内"（[`bar::readout_rect`]）。
 fn bars_of(
     sel: &Selection,
     field: &Field,
-    label_w: f32,
     tool: Option<Tool>,
-) -> Option<(Rect, Option<Rect>)> {
+) -> Option<(Rect, Option<Rect>, Option<Rect>)> {
     let rect = sel
         .rect
         .filter(|rect| rect.width() > 0.0 && rect.height() > 0.0)?;
-    let main = Vec2::new(bar_width(label_w, opts_in_bar(tool)), BAR_H);
+    let main = Vec2::new(bar_width(opts_in_bar(tool)), BAR_H);
     let second = style_bar(tool);
     let stack = match second {
         Some(size) => Vec2::new(main.x.max(size.x), main.y + GAP + size.y),
@@ -452,7 +453,11 @@ fn bars_of(
             )
         }
     };
-    Some((main_bar, second_bar))
+    // 读数条：量不出像素（屏比例不可信）就没有它，也不许占一块看不见的命中区
+    let readout = sel
+        .size_px(field)
+        .map(|_| bar::readout_rect(rect, Vec2::new(readout_w(), BAR_H), field.bounds));
+    Some((main_bar, second_bar, readout))
 }
 
 /// 第二颗样式药丸的尺寸；**只有带线样式的四件**（框/箭头/直线/铅笔）给值。
@@ -487,30 +492,30 @@ const LINE_STYLES: [LineStyle; 4] = [
     LineStyle::DashDot,
 ];
 
-/// 药丸宽 = 全部线稿颗（[`BAR_ICONS`]）+ 选中工具时两颗定宽下拉（[`OPT_W`]）+ 一句尺寸读数，
-/// 再加上各项之间的 [`bar::BTN_GAP`] 与两端 [`bar::SIDE_PAD`]。项数按"线稿颗 + 下拉 + 读数"数，
-/// 缝 = 项数 − 1；没有读数（屏比例不可信、量不出像素）时少一项、也少一条缝。与贴图那条
-/// `width_for` 同一条"按内容定宽"的纪律，只是这边末颗是变宽的尺寸文字而非定宽文字按钮。
+/// 药丸宽 = 全部线稿颗（[`BAR_ICONS`]）+ 选中工具时两颗定宽下拉（[`OPT_W`]），
+/// 再加上各项之间的 [`bar::BTN_GAP`] 与两端 [`bar::SIDE_PAD`]。项数按"线稿颗 + 下拉"数，
+/// 缝 = 项数 − 1。与贴图那条 `width_for` 同一条"按内容定宽"的纪律。
 /// `opts_in_bar` 由 [`opts_in_bar`] 给：**展开第二颗的四件工具不再在主药丸里挂下拉**。
-fn bar_width(label_w: f32, opts_in_bar: bool) -> f32 {
+///
+/// 尺寸读数**不再计入**：CHG-017 REQ-005 那一头先把它做成末段，用户 2026-11-19 两次指出
+/// 位置不对（"大小还不在左上角"），现在它贴在选区左上角自成一粒浮条，药丸回到"图标＋下拉"的原样。
+fn bar_width(opts_in_bar: bool) -> f32 {
     let icons = BAR_ICONS.len() as f32;
     let opts = if opts_in_bar { 2.0 } else { 0.0 };
-    let label = if label_w > 0.0 { 1.0 } else { 0.0 };
-    let gaps = icons + opts + label - 1.0;
-    2.0 * bar::SIDE_PAD + icons * ICON_W + opts * OPT_W + gaps * bar::BTN_GAP + label_w
+    let gaps = icons + opts - 1.0;
+    2.0 * bar::SIDE_PAD + icons * ICON_W + opts * OPT_W + gaps * bar::BTN_GAP
 }
 
-/// 药丸末段占的宽（点）：**两个定宽的像素输入格 ＋ 中间一枚「×」 ＋ 两条内部缝**。
+/// 左上角那粒读数条的宽（点）：**两个定宽的像素输入格 ＋ 中间一枚「×」 ＋ 两条内部缝 ＋ 两端留白**。
 ///
-/// 原来这一段是一句只读文字，宽由 `label_width` 用 Body 字体现量（量出来的宽与画出来的宽同源，
-/// 药丸才贴内容）。CHG-017 REQ-005 把它换成输入格之后，**三件都是定宽**，
-/// 于是宽度成一个算得出来的常数——不再需要量，也就没有"量的和画的不一致"那一族缺陷。
-/// 量不出像素（屏比例不可信）时给 0：那一格整段不占位，与原来"没有读数就少一项、也少一条缝"同口径。
+/// 全是定宽，所以宽度是一个算得出来的常数——不再有"量的宽 ≠ 画的宽"那一族缺陷
+/// （原来那句只读文字要用 Body 字体现量）。画它的版式与这条算式必须同口径，
+/// 少一条缝就会有一件掉到第二行（药丸只有一行高）。
 const SIZE_CELL_W: f32 = 46.0;
 const SIZE_SEP_W: f32 = 14.0;
 
-fn readout_w(px: Option<(f32, f32)>) -> f32 {
-    px.map_or(0.0, |_| 2.0 * SIZE_CELL_W + SIZE_SEP_W + 2.0 * bar::BTN_GAP)
+fn readout_w() -> f32 {
+    2.0 * bar::SIDE_PAD + 2.0 * SIZE_CELL_W + SIZE_SEP_W + 2.0 * bar::BTN_GAP
 }
 
 /// 一格像素输入的身份。**绘制那一格与"esc 交回焦点"两处必须从这里取**——
@@ -1749,9 +1754,11 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         // **落在药丸上的那一下不算框选手势。** 先前没有这一条：按下落在对勾上，`press` 先把
         // 旧框换成一个零尺寸的点，药丸那一块下一帧就没了位置，那颗按钮收不到完整的
         // "按下—抬起"——真机上的表现就是"点了对勾什么都不钉"（用户 2026-11-09 晚第二条原话）。
-        let bars_now = bars_of(&next, &field, readout_w(next.size_px(&field)), ts.tool);
-        let on_bar = bars_now.is_some_and(|(bar, style)| {
-            bar.contains(here) || style.is_some_and(|second| second.contains(here))
+        let bars_now = bars_of(&next, &field, ts.tool);
+        let on_bar = bars_now.is_some_and(|(bar, style, readout)| {
+            bar.contains(here)
+                || style.is_some_and(|second| second.contains(here))
+                || readout.is_some_and(|ro| ro.contains(here))
         });
         let pressed = ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Primary));
         let released = ui.input(|i| i.pointer.button_released(egui::PointerButton::Primary));
@@ -2355,9 +2362,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
 
         let pre_style = ts.cur();
         let pre_selected = ts.selected;
-        if let Some((bar, style_bar)) =
-            bars_of(&next, &field, readout_w(next.size_px(&field)), ts.tool)
-        {
+        if let Some((bar, style_bar, readout)) = bars_of(&next, &field, ts.tool) {
             // 用 Area 浮在遮罩之上：药丸的位置跟着选区算，不占窗口布局（占位会把图片挤走）。
             // Area 原点左移一格 SIDE_PAD，下面那一行就从药丸左缘往里 SIDE_PAD 处起摆。
             egui::Area::new(Id::NULL.with("ice-selection.bar"))
@@ -2429,74 +2434,6 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                             if let Some(tool) = ts.tool.filter(|t| opts_in_bar(Some(*t))) {
                                 style_dropdowns(ui, &mut ts, tool, false);
                             }
-                            // 尺寸读数与裁剪同源（同一个 `Field`）。CHG-017 REQ-005：
-                            // 这里从"只报一次"改成**两个可以打数字的格子**（宽 / 高，单位像素），
-                            // 生效走 `resize_keep_center`——**中心不动**，与滚轮那一条同一个函数。
-                            // 打错了（空/字母/≤0/超屏）不改框，下一帧格子里自己变回真实尺寸。
-                            if let Some((now_w, now_h)) = next.size_px(&field) {
-                                let mut typed: Option<(f32, f32)> = None;
-                                ui.allocate_ui_with_layout(
-                                    egui::vec2(
-                                        readout_w(Some((now_w, now_h))),
-                                        ui.available_height(),
-                                    ),
-                                    egui::Layout::left_to_right(egui::Align::Center),
-                                    |ui| {
-                                        ui.spacing_mut().item_spacing.x = bar::BTN_GAP;
-                                        // 两格套**与下拉同一份暗色 visuals**：不然它们是应用主题的浅色输入框，
-                                        // 落在深色药丸上就成了"药丸里嵌两个白块"——与 155 那轮
-                                        // "外面一个框、里面一个白输入框"是同一种观感错。
-                                        // 必须走 `visuals_mut` ＋ scope（clone-on-write，只改这个 Ui 及其子）；
-                                        // `ui.set_visuals` 实则改的是全局 Context，D-46 就栽在这上头。
-                                        let dark = dropdown_visuals(ui);
-                                        ui.scope(|ui| {
-                                            *ui.visuals_mut() = dark;
-                                            if let Some(w) = size_cell(
-                                                ui,
-                                                &mut ts.size_w_text,
-                                                "ice-selection.size-w",
-                                                display,
-                                                now_w,
-                                                field.px.x,
-                                                &mut ts.size_focused,
-                                            ) {
-                                                typed = Some((w, now_h));
-                                            }
-                                            // 中间的「×」占定宽，不参与任何计算：它是给眼睛看的分隔。
-                                            let sep =
-                                                ui.allocate_space(egui::vec2(SIZE_SEP_W, 0.0)).1;
-                                            ui.painter().text(
-                                                sep.center(),
-                                                egui::Align2::CENTER_CENTER,
-                                                "×",
-                                                egui::TextStyle::Body.resolve(ui.style()),
-                                                egui::Color32::from_gray(170),
-                                            );
-                                            if let Some(h) = size_cell(
-                                                ui,
-                                                &mut ts.size_h_text,
-                                                "ice-selection.size-h",
-                                                display,
-                                                now_h,
-                                                field.px.y,
-                                                &mut ts.size_focused,
-                                            ) {
-                                                let w = typed.map_or(now_w, |v| v.0);
-                                                typed = Some((w, h));
-                                            }
-                                        });
-                                    },
-                                );
-                                if let Some((w, h)) = typed {
-                                    if let Some(rect) = next.rect {
-                                        let sized = resize_keep_center(rect, w, h, field);
-                                        if next.rect != Some(sized) {
-                                            next.rect = Some(sized);
-                                            changed = true;
-                                        }
-                                    }
-                                }
-                            }
                         },
                     );
                 });
@@ -2524,6 +2461,72 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                             },
                         );
                     });
+            }
+
+            // 宽高读数条（CHG-017 REQ-005 ＋ 用户 2026-11-19 那句"大小还不在左上角"）：
+            // 贴在**选区左上角**，不再挂在药丸末段——位置由 `bar::readout_rect` 一处算，
+            // 生效/校验/回填仍走 `size_cell` 那一支，三条护栏（回车、command+c、esc）一字不动。
+            if let (Some(ro), Some((now_w, now_h))) = (readout, next.size_px(&field)) {
+                let mut typed: Option<(f32, f32)> = None;
+                egui::Area::new(Id::NULL.with("ice-selection.size-readout"))
+                    .fixed_pos(ro.min + egui::vec2(bar::SIDE_PAD, 0.0))
+                    .order(egui::Order::Foreground)
+                    .show(ui.ctx(), |ui| {
+                        ui.painter().rect_filled(ro, ro.height() / 2.0, BAR_BG);
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(ro.width() - 2.0 * bar::SIDE_PAD, ro.height()),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                ui.spacing_mut().item_spacing.x = bar::BTN_GAP;
+                                // 与下拉同一份暗色底：不套就是"深色浮条里嵌两个白输入框"（155 那轮同族）
+                                let dark = dropdown_visuals(ui);
+                                ui.scope(|ui| {
+                                    *ui.visuals_mut() = dark;
+                                    if let Some(w) = size_cell(
+                                        ui,
+                                        &mut ts.size_w_text,
+                                        "ice-selection.size-w",
+                                        display,
+                                        now_w,
+                                        field.px.x,
+                                        &mut ts.size_focused,
+                                    ) {
+                                        typed = Some((w, now_h));
+                                    }
+                                    // 中间的「×」占定宽，不参与任何计算：给眼睛看的分隔
+                                    let sep = ui.allocate_space(egui::vec2(SIZE_SEP_W, 0.0)).1;
+                                    ui.painter().text(
+                                        sep.center(),
+                                        egui::Align2::CENTER_CENTER,
+                                        "×",
+                                        egui::TextStyle::Body.resolve(ui.style()),
+                                        egui::Color32::from_gray(170),
+                                    );
+                                    if let Some(h) = size_cell(
+                                        ui,
+                                        &mut ts.size_h_text,
+                                        "ice-selection.size-h",
+                                        display,
+                                        now_h,
+                                        field.px.y,
+                                        &mut ts.size_focused,
+                                    ) {
+                                        let w = typed.map_or(now_w, |v| v.0);
+                                        typed = Some((w, h));
+                                    }
+                                });
+                            },
+                        );
+                    });
+                if let Some((w, h)) = typed {
+                    if let Some(rect) = next.rect {
+                        let sized = resize_keep_center(rect, w, h, field);
+                        if next.rect != Some(sized) {
+                            next.rect = Some(sized);
+                            changed = true;
+                        }
+                    }
+                }
             }
         }
         // **选中态改样式只改选中那一件**（REQ-006/T-005，用户"已经画出来的选中还能调整粗细、
@@ -3435,37 +3438,28 @@ mod tests {
     }
 
     /// **药丸宽按内容定**：颗数读 BAR_ICONS（加颗这里跟着长）+ 尺寸读数 + 颗间缝 + 两端留白；
-    /// 没有读数时少一颗少一条缝。锁住"不再写死 300"——一句常见读数（约 60 点）配出来的
-    /// 药丸远窄于 300，右边不再空一大截。
+    /// 药丸宽 = 全部线稿颗 + 颗间缝 + 两端留白（不展开第二颗时再加两颗下拉）。
+    /// 锁住"不再写死 300"这条纪律；也锁住 CHG-017 之后的分工：**尺寸读数不在药丸里**，
+    /// 它贴在选区左上角（`the_size_readout_sits_at_the_crops_top_left_corner` 那条钉位置）。
     #[test]
     fn the_bar_width_hugs_its_content() {
         let n = BAR_ICONS.len() as f32;
-        let no_label = 2.0 * bar::SIDE_PAD + n * ICON_W + (n - 1.0) * bar::BTN_GAP;
+        let icons_only = 2.0 * bar::SIDE_PAD + n * ICON_W + (n - 1.0) * bar::BTN_GAP;
         assert_eq!(
-            bar_width(0.0, false),
-            no_label,
-            "没读数：全部颗 + 颗间缝 + 两端留白"
-        );
-        assert_eq!(
-            bar_width(60.0, false),
-            no_label + 60.0 + bar::BTN_GAP,
-            "多一句读数：多它本身的宽 + 多一条缝"
+            bar_width(false),
+            icons_only,
+            "药丸只由线稿颗与缝构成，不跟着选区宽、也不跟着读数"
         );
         assert_ne!(
-            bar_width(60.0, false),
+            bar_width(false),
             300.0,
             "宽是按内容算出来的，不是先前写死的 300（颗数多了它会跟着长）"
         );
-        // 选中工具：两颗定宽下拉各占 OPT_W，且各多一条缝（REQ-003）。
+        // 不展开第二颗的工具：主药丸长出两颗定宽下拉，各加一份宽与一条缝（REQ-003）。
         assert_eq!(
-            bar_width(60.0, true),
-            bar_width(60.0, false) + 2.0 * OPT_W + 2.0 * bar::BTN_GAP,
+            bar_width(true),
+            bar_width(false) + 2.0 * OPT_W + 2.0 * bar::BTN_GAP,
             "选中工具：药丸长出两颗下拉，各加一份宽与一条缝"
-        );
-        assert_eq!(
-            bar_width(0.0, true),
-            bar_width(0.0, false) + 2.0 * OPT_W + 2.0 * bar::BTN_GAP,
-            "没读数时选中工具同样长出两颗下拉"
         );
     }
 
@@ -3481,17 +3475,15 @@ mod tests {
             &field,
             Rect::from_min_max(pos2(100.0, 100.0), pos2(900.0, 500.0)),
         );
-        let a = bars_of(&narrow, &field, 60.0, None)
-            .expect("有框就有药丸")
-            .0;
-        let b = bars_of(&wide, &field, 60.0, None).expect("有框就有药丸").0;
+        let a = bars_of(&narrow, &field, None).expect("有框就有药丸").0;
+        let b = bars_of(&wide, &field, None).expect("有框就有药丸").0;
         assert_eq!(a.width(), b.width(), "同一句读数，窄框宽框配同一颗药丸");
-        assert_eq!(a.width(), bar_width(60.0, false));
+        assert_eq!(a.width(), bar_width(false));
         // 水平靠右（2026-11-19 由居中改来）：右缘贴选区右缘；
         // 药丸比选区宽又会探出屏左缘时夹回屏内——夹住那一档右缘就让开锚点，是保护不是回归。
         assert_eq!(b.max.x, wide.rect.unwrap().max.x, "框够宽时右缘贴选区右缘");
         assert_eq!(a.min.x, field.bounds.min.x, "窄框靠左缘：整颗夹在屏内");
-        assert_eq!(a.max.x, bar_width(60.0, false), "夹住后从屏左缘起算");
+        assert_eq!(a.max.x, bar_width(false), "夹住后从屏左缘起算");
         assert!(!a.intersects(narrow.rect.unwrap()) && !b.intersects(wide.rect.unwrap()));
     }
 
@@ -3529,7 +3521,7 @@ mod tests {
         let field = main_screen();
         let box_rect = Rect::from_min_max(pos2(600.0, 300.0), pos2(900.0, 500.0));
         let sel = Selection::from_rect(&field, box_rect);
-        let bar = bars_of(&sel, &field, 60.0, None).expect("有框就该有药丸").0;
+        let bar = bars_of(&sel, &field, None).expect("有框就该有药丸").0;
         assert_eq!(bar.min.y, box_rect.max.y + GAP, "药丸浮在选区下方 3 点");
         assert!(!bar.intersects(box_rect), "药丸不许压住选区");
 
@@ -3844,10 +3836,10 @@ mod tests {
             &field,
             Rect::from_min_max(pos2(100.0, 100.0), pos2(400.0, 300.0)),
         );
-        let (arrow_bar, arrow_second) =
-            bars_of(&sel, &field, 60.0, Some(Tool::Arrow)).expect("有框就有药丸");
-        let (text_bar, text_second) =
-            bars_of(&sel, &field, 60.0, Some(Tool::Text)).expect("有框就有药丸");
+        let (arrow_bar, arrow_second, _) =
+            bars_of(&sel, &field, Some(Tool::Arrow)).expect("有框就有药丸");
+        let (text_bar, text_second, _) =
+            bars_of(&sel, &field, Some(Tool::Text)).expect("有框就有药丸");
         assert!(arrow_second.is_some() && text_second.is_none());
         assert_eq!(
             text_bar.width() - arrow_bar.width(),
@@ -3867,7 +3859,7 @@ mod tests {
             &field,
             Rect::from_min_max(pos2(200.0, bottom - 220.0), pos2(700.0, bottom - 20.0)),
         );
-        let (main, second) = bars_of(&low, &field, 60.0, Some(Tool::Rect)).expect("有框就有药丸");
+        let (main, second, _) = bars_of(&low, &field, Some(Tool::Rect)).expect("有框就有药丸");
         let second = second.expect("画框该有第二颗");
         let crop = low.rect.expect("测试里选区是有效的");
         assert!(
@@ -3894,7 +3886,7 @@ mod tests {
             &field,
             Rect::from_min_max(pos2(200.0, 60.0), pos2(700.0, 260.0)),
         );
-        let (main, second) = bars_of(&high, &field, 60.0, Some(Tool::Line)).expect("有框就有药丸");
+        let (main, second, _) = bars_of(&high, &field, Some(Tool::Line)).expect("有框就有药丸");
         let second = second.expect("直线该有第二颗");
         let crop = high.rect.expect("测试里选区是有效的");
         assert!(main.min.y >= crop.max.y + GAP, "主药丸在选区下方 3 点");
@@ -3907,8 +3899,8 @@ mod tests {
 
         // 没有第二颗的工具：翻转判据不计它，主药丸那一行**待在原来的高度上**
         // （宽度本来就按内容各自算，这里比的是纵向，不是整块矩形）
-        let (plain_main, plain_second) =
-            bars_of(&high, &field, 60.0, Some(Tool::Text)).expect("有框就有药丸");
+        let (plain_main, plain_second, _) =
+            bars_of(&high, &field, Some(Tool::Text)).expect("有框就有药丸");
         assert!(plain_second.is_none());
         assert_eq!(
             plain_main.min.y, main.min.y,
@@ -3969,7 +3961,7 @@ mod tests {
     fn the_pills_go_inside_the_crop_when_neither_side_fits() {
         let field = main_screen();
         let full = Selection::from_rect(&field, field.bounds);
-        let (main, second) = bars_of(&full, &field, 60.0, Some(Tool::Rect)).expect("整屏也有药丸");
+        let (main, second, _) = bars_of(&full, &field, Some(Tool::Rect)).expect("整屏也有药丸");
         let second = second.expect("画框该有第二颗");
         let crop = full.rect.expect("整屏选区有效");
         assert!(field.bounds.contains_rect(main), "主药丸不许探出屏");
@@ -3989,8 +3981,7 @@ mod tests {
             &field,
             Rect::from_min_max(pos2(200.0, 60.0), pos2(700.0, 260.0)),
         );
-        let (small_main, _) =
-            bars_of(&small, &field, 60.0, Some(Tool::Rect)).expect("有框就有药丸");
+        let (small_main, _, _) = bars_of(&small, &field, Some(Tool::Rect)).expect("有框就有药丸");
         assert!(
             small_main.min.y > 260.0 + GAP - 0.001,
             "这格下方外侧放得下，仍应在选区下方外侧，不许跑到框里去"
@@ -4106,9 +4097,83 @@ mod tests {
             Some((1200.0, 400.0)),
             "改完之后读数与那块框同源"
         );
-        // 末段占的宽：两格 ＋ 一枚分隔 ＋ 两条内部缝；量不出像素时整段不占位
-        assert!(readout_w(Some((1200.0, 400.0))) > 2.0 * SIZE_CELL_W);
-        assert_eq!(readout_w(None), 0.0, "屏比例不可信就没有读数，也不许占宽");
+        // 读数条是全定宽算式：两格 ＋ 一枚分隔 ＋ 两条内部缝 ＋ 两端留白
+        assert_eq!(
+            readout_w(),
+            2.0 * bar::SIDE_PAD + 2.0 * SIZE_CELL_W + SIZE_SEP_W + 2.0 * bar::BTN_GAP
+        );
+        // 量不出像素（屏比例不可信）就**没有这条**，而不是给一条 0 宽的浮条占着命中区
+        let unscaled = Field::new(field.bounds, Vec2::ZERO);
+        let (bar, second, readout) = bars_of(
+            &Selection::from_rect(&unscaled, rect),
+            &unscaled,
+            Some(Tool::Rect),
+        )
+        .expect("有框就有药丸的位置");
+        assert!(bar.width() > 0.0 && second.is_some());
+        assert!(
+            readout.is_none(),
+            "比例不可信就不报读数，也不许留一块看不见的命中区"
+        );
+    }
+
+    /// 读数条**贴在选区左上角**（用户 2026-11-19 两次说的那句"大小还不在左上角"——
+    /// 上一版按设计稿做成药丸末段，是规格记错了他的话）。三档判据各钉一条：
+    /// 外侧上方够 → 贴外侧；顶到屏上缘 → 收进框内；贴右缘 → 整条往左夹。都不许压住选区或探出屏。
+    #[test]
+    fn the_size_readout_sits_at_the_crops_top_left_corner() {
+        let field = main_screen();
+        let size = Vec2::new(readout_w(), BAR_H);
+        let crop = Rect::from_min_max(pos2(400.0, 300.0), pos2(900.0, 600.0));
+        let ro = bar::readout_rect(crop, size, field.bounds);
+        assert_eq!(ro.min.x, crop.min.x, "左缘对齐选区左缘");
+        assert_eq!(ro.max.y, crop.min.y - GAP, "贴在左上角的外侧上方，隔一条缝");
+        assert!(!ro.intersects(crop), "外侧放得下就不许压住选区");
+        assert!(field.bounds.contains_rect(ro), "整条在屏内：{ro:?}");
+
+        // 顶到屏幕上缘（整屏那种截法）：外侧不够，收进框内，仍然不探出屏
+        let top = Rect::from_min_max(pos2(0.0, 0.0), pos2(900.0, 300.0));
+        let inside = bar::readout_rect(top, size, field.bounds);
+        assert_eq!(inside.min.y, top.min.y + GAP, "外侧不够就贴框内上方");
+        assert_eq!(inside.min.x, top.min.x, "框内也一样左缘对齐");
+        assert!(field.bounds.contains_rect(inside));
+
+        // 贴着屏右缘的窄框：整条往左夹，宁可左缘少贴几像素（也不许越过屏左缘）
+        let right = Rect::from_min_max(pos2(1860.0, 400.0), pos2(1900.0, 500.0));
+        let clamped = bar::readout_rect(right, size, field.bounds);
+        assert!(
+            clamped.max.x <= field.bounds.max.x + 0.001,
+            "夹回屏内：{:?}",
+            clamped
+        );
+        assert!(clamped.min.x >= field.bounds.min.x, "也不许越过屏左缘");
+    }
+
+    /// 形状核查：**读数条与药丸分家**，三样矩形出自同一支 `bars_of`；
+    /// 按下落在它上面同样不许起笔、不许改框（与药丸那一条同一判据，不再各写一遍）。
+    #[test]
+    fn the_size_readout_is_not_in_the_pill_and_blocks_canvas_gestures() {
+        let body = crate::system::implementation_lines(include_str!("selection.rs"));
+        assert!(
+            body.contains("ice-selection.size-readout"),
+            "读数条要有自己的一颗 Area，不再挤在药丸末段"
+        );
+        assert!(
+            body.contains(
+                "if let Some((bar, style_bar, readout)) = bars_of(&next, &field, ts.tool)"
+            ),
+            "三样矩形出自同一支函数：绘制与按下判定读的是同一处"
+        );
+        assert_eq!(
+            body.matches("readout.is_some_and(|ro| ro.contains(here))")
+                .count(),
+            1,
+            "护栏把读数条也算进落在药丸上那一判"
+        );
+        assert!(
+            !body.contains("bar_width(label_w"),
+            "药丸宽度不再计读数那一项"
+        );
     }
 
     /// 非法输入**一律不改框**（REQ-005）：空、纯空格、字母、0、负数、大过这块屏的像素上限，

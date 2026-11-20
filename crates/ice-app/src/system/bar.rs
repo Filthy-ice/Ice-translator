@@ -89,6 +89,27 @@ pub fn fits_outside(anchor: Rect, bar: Vec2, field: Rect) -> Option<BarSide> {
     }
 }
 
+/// 宽高读数条放哪：**贴在选区左上角**（用户 2026-11-19 两次说的那句"选框大小改为选框的左上角"）。
+///
+/// 优先贴在左上角的**外侧上方**；那里顶到屏幕边缘就收进选区**内侧**（与 [`inside_rect`]
+/// 给药丸的那一档同一个思路：外面放不下才往里放）。水平**左缘对齐选区左缘**，
+/// 贴右边缘时整条往左夹，宁可左缘少贴几像素，也不叫半条读数点不到。
+pub fn readout_rect(anchor: Rect, size: Vec2, bounds: Rect) -> Rect {
+    let above = anchor.min.y - GAP - size.y;
+    let min_y = if above >= bounds.min.y {
+        above
+    } else {
+        anchor.min.y + GAP
+    };
+    // 左缘贴选区左缘；右边装不下就整条往左夹（也不许越过屏左缘）。
+    let min_x = anchor
+        .min
+        .x
+        .min((bounds.max.x - size.x).max(bounds.min.x))
+        .max(bounds.min.x);
+    Rect::from_min_size(pos2(min_x, min_y), size)
+}
+
 /// 外侧两边都放不下时（整屏那种截法）：**把主药丸放进选区下缘以内**。
 ///
 /// 用户 2026-11-19 定的口径："如果是整屏幕截屏，那么就把药丸往截图框里面放，
