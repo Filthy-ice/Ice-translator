@@ -32,6 +32,10 @@
     {
       "requirement": "REQ-007",
       "section": "## REQ-007 实现与验证"
+    },
+    {
+      "requirement": "REQ-008",
+      "section": "## REQ-008 实现与验证"
     }
   ],
   "verifications": [
@@ -43,7 +47,8 @@
         "REQ-003",
         "REQ-004",
         "REQ-005",
-        "REQ-006"
+        "REQ-006",
+        "REQ-008"
       ],
       "repo": "ice-translator",
       "kind": "VERIFIED_CODE",
@@ -66,7 +71,8 @@
         "REQ-004",
         "REQ-005",
         "REQ-006",
-        "REQ-007"
+        "REQ-007",
+        "REQ-008"
       ],
       "repo": "ice-translator",
       "kind": "VERIFIED_CODE",
@@ -88,7 +94,8 @@
         "REQ-004",
         "REQ-005",
         "REQ-006",
-        "REQ-007"
+        "REQ-007",
+        "REQ-008"
       ],
       "repo": "ice-translator",
       "kind": "VERIFIED_CODE",
@@ -133,7 +140,8 @@
         "REQ-004",
         "REQ-005",
         "REQ-006",
-        "REQ-007"
+        "REQ-007",
+        "REQ-008"
       ],
       "repo": "ice-translator",
       "kind": "VERIFIED_CODE",
@@ -152,7 +160,8 @@
         "REQ-002",
         "REQ-003",
         "REQ-005",
-        "REQ-007"
+        "REQ-007",
+        "REQ-008"
       ],
       "repo": "ice-translator",
       "kind": "VERIFIED_CODE",
@@ -161,9 +170,9 @@
       "command": [
         "bash",
         "-c",
-        "grep -c 'is_pointer_over_egui' crates/ice-app/src/system/selection.rs && grep -c 'to_pixels' crates/ice-app/src/system/selection.rs && grep -c 'fn style_bar_rect' crates/ice-app/src/system/bar.rs"
+        "grep -c 'is_pointer_over_egui' crates/ice-app/src/system/selection.rs && grep -c 'to_pixels' crates/ice-app/src/system/selection.rs && grep -c 'fn style_bar_rect' crates/ice-app/src/system/bar.rs && grep -c 'fn readout_rect' crates/ice-app/src/system/bar.rs && grep -c 'fn resize_keep_center' crates/ice-app/src/system/selection.rs && grep -c 'fn size_label' crates/ice-app/src/system/selection.rs"
       ],
-      "note": "形状核查：样式读取单点（不再裸读全局 thickness_idx/color_idx）、宽高换算只走 to_pixels/px_to_point 一条漏斗（不许第二套几何）、第二颗药丸只在四件线样式工具分支建 Area、护栏 is_pointer_over_egui 仍在、pill.rs 未被牵连改动"
+      "note": "形状核查：样式读取单点（不再裸读全局 thickness_idx/color_idx）、宽高换算只走 to_pixels/px_to_point＋resize_keep_center 一条漏斗（不许第二套几何）、第二颗只在四件线样式工具分支建 Area、读数条与药丸分家（size_label 已删，grep 计数须为 0）、护栏 is_pointer_over_egui 仍在、pill.rs 未被牵连改动"
     },
     {
       "id": "V-007",
@@ -174,13 +183,33 @@
         "REQ-004",
         "REQ-005",
         "REQ-006",
-        "REQ-007"
+        "REQ-007",
+        "REQ-008"
       ],
       "repo": "ice-translator",
       "kind": "BUSINESS_CONFIRMED",
       "environment": "business",
       "required": true,
       "note": "W-17.1..W-17.4 用户真机：①选箭头/直线/框/铅笔才展开第二颗，两颗位置/缝/翻转不压选区、点色块不穿透起笔；②箭头改虚线粗细颜色不影响直线，切回各是各的；③虚线/点线/长短划在遮罩预览、烧录、贴图显示三处一致，实线与现在逐像素一样；④输入宽高以中心扩缩、贴屏边夹取且数字显示实际尺寸、乱输不改动选框；⑤锁比例后拖角与输入都守比例、解锁恢复自由、锁定态看得出来；⑥数字粗细/色块/示例线认得出、浅色块不发糊。观感与手感只有用户眼睛能判，不许拿日志或无头用例冒充。停止条件：虚线要动公共光栅基元=1、出现第二套像素换算=2、实线默认档漂移=3、遮罩活路径真机报缺陷=4，都回来报"
+    },
+    {
+      "id": "V-008",
+      "requirements": [
+        "REQ-008"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "ice-app",
+        "--bin",
+        "ice-translator"
+      ],
+      "note": "把手优先与滚轮步长两组判据：crop_handles_win_over_a_new_stroke_in_tool_state、the_wheel_resizes_around_the_crop_center_only（一格 1 像素、中心不漂、往返不积累误差、接线不再出现 smooth_scroll_delta）"
     }
   ]
 }

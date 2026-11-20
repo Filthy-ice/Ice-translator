@@ -20,8 +20,8 @@ Spec-Hash: 3cec50dd5eae4c5baf40ed37f59dfd30d65d70101cefd15b0c42651f267e09b4
 
 ## REQ-001 实现与验证
 
-- 实现：主药丸绘制后，若 `ts.tool ∈ {Rect, Arrow, Line, Pencil}` 追加一个 `Area`（`Order::Foreground`，`fixed_pos` 由 `bar::style_bar_rect(main_bar, …)` 给出）放三项控件；不在这四件时整个 Area 不建（宽度/高度都不参与布局，无占位）。三项都写 `ts.styles[tool]`。
-- 验证：V-006 形状核查（第二颗只在这四件分支里出现、其余工具不建 Area）；V-001 无头（选中态→样式表只动那一件对应工具项）；V-007 真机 W-17.1 看两颗药丸的位置、缝、是否压选区、点色块会不会穿透起笔。
+- 实现：`bars_of` 一次算出**三块矩形**（主药丸、第二颗、REQ-005 的读数条），绘制与"按下落在哪"的判定读同一处。第二颗只在 `ts.tool ∈ {Rect, Arrow, Line, Pencil}` 时给值，其余工具/选区态拿到 `None`：不建 Area、不计宽、不计翻转高度。三项各是一颗 **ComboBox 下拉**（线样式/粗细/颜色），由 `style_dropdowns(ui, ts, tool, with_line_style)` 一支函数出——主药丸那两颗下拉同调这支函数、只差 `with_line_style=false`。定位 `bar::style_bar_rect(main_bar, size, side, bounds)`；翻转高度按"主药丸＋GAP＋第二颗"整体判（`bar::fits_outside`），三档放置：下方外侧→上方外侧→两边都不够时 `bar::inside_rect` 收进选区内、第二颗排主药丸上面。
+- 验证：V-001 无头（`the_second_pill_exists_only_for_the_four_line_tools` 出现条件与宽度差、`the_two_pills_flip_as_one_unit_and_never_cover_the_crop` 整体翻转与不压选区、`the_pills_go_inside_the_crop_when_neither_side_fits` 第三档、`the_style_pill_width_matches_its_own_layout` 宽度算式与版式同口径）；V-006 形状核查（第二颗只在这四件出现、三项写同一处、三块矩形出自同一支函数）；V-007 真机 W-17.1 看两颗的位置、缝、整屏那种是否收进框内、点下拉会不会穿透起笔。
 
 ## REQ-002 实现与验证
 
@@ -35,13 +35,13 @@ Spec-Hash: 3cec50dd5eae4c5baf40ed37f59dfd30d65d70101cefd15b0c42651f267e09b4
 
 ## REQ-004 实现与验证
 
-- 实现：粗细项显示 `THICKNESS[i]` 的整数值（"2/4/7"）而非 `THICKNESS_NAMES`；颜色项画 `PALETTE[i]` 实心圆/方色块，选中那一块加白描边环（浅色块靠描边与药丸底色分开，不许糊）；线样式项画一小段示例线（实/虚/点/长短划各自的样子），不用文字。三处都不引入字符图标（D-5 那族缺陷前科）。
-- 验证：V-001 无头（档位数量与取值不变：3 档 6 色，只有呈现换）；V-007 真机判"色块看不分得清吗""示例线认得出吗"——观感只有用户眼睛能定。
+- 实现：三颗下拉**收起与弹出都给同一种读数**——粗细是 `thickness_label`（`THICKNESS` 整数），颜色是 `color_swatch`（实心圆＋环：选中白环 2.0、未选中灰环 1.0，浅色块不糊），线样式是 `sample_line`→`stroke_by_style`→`annotate::dash_segments`（**与落墨同一个切段函数**，疏密随粗细档变）；ComboBox 按钮只认文字，故给它空白占位再把示例线/色块画在按钮自己的矩形上。档名常量 `THICKNESS_NAMES`/`PALETTE_NAMES` 无读者，随实现删除。三处都不引入字符图标（D-5 那族前科）。
+- 验证：V-001 无头（`tier_counts_and_defaults_are_unchanged` 钉住 3 档 6 色与默认中档 4 点、默认红；`the_style_pill_writes_the_slot_the_ink_reads` 钉住下拉只有三颗且出自同一支函数）；V-007 真机判"下拉里数字/色块/示例线认不认得出、浅色块发不发糊"——观感只有用户眼睛能定。
 
 ## REQ-005 实现与验证
 
-- 实现：`Selection::size_px(field) -> Option<(w,h)>` 与纯函数 `resize_keep_center(rect, new_w_px, new_h_px, field) -> Rect`（中心不动、换算回点空间、夹屏内、夹不住时返回实际值）；药丸上两个 `TextEdit::singleline` 整数格（宽/高），回车或失焦生效，生效走 `next.rect = …`（与拖把手同一个 `next`，不旁路）；非法输入（空/非数字/≤0/超屏）→ 不改框、把格内值回写成当前真实尺寸；`bar_width` 计入两格定宽；格内打字不吃画布手势（沿用 `is_pointer_over_egui`＋`on_bar` 两条护栏）。
-- 验证：V-001 无头（中心不动的算术、夹取回填、非法输入零副作用、2× 屏 px↔点换算与 `to_pixels` 一致）；V-007 真机：输入 800×600 框以中心扩到 800×600；贴屏边输入超大值→框停在屏内且数字显示实际尺寸。
+- 实现：`Selection::size_px` 是唯一读数出处（`size_label`/`label_width` 已删）＋纯函数`resize_keep_center(rect, w_px, h_px, field)`（中心不动、只经 `to_pixels`/`px_to_point` 这一条漏斗、夹屏内、夹不住返回实际值）。位置：**独立的一粒浮条贴在选区左上角**（`bar::readout_rect`：外侧上方优先、顶到屏上缘收进框内、贴右缘整条左夹），不再挂药丸末段，`bar_width` 也不再计它；量不出像素时整条不出现。两格 `size_cell` 定宽、回车或失焦提交（`parse_size_cell` 校验：空/非数字/≤0/超屏一律不改框，未编辑时格子每帧等于真实尺寸）；`ToolState.size_w_text/size_h_text/size_focused` 是运行态；焦点门把"格内回车"与"确认并钉住"分开（esc 只退出该格，`size_cell_id` 一处出身份，闭包外交回焦点）；**选框写回挪到两颗药丸与读数条都画完之后**，否则提交结果赶不上这一帧存盘（D-44 同族顺序错）。
+- 验证：V-001 无头（`typing_a_pixel_size_resizes_around_the_center` 中心算术与 2× 换算、`an_illegal_typed_size_changes_nothing` 非法零放行、`the_size_readout_sits_at_the_crops_top_left_corner` 三档放置、`the_size_readout_is_not_in_the_pill_and_blocks_canvas_gestures` 与药丸分家＋护栏）；V-007 真机：左上角有读数条、输入 1200×400 框以中心扩到那个尺寸、贴屏边显示实际值、格内回车不会顺手钉住。
 
 ## REQ-006 实现与验证
 
@@ -50,17 +50,32 @@ Spec-Hash: 3cec50dd5eae4c5baf40ed37f59dfd30d65d70101cefd15b0c42651f267e09b4
 
 ## REQ-007 实现与验证
 
-- 实现：不改 `pill.rs`（两颗药丸宽度构成不同，各自算）；不改截图链/热键/认窗；不新增 crate、不新增 config 键；既有形状核查逐条同步（12 颗、对勾最后、右缘贴选区、翻转不压选区、patch150 的"只有 Select 段可委托选框"）。
+- 实现：不改 `pill.rs`（`bar::side` 的语义由新抽出的 `fits_outside` 承担，贴图那条逐字不变）；不改截图链/热键/认窗；不新增 crate、不新增 config 键；既有形状核查逐条同步（12 颗、对勾最后、右缘贴选区、翻转不压选区），其中 patch150 的"只有 Select 段可委托选框状态机"**由 REQ-008 有意放宽**——落在八个把手上时任何工具都委托，框内空白处仍归当前工具。
 - 验证：V-002 workspace 全量、V-003 clippy -D warnings、V-004 cargo tree 零新增 crate 名、V-005 ./sdd scan、V-006 形状 grep、V-007 真机回归（无标注未选工具时与现状逐像素同）。
+
+## REQ-008 实现与验证
+
+- 实现：**把手优先**——工具态按下先问 `on_crop_handle(rect, here)`（容差沿用状态机自己的 `HANDLE_RADIUS`，
+  两处各写一个数就会出现"看着能抓、实际抓不到"）；落在把手上就 `next.press` ＋ 复用**同一扇** `crop_moving` 门，
+  拖逐帧 `drag`、松手 `release`，并给预览那一格加 `!ts.crop_moving`（否则拖把手同时画一支假箭头）。
+  **滚轮**——数 `egui::Event::MouseWheel` 事件（每格记一格，不用 `smooth_scroll_delta` 那个平滑累计量：
+  它对"鼠标一格多少点"没有稳定定义，触控板一次挥动可给上百点，按百分比换算就是"太快"的来源），
+  `wheel_step_px((w,h), notches)`＝宽高各 ±1 像素、下限 20 像素，扩缩仍走 `resize_keep_center`（中心唯一固定点）；
+  生效条件：有有效框、指针落在框上、不在拖框途中、文字输入没开、指针没压在药丸/浮层上；
+  方向在取事件处定成"向上滚＝放大"（`let d = -delta.y;`），要反只改这个符号。
+- 验证：V-001 无头（`crop_handles_win_over_a_new_stroke_in_tool_state` 门与优先级、
+  `the_wheel_resizes_around_the_crop_center_only` 一格 1 像素／中心不漂／往返不积累误差／下限／贴边夹取／
+  接线不许回到累计量）；V-007 真机 W-17.5 手感：拉把手是否改框而不是画箭头、滚轮一格一格是否够细、方向对不对（Q-005）。
 
 ## 影响与回滚
 
 - 影响面：遮罩工具条多一颗药丸（界面变长一截，选区靠下缘时两颗一起翻）；`Shape` 加字段（序列化面只在侧车里，侧车未实现⇒无迁移）；`ToolState` 结构变化（运行态，跨轮作废，无持久化影响）；引擎落墨多一层切段（性能：段数≈线长/段长，铅笔长笔画段数最多，需在 V-001 里带一条"长铅笔线渲染耗时不显著劣化"的观察，不做硬阈值）。
-- 回滚：四笔独立提交可逐笔 `git revert`（引擎样式 → 每工具样式 → 二级药丸 → 宽高/比例），每笔都只碰遮罩；遮罩活路径真机报缺陷按停止条件 4 单笔退回，不攒。
+- 回滚：按笔可逐笔 `git revert`（引擎样式 → 每工具样式 → 二级药丸(含返工成三颗下拉) → 把手优先＋滚轮 → 宽高输入 → 读数条挪到左上角 → 整屏收进框内），每笔都只碰遮罩；遮罩活路径真机报缺陷按停止条件 4 单笔退回，不攒。
 - 不改的东西：贴图药丸、烧录语义、翻译链、config 结构、热键、CHG-016 的对象模型与撤销语义。
 
 ## 验证层次
 
 - 本地无头：V-001（ice-app 定向：线样式段图案与 Solid H1 逐像素、每工具样式独立、中心扩缩与夹取回填、比例锁反推、非法输入零副作用、二级药丸只在这四件出现）、V-002（workspace 全量回归）、V-003（clippy -D warnings）、V-004（cargo tree 零新增 crate 名＋config 键零新增）、V-005（./sdd scan）、V-006（形状 grep：样式读取单点、宽高换算只走 to_pixels 漏斗、第二颗出现条件、pill.rs 未被牵连）。
-- 业务验收：V-007 / W-17.1–W-17.4 用户真机——① 选箭头/直线/框/铅笔才展开第二颗，位置与翻转不压选区；② 箭头改虚线不影响直线；③ 虚线/点线/长短划画出来与预览、烧录、贴图显示一致，实线与现在一样；④ 输入宽高以中心扩缩、贴边夹取、数字显示实际值；⑤ 比例锁定后拖角与输入都守比例；⑥ 色块/数字/示例线认得出、浅色块不发糊。观感与手感只有用户眼睛能判，不许拿日志或无头用例冒充。
+- 本地无头新增：V-008（REQ-008 两条即时交互的判据：把手优先那扇门与滚轮一格 1 像素的算术，含"接线不许回到平滑累计量"这一条形状断言）。
+- 业务验收：V-007 / W-17.1–W-17.5 用户真机——① 选箭头/直线/框/铅笔才展开第二颗，位置与翻转不压选区；② 箭头改虚线不影响直线；③ 虚线/点线/长短划画出来与预览、烧录、贴图显示一致，实线与现在一样；④ 输入宽高以中心扩缩、贴边夹取、数字显示实际值；⑤ 比例锁定后拖角与输入都守比例；⑥ 色块/数字/示例线认得出、浅色块不发糊。观感与手感只有用户眼睛能判，不许拿日志或无头用例冒充。
 - 无沙箱/生产操作；不 push（待批队列纪律）。

@@ -2,8 +2,8 @@
   "schema_version": 1,
   "id": "CHG-017",
   "title": "截图标注：二级样式药丸（线样式/数字粗细/色块，每工具各存不共用）＋选框宽高像素输入与比例锁定",
-  "version": "v0.1",
-  "status": "IMPLEMENTING",
+  "version": "v0.2",
+  "status": "SPEC_REVIEW",
   "kind": "feature",
   "repos": [
     "ice-translator"
@@ -109,20 +109,13 @@
       "at": "2026-11-20T06:34:53+00:00",
       "action": "task-done",
       "detail": "T-004"
+    },
+    {
+      "at": "2026-11-20T07:47:37+00:00",
+      "action": "revise",
+      "detail": "二级药丸整屏时收进选框内（用户11-19）；宽高读数位置按用户原话改到选区左上角（规格原文记错）"
     }
   ],
-  "approval": {
-    "hash": "3cec50dd5eae4c5baf40ed37f59dfd30d65d70101cefd15b0c42651f267e09b4",
-    "version": "v0.1",
-    "by": "Filthy-ice",
-    "reference": "用户2026-11-19三条：二级样式药丸每工具各存、宽高px输入以中心扩缩、比例锁当前框",
-    "at": "2026-11-19T05:45:53+00:00",
-    "snapshot": "approvals/v0.1-3cec50dd5eae4c5baf40ed37f59dfd30d65d70101cefd15b0c42651f267e09b4.md",
-    "scope": "local-delivery",
-    "context_hash": "0ad6b79e341171651daf72ad0e45727aefe12c6e360fa542a5219aecd58eb554",
-    "branches": {
-      "ice-translator": "main"
-    }
-  },
-  "plan_hash": "0df1493f268668122f1707c291e70f90130bd9edddfba6a22bc9c716b3d3705d"
+  "approval": null,
+  "plan_hash": null
 }

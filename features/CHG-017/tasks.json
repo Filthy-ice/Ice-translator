@@ -32,7 +32,7 @@
     },
     {
       "id": "T-003",
-      "title": "二级样式药丸：选中 框/箭头/直线/铅笔 任一时在主药丸下方再隔 GAP 浮出第二颗 Area（Foreground），含三项——线样式示例线（原创线稿非文字）、粗细数字（显示 THICKNESS 整数值而非细中粗）、颜色色块（PALETTE 实心块，选中加白描边环，浅色块不许与药丸底糊）；其余工具与选区态不建该 Area（宽度高度零占位）；bar.rs 新增 style_bar_rect 与样式药丸宽度函数，两颗作为一个整体参与翻转判据且都不许压住选区；控件写 ts.styles[tool]，色块/示例上按下不许穿透画布起笔；无头与形状断言：只在这四件出现、颗内三项写同一处、不新增 config 键",
+      "title": "二级样式药丸：选中 框/箭头/直线/铅笔 任一时在主药丸外侧再隔 GAP 浮出第二颗 Area（Foreground），三项各是一颗下拉——线样式（收起与弹出都画示例线，走 dash_segments 与落墨同一函数）、粗细（数字 2/4/7）、颜色（实心色块＋描边环，浅色块不糊）；三项与主药丸那两颗下拉出自同一支 style_dropdowns(with_line_style)，档名常量随呈现改判删除；其余工具与选区态不建该 Area（不计宽、不计翻转高度）；两颗作为一个整体翻（bar::fits_outside），外侧两边都不够时收进选区内、第二颗排主药丸上面（bar::inside_rect）；按下落在三块矩形上不许穿透起笔；无头与形状断言：只在这四件出现、三项写同一处、宽度算式与版式同口径、不新增 config 键",
       "requirements": [
         "REQ-001",
         "REQ-004"
@@ -40,18 +40,22 @@
       "repo": "ice-translator",
       "status": "done",
       "code_refs": [
+        "crates/ice-app/src/system/selection.rs",
+        "crates/ice-app/src/system/bar.rs",
         "crates/ice-app/src/system/annotate.rs"
       ]
     },
     {
       "id": "T-004",
-      "title": "选框宽高像素输入：Selection::size_px＋纯函数 resize_keep_center(rect,w_px,h_px,field)（中心不动、经 to_pixels/px_to_point 同一漏斗、夹屏内、夹不住返回实际值）；药丸读数由 ui.label 换成两个整数 TextEdit 格（宽/高），回车或失焦生效并写回 next.rect（与拖把手同一个 next，不旁路几何）；空/非数字/≤0/超屏一律不改框并把格内值回写为当前真实尺寸；bar_width 计入两格定宽；格内打字不吃画布手势；无头断言中心不动算术、2× 屏换算与 to_pixels 一致、夹取回填显示实际值、非法输入零副作用、不触发确认/复制/保存",
+      "title": "选框宽高像素输入：Selection::size_px 为唯一读数出处（size_label/label_width 删除）＋纯函数 resize_keep_center(rect,w_px,h_px,field)（中心不动、经 to_pixels/px_to_point 同一漏斗、夹屏内、夹不住返回实际值）；两格做成贴在选区左上角的独立浮条（bar::readout_rect：外侧上方优先、顶到屏上缘收进框内、贴右缘整条左夹），不再挂药丸末段、bar_width 不再计它；回车或失焦生效并写回 next.rect，选框写回排在药丸与浮条都画完之后；空/非数字/≤0/超屏一律不改框且格子下一帧回正；格内打字不吃画布手势、格内回车不触发确认/复制/保存、esc 只退出该格（size_cell_id 一处出身份）；无头断言中心算术、2× 换算、非法零副作用、三档放置、与药丸分家",
       "requirements": [
         "REQ-005"
       ],
       "repo": "ice-translator",
       "status": "done",
       "code_refs": [
+        "crates/ice-app/src/system/selection.rs",
+        "crates/ice-app/src/system/bar.rs",
         "crates/ice-app/src/state.rs"
       ]
     },
@@ -74,7 +78,8 @@
         "REQ-002",
         "REQ-003",
         "REQ-005",
-        "REQ-006"
+        "REQ-006",
+        "REQ-008"
       ],
       "repo": "ice-translator",
       "status": "todo",
@@ -90,11 +95,25 @@
         "REQ-004",
         "REQ-005",
         "REQ-006",
-        "REQ-007"
+        "REQ-007",
+        "REQ-008"
       ],
       "repo": "ice-translator",
       "status": "todo",
       "code_refs": []
+    },
+    {
+      "id": "T-008",
+      "title": "选框大小的两条即时交互：① 工具态按下先问八个把手（on_crop_handle，容差沿用 HANDLE_RADIUS），落在把手上整段交回选框状态机、复用同一扇 crop_moving 门，预览那一格加 !ts.crop_moving；② 滚轮数 Event::MouseWheel 事件（不用 smooth_scroll_delta），一格＝宽高各 ±1 像素、下限 20 像素，扩缩走 resize_keep_center（中心唯一固定点），方向取负＝向上放大；生效条件含不在拖框途中、文字输入未开、指针没压在药丸/浮层上；无头断言优先级与门、一格 1 像素、中心不漂、往返不积累误差、接线不许回到累计量",
+      "requirements": [
+        "REQ-008"
+      ],
+      "repo": "ice-translator",
+      "status": "todo",
+      "code_refs": [
+        "crates/ice-app/src/system/selection.rs",
+        "crates/ice-app/src/system/bar.rs"
+      ]
     }
   ]
 }
