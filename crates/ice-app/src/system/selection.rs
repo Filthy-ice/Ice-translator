@@ -967,16 +967,17 @@ fn resize_keep_center(rect: Rect, w_px: f32, h_px: f32, field: Field) -> Rect {
     field.clamp(Rect::from_min_max(min, max))
 }
 
-/// 滚轮一步改多大：**按比例**扩缩，固定点交给 [`resize_keep_center`]（只有中心）。
-/// 连续量先夹在一档里——触控板一次挥动给的量比鼠标滚轮大得多，不夹就会一下甩到屏外。
-/// 缩到 [`MIN_CROP_PX`] 为止：再小框就成一个点了，宁可停住。
-const WHEEL_RATE: f32 = 0.001_5;
-const WHEEL_MAX_STEP: f32 = 0.06;
+/// 滚轮一格给多大：**宽高各 1 像素**（用户 2026-11-19 第二次口径——上一版按 6% 扩缩他嫌快，
+/// 点名要"横纵都是一个像素点一个像素点放大"）。`notches` 是这一帧数到的格数，正＝放大。
+/// 固定点是中心，这件事由 [`resize_keep_center`] 管，这里只管"这一格长几个像素"。
+/// 下限 [`MIN_CROP_PX`]：再小框就成一个点了，宁可停住。
 const MIN_CROP_PX: f32 = 20.0;
 
-fn wheel_zoom_px((w, h): (f32, f32), delta: f32) -> (f32, f32) {
-    let k = 1.0 + (delta * WHEEL_RATE).clamp(-WHEEL_MAX_STEP, WHEEL_MAX_STEP);
-    ((w * k).max(MIN_CROP_PX), (h * k).max(MIN_CROP_PX))
+fn wheel_step_px((w, h): (f32, f32), notches: f32) -> (f32, f32) {
+    (
+        (w + notches).max(MIN_CROP_PX),
+        (h + notches).max(MIN_CROP_PX),
+    )
 }
 
 impl ToolState {
@@ -2065,16 +2066,27 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                 child.request_repaint();
             }
         }
-        // 滚轮改选框大小（用户 2026-11-19 第 2 条）：**固定点只有选框中心**，别的点位一概不接受。
-        // 生效条件：这一扇自己有一个有效的框、指针落在那个框上、没压在药丸或任何浮层上、
-        // 文字输入没开着、而且**不在拖把手/拖框的途中**（两边同时改框会打架）。
-        // 走的是 [`resize_keep_center`]——与 T-004 那两个宽高输入格同一支，2× 屏上不会出现
-        // 第二种换算（CHG-009 事实 22 那个形状的老毛病）。
-        // 方向：**向上滚＝放大**。egui 那个量是"内容该怎么动"，向上滚给的是负值，所以这里取负。
-        // 这一格我无法自测（遮罩要靠全局热键进去），真机若觉得反了，改的就是这个负号，
-        // 不动下面任何算术。
-        let scroll = -ui.input(|i| i.smooth_scroll_delta.y);
-        if scroll != 0.0
+        // 滚轮改选框大小（用户 2026-11-19 第二次口径）：**一格滚轮＝宽高各 1 像素**，横纵一起动。
+        // 数的是**滚轮事件本身**，不是那个平滑累计量：累计量对"鼠标一格算多少点"没有稳定定义
+        // （触控板一次挥动能给上百），拿它换算就还是上一版那种"一跳一大截"。
+        // 固定点只有中心（走 `resize_keep_center`）；生效条件：有有效框、指针落在框上、
+        // 没压在药丸或浮层上、文字输入没开、而且不在拖框途中。
+        let notches = child.input(|i| {
+            i.events
+                .iter()
+                .filter_map(|e| match e {
+                    // 方向：**向上滚＝放大**。egui 那个 delta 说的是"内容该怎么动"，
+                    // 向上滚给的是负值，所以这里取负。这一格我无法自测（遮罩要靠全局热键进去），
+                    // 真机若觉得反了，改的就是这个负号，不动下面的算术。
+                    egui::Event::MouseWheel { delta, .. } => {
+                        let d = -delta.y;
+                        (d != 0.0).then_some(d.signum())
+                    }
+                    _ => None,
+                })
+                .sum::<f32>()
+        });
+        if notches != 0.0
             && !next.dragging
             && ts.text_input.is_none()
             && !on_bar
@@ -2082,7 +2094,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         {
             if let Some(rect) = next.rect.filter(|rect| rect.contains(here)) {
                 if let Some(px) = field.to_pixels(rect) {
-                    let (w_px, h_px) = wheel_zoom_px((px.w, px.h), scroll);
+                    let (w_px, h_px) = wheel_step_px((px.w, px.h), notches);
                     let zoomed = resize_keep_center(rect, w_px, h_px, field);
                     if zoomed != rect {
                         next.rect = Some(zoomed);
@@ -3829,64 +3841,55 @@ mod tests {
         );
     }
 
-    /// 代码形状：**任何工具按下都先问八个把手**，拖把手那一格不许同时预览一支新笔迹；
-    /// 选框拖动仍然只有 `crop_moving` 那一扇门（两个入口、一扇门，不另写第二套）。
-    /// 代码形状：**任何工具按下都先问八个把手**，拖把手那一格不许同时预览一支新笔迹；
-    /// 选框拖动仍然只有 `crop_moving` 那一扇门（两个入口、一扇门，不另写第二套）。
-    /// 代码形状：**任何工具按下都先问八个把手**，拖把手那一格不许同时预览一支新笔迹；
-    /// 选框拖动仍然只有 `crop_moving` 那一扇门（两个入口、一扇门，不另写第二套）。
-    /// 代码形状：**任何工具按下都先问八个把手**，拖把手那一格不许同时预览一支新笔迹；
-    /// 选框拖动仍然只有 `crop_moving` 那一扇门（两个入口、一扇门，不另写第二套）。
-    /// 滚轮扩缩：**只有中心是固定点**（用户 2026-11-19 点名"就以选框中心为固定点扩大，
-    /// 不接受别的点位扩大"）。中心、往返、方向、单步封顶、下限、贴边夹取各钉一条。
-    /// 方向定成"向上滚＝放大"；真机若觉得反了，要改的是那个符号，不是这套几何。
+    /// 滚轮扩缩：**一格＝宽高各 1 像素，固定点只有中心**（用户 2026-11-19 两次口径叠起来——
+    /// "就以选框中心为固定点扩大，不接受别的点位"＋"放大太快了，横纵都是一个像素点一个像素点放大"）。
+    /// 步长、中心、往返、下限、贴边夹取、接线取的是哪个量，各钉一条。
     #[test]
     fn the_wheel_resizes_around_the_crop_center_only() {
         let field = main_screen();
         let rect = Rect::from_min_max(pos2(400.0, 300.0), pos2(800.0, 500.0));
         let px = field.to_pixels(rect).expect("这台拿得到像素");
-        let center = rect.center();
-        // 放大一格：宽高都长，中心不许漂
-        let (w, h) = wheel_zoom_px((px.w, px.h), 100.0);
-        let grown = resize_keep_center(rect, w, h, field);
-        assert!(
-            grown.width() > rect.width() && grown.height() > rect.height(),
-            "向上滚该变大"
+        // 一格＝1 个像素，横纵一起动（不是百分比）
+        assert_eq!(
+            wheel_step_px((px.w, px.h), 1.0),
+            (px.w + 1.0, px.h + 1.0),
+            "鼠标滚一格只该长 1 个像素"
         );
+        assert_eq!(
+            wheel_step_px((px.w, px.h), 3.0),
+            (px.w + 3.0, px.h + 3.0),
+            "同一帧滚三格就是 3 个像素，线性不放大"
+        );
+        assert_eq!(
+            wheel_step_px((px.w, px.h), -1.0),
+            (px.w - 1.0, px.h - 1.0),
+            "向下滚是缩小，同样一格 1 像素"
+        );
+        // 中心必须是固定点：放大一格后中心不许漂
+        let center = rect.center();
+        let (w, h) = wheel_step_px((px.w, px.h), 1.0);
+        let grown = resize_keep_center(rect, w, h, field);
         let drift = (grown.center() - center).length();
-        assert!(drift < 0.02, "中心必须是固定点，漂了 {drift}");
-        // 再按原尺寸要回去：往返不积累误差（同一支函数算的，不是两套几何）
+        assert!(drift < 0.02, "中心是固定点，漂了 {drift}");
+        // 往回要一格就回到原尺寸（同一支函数往返，不积累误差）
         let back = resize_keep_center(grown, px.w, px.h, field);
         assert!(
             (back.width() - rect.width()).abs() < 0.05
                 && (back.height() - rect.height()).abs() < 0.05,
-            "缩回原尺寸应当回到原样子：{:?} 对 {:?}",
+            "往返该回原位：{:?} 对 {:?}",
             back,
             rect
         );
-        // 向下滚是缩小
-        let (sw, sh) = wheel_zoom_px((px.w, px.h), -100.0);
-        assert!(sw < px.w && sh < px.h);
-        // 一次连续量再大也只走一档：触控板挥一下不许把框甩出屏
+        // 下限：一直缩也不许缩成一个点
         assert_eq!(
-            wheel_zoom_px((px.w, px.h), 9_000.0),
-            wheel_zoom_px((px.w, px.h), 40.0),
-            "单步封顶"
-        );
-        // 一直缩小也有下限，不许缩成一个点
-        let mut tiny = (px.w, px.h);
-        for _ in 0..600 {
-            tiny = wheel_zoom_px(tiny, -100.0);
-        }
-        assert!(
-            tiny.0 >= MIN_CROP_PX && tiny.1 >= MIN_CROP_PX,
-            "下限 {tiny:?}"
+            wheel_step_px((MIN_CROP_PX, MIN_CROP_PX), -50.0),
+            (MIN_CROP_PX, MIN_CROP_PX),
+            "到下限就停住"
         );
         // 贴屏右缘扩不出去：返回**实际能给到的那块**（读数与框同源，不许报一个给另一个）
         let edge = Rect::from_min_max(pos2(1520.0, 500.0), pos2(1900.0, 700.0));
         let ep = field.to_pixels(edge).expect("像素拿得到");
-        let (ew, eh) = wheel_zoom_px((ep.w, ep.h), 100.0);
-        let clamped = resize_keep_center(edge, ew, eh, field);
+        let clamped = resize_keep_center(edge, ep.w + 1.0, ep.h + 1.0, field);
         let scale = field.scale().expect("这屏有比例");
         assert!(
             field.bounds.contains(clamped.max),
@@ -3894,19 +3897,27 @@ mod tests {
             clamped.max
         );
         assert!(
-            clamped.width() <= ew / scale + 0.001 && clamped.height() <= eh / scale + 0.001,
+            clamped.width() <= (ep.w + 1.0) / scale + 0.001,
             "贴边那侧只能不超过请求值"
         );
-        // 接线处只有这一处取滚轮量，且方向取负＝向上滚放大（真机若要反，改这一个符号）
+
+        // 接线：数的是滚轮**事件**（一格 1 像素）。上一版拿平滑累计量换算百分比，
+        // 那个量对"鼠标一格算多少点"没有稳定定义（触控板一次挥动能给上百），
+        // 就是"太快"的来源——这里钉死不许回到那条路。
         let body = crate::system::implementation_lines(include_str!("selection.rs"));
         assert_eq!(
             body.matches("smooth_scroll_delta").count(),
+            0,
+            "不许再用平滑累计量换算步长"
+        );
+        assert_eq!(
+            body.matches("egui::Event::MouseWheel").count(),
             1,
-            "滚轮读数只许一处进几何，别处再读一份就会两套方向"
+            "滚轮读数只许这一处进几何"
         );
         assert!(
-            body.contains("let scroll = -ui.input(|i| i.smooth_scroll_delta.y);"),
-            "方向在接线处定：向上滚＝放大"
+            body.contains("let d = -delta.y;"),
+            "方向在取事件那一处定：向上滚＝放大（真机反了就改这个符号）"
         );
         assert!(
             body.contains("resize_keep_center(rect, w_px, h_px, field)"),
@@ -3914,6 +3925,8 @@ mod tests {
         );
     }
 
+    /// 代码形状：**任何工具按下都先问八个把手**，拖把手那一格不许同时预览一支新笔迹；
+    /// 选框拖动仍然只有 `crop_moving` 那一扇门（两个入口、一扇门，不另写第二套）。
     #[test]
     fn crop_handles_win_over_a_new_stroke_in_tool_state() {
         let body = crate::system::implementation_lines(include_str!("selection.rs"));
