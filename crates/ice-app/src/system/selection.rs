@@ -757,18 +757,29 @@ fn bar_width() -> f32 {
 const SIZE_SEP_W: f32 = 14.0;
 /// 锁按钮那颗的槽宽（点）：与主药丸那排线稿颗同规格，看着是一"颗"而不是一块装饰。
 const LOCK_SLOT_W: f32 = 26.0;
-/// 一格的内边距（左右各 6）、描边（1×2）与光标位（8 点）：文字区之外要算进去的部分。
-const CELL_PAD_X: f32 = 6.0;
-const CELL_EDGE_W: f32 = 2.0;
+/// 那一格 `Frame` 的内边距（左右各 6）与描边（1 点，两边共 2）。
+/// **这两份数同时喂两处**：`cell_w` 的加法、`size_cell` 里那颗 `Frame` 的画法——
+/// 写两份迟早分岔，而分岔的形状就是"格子画宽了、字还是被切"。
+const CELL_INNER_X: f32 = 6.0;
+const CELL_STROKE: f32 = 1.0;
+/// egui 从**外宽**里扣掉的那一截：`Frame::total_margin().sum().x`＝2×内边距＋2×描边。
+/// 0.37 的 `TextEdit` 里 `desired_width` 就是外宽，文字区还要再减这一截
+/// （`egui-0.37.0/src/widgets/text_edit/builder.rs:759`）。
+const CELL_FRAME_X: f32 = 2.0 * CELL_INNER_X + 2.0 * CELL_STROKE;
+/// 光标位（点）：打字时最后一位后面要留得出光标。
 const CELL_CURSOR: f32 = 8.0;
 
-/// 一格该多宽：**文字区按内容现量** ＋ 光标位 ＋ 内边距 ＋ 描边。
+/// 一格该多宽（**外宽**，含内边距与描边）：文字区按内容现量 ＋ 光标位 ＋ 框那一截。
 ///
 /// 为什么不再写死 46 点：那只装得下三位数，用户 2026-11-23 拍图"px 显示框宽度不对"——
 /// 四位（千位）被切掉一半，而 2× 屏上四位是常态、五位也会出现。
 /// **宽度必须随内容长**：这与 165 那条"输入框跟着打出来的字长"是同一个做法。
+///
+/// 这一支给的是外宽，`size_cell` 那边**原样**当 `desired_width` 传：
+/// 上一版在这里加过一遍框、又在那里减一遍框，文字区净少 `CELL_FRAME_X` ＝切字
+/// （用户 2026-11-23 那句"还是显示不全"）。
 fn cell_w(text_w: f32) -> f32 {
-    text_w + CELL_CURSOR + 2.0 * CELL_PAD_X + CELL_EDGE_W
+    text_w + CELL_CURSOR + CELL_FRAME_X
 }
 
 /// 整条读数条的宽 = 两端留白 ＋ 两格 ＋ 分隔 ＋ 锁按钮 ＋ 三条缝。
@@ -938,19 +949,23 @@ fn size_cell(
         max_px,
         cell_pt,
     } = spec;
-    // 文字区宽 = 这一格该多宽 － 内边距 － 描边（`cell_w` 的反向），与整条的算式同源。
+    // `cell_pt` 已经是**外宽**（`cell_w` 把内边距与描边都加进去了），所以这里原样交给
+    // `desired_width`：egui 自己会再扣一次 `Frame::total_margin()` 才得到文字区
+    // （`egui-0.37.0/src/widgets/text_edit/builder.rs:759`）。
+    // 上一版在这里又减了一遍框，文字区净少 `CELL_FRAME_X`＝14 点 ⇒ 最后一位被切一半
+    // （用户 2026-11-23 那句"还是显示不全"）。
     // 数字用等宽字体：位数变化时整格整格地长，不抖。
     let response = egui::TextEdit::singleline(text)
         .id(size_cell_id(salt, display))
-        .desired_width((cell_pt - 2.0 * CELL_PAD_X - CELL_EDGE_W).max(12.0))
+        .desired_width(cell_pt)
         .text_color(CELL_INK)
         .font(egui::TextStyle::Monospace)
         .frame(
             egui::Frame::new()
                 .fill(CELL_BG)
-                .stroke(egui::Stroke::new(1.0, CELL_EDGE))
+                .stroke(egui::Stroke::new(CELL_STROKE, CELL_EDGE))
                 .corner_radius(6.0)
-                .inner_margin(egui::Margin::symmetric(6, 3)),
+                .inner_margin(egui::Margin::symmetric(CELL_INNER_X as i8, 3)),
         )
         .show(ui)
         .response;
@@ -4776,6 +4791,17 @@ mod tests {
                 + 3.0 * bar::BTN_GAP,
             "整条的算式要与画它那一格的颗数、缝数一一对上"
         );
+        // **正反算必须同源**：`cell_w` 加进去的那一截框，正是 egui 从外宽里扣掉的那一截
+        // （`desired_width` 收的是外宽，文字区＝外宽 − `Frame::total_margin().sum().x`）。
+        // 这里少扣或多扣一个数，最后一位就被切——用户 2026-11-23 那张"还是显示不全"的图，
+        // 差的正好是 14 点里的 6 点（内边距被减了两遍）。
+        for text in [three, four, five] {
+            assert!(
+                cell_w(text) - CELL_FRAME_X >= text + CELL_CURSOR - 0.001,
+                "文字区装不下量出来的宽＋光标位：量的是 {text}，egui 只剩 {:?}",
+                cell_w(text) - CELL_FRAME_X
+            );
+        }
         // 取较宽者：没在打时按真实值算，正在打长数字时按打的算
         assert_eq!(width_key("80", 1200.0), "1200", "没编辑时按真实值算宽度");
         assert_eq!(width_key("12345", 800.0), "12345", "正在打长数字时按打的算");
@@ -4792,6 +4818,54 @@ mod tests {
         assert!(
             readout.is_none(),
             "比例不可信就不报读数，也不许留一块看不见的命中区"
+        );
+    }
+
+    /// **真控件探针**：`desired_width` 收的到底是外宽还是内宽——这条不靠我读 egui 源码猜。
+    /// 跑一帧 `size_cell`，把它真画出来的那格底框量下来。切字这事连着三轮（165→179→181）
+    /// 都是"算式给的宽"与"控件实际拿到的宽"没对上，而观感只有像素能判，所以这里取像素。
+    #[test]
+    fn the_cell_frame_never_clips_the_text_it_was_measured_for() {
+        // 文字区给 30 点只是替身（真量宽要 Ui），这一条要验的是**控件实际吃了多宽**
+        let text = 30.0;
+        let cell = cell_w(text);
+        let spec = CellSpec {
+            salt: "ice-probe-cell",
+            actual_px: 1234.0,
+            max_px: 9999.0,
+            cell_pt: cell,
+        };
+        let ctx = egui::Context::default();
+        let mut raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600.0, 200.0))),
+            ..Default::default()
+        };
+        raw.time = Some(0.0);
+        let mut buffer = String::from("1234");
+        let mut focused = false;
+        let mut out = ctx.run_ui(raw, |ui| {
+            let _ = size_cell(ui, &mut buffer, spec, 0, &mut focused);
+        });
+        // 纹理增量要显式丢掉，不然 epaint 在 drop 时判定"有未应用的增量"直接 panic
+        let shapes = std::mem::take(&mut out.shapes);
+        out.drop_without_applying_deltas();
+        let frame = shapes
+            .iter()
+            .find_map(|cs| match &cs.shape {
+                egui::Shape::Rect(r) if r.fill == CELL_BG => Some(r.rect),
+                _ => None,
+            })
+            .expect("那一格的底框要画得出来");
+        assert!(
+            frame.width() <= cell + 0.5,
+            "格子不许比算式给的外宽更宽：实际 {cell} 对给定 {cell}",
+        );
+        assert!(
+            frame.width() + 0.5 >= text + CELL_FRAME_X,
+            "底框必须装得下量出来的文字再加那一截框，否则最后一位就被切：\
+             底框宽 {:?}，文字 {text}＋框 {CELL_FRAME_X}＝{}",
+            frame.width(),
+            text + CELL_FRAME_X
         );
     }
 
@@ -4874,9 +4948,21 @@ mod tests {
             2,
             "读数条宽度只许两处取（按下判定＋绘制），且必须是同一支现量函数"
         );
+        // `desired_width` 收的必须是**外宽**（egui 自己会再扣一次 `Frame::total_margin`）。
+        // 上一版在这里又减了一遍框，文字区净少 `CELL_FRAME_X`＝14 点 ⇒ 最后一位被切一半
+        // （用户 2026-11-23 那句"还是显示不全"）。
         assert!(
-            body.contains(".desired_width((cell_pt - 2.0 * CELL_PAD_X - CELL_EDGE_W).max(12.0))"),
-            "格子的文字区宽必须从传入的那一格宽反推，不许再写死常数"
+            tight.contains(".desired_width(cell_pt)"),
+            "格子宽原样按外宽交给 egui：再减一次框就是这次切字的那 14 点"
+        );
+        assert!(
+            !body.contains("CELL_PAD_X") && !body.contains("CELL_EDGE_W"),
+            "内边距与描边只剩一份出处（`CELL_INNER_X`/`CELL_STROKE`），旧名不许留在任何一处"
+        );
+        assert!(
+            tight.contains("egui::Stroke::new(CELL_STROKE,CELL_EDGE)")
+                && tight.contains("Margin::symmetric(CELL_INNER_Xasi8,3)"),
+            "那颗 Frame 画的必须正是算式用的那两个数：画 6/1、算 8/2 迟早又切字"
         );
         assert_eq!(
             body.matches("readout.is_some_and(|ro| ro.contains(here))")

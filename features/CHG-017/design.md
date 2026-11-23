@@ -57,7 +57,7 @@ Spec-Hash: PENDING
 
 ## REQ-005 实现与验证
 
-- 实现：`Selection::size_px` 是唯一读数出处（`size_label`/`label_width` 已删）＋纯函数`resize_keep_center(rect, w_px, h_px, field)`（中心不动、只经 `to_pixels`/`px_to_point` 这一条漏斗、夹屏内、夹不住返回实际值）。位置：**独立的一粒浮条贴在选区左上角**（`bar::readout_rect`：外侧上方优先、顶到屏上缘收进框内、贴右缘整条左夹），不再挂药丸末段，`bar_width` 也不再计它；量不出像素时整条不出现。两格 `size_cell` 定宽、回车或失焦提交（`parse_size_cell` 校验：空/非数字/≤0/超屏一律不改框，未编辑时格子每帧等于真实尺寸）；`ToolState.size_w_text/size_h_text/size_focused` 是运行态；焦点门把"格内回车"与"确认并钉住"分开（esc 只退出该格，`size_cell_id` 一处出身份，闭包外交回焦点）；**选框写回挪到两颗药丸与读数条都画完之后**，否则提交结果赶不上这一帧存盘（D-44 同族顺序错）。
+- 实现：`Selection::size_px` 是唯一读数出处（`size_label`/`label_width` 已删）＋纯函数`resize_keep_center(rect, w_px, h_px, field)`（中心不动、只经 `to_pixels`/`px_to_point` 这一条漏斗、夹屏内、夹不住返回实际值）。位置：**独立的一粒浮条贴在选区左上角**（`bar::readout_rect`：外侧上方优先、顶到屏上缘收进框内、贴右缘整条左夹），不再挂药丸末段，`bar_width` 也不再计它；量不出像素时整条不出现。两格 `size_cell` 的宽**按内容现量**（179/181：`readout_sizes`→`cell_w`＝文字区现量＋光标位＋框那一截；`desired_width` 收的是**外宽**，egui 自己再扣 `Frame::total_margin`，所以这里不许再减第二遍——减了就是"还是显示不全"那 6 点）、回车或失焦提交（`parse_size_cell` 校验：空/非数字/≤0/超屏一律不改框，未编辑时格子每帧等于真实尺寸）；`ToolState.size_w_text/size_h_text/size_focused` 是运行态；焦点门把"格内回车"与"确认并钉住"分开（esc 只退出该格，`size_cell_id` 一处出身份，闭包外交回焦点）；**选框写回挪到两颗药丸与读数条都画完之后**，否则提交结果赶不上这一帧存盘（D-44 同族顺序错）。
 - 验证：V-001 无头（`typing_a_pixel_size_resizes_around_the_center` 中心算术与 2× 换算、`an_illegal_typed_size_changes_nothing` 非法零放行、`the_size_readout_sits_at_the_crops_top_left_corner` 三档放置、`the_size_readout_is_not_in_the_pill_and_blocks_canvas_gestures` 与药丸分家＋护栏）；V-007 真机：左上角有读数条、输入 1200×400 框以中心扩到那个尺寸、贴屏边显示实际值、格内回车不会顺手钉住。
 
 ## REQ-006 实现与验证
