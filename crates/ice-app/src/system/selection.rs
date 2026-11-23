@@ -4623,6 +4623,46 @@ mod tests {
         );
     }
 
+    /// 回归同步（REQ-007）：**本包不许渗进贴图那条药丸**。`pill.rs` 里既不能出现遮罩新增的
+    /// 任何一件几何（第三档放置、第二颗定位、读数条、比例锁），也不能出现遮罩的样式控件；
+    /// 它仍只读共用件的 `bar::side`——缝与翻转判据全场一份，这是 CHG-011 立的规矩。
+    #[test]
+    fn this_package_does_not_touch_the_texture_pill() {
+        let pill = crate::system::implementation_lines(include_str!("pill.rs"));
+        for banned in [
+            "readout_rect",
+            "style_bar_rect",
+            "inside_rect",
+            "fits_outside",
+            "style_width",
+            "style_dropdowns",
+            "aspect_lock",
+            "crop_moving",
+        ] {
+            assert!(
+                !pill.contains(banned),
+                "贴图药丸引用了本包只为遮罩加的东西：{banned}"
+            );
+        }
+        assert!(
+            pill.contains("bar::side("),
+            "贴图那条应仍读共用件的翻转判据，不是自己另写一套"
+        );
+    }
+
+    /// 回归同步：样式、宽高输入文本、比例锁**全是运行态**，一个字节都不许进配置文件。
+    /// 钉的是实现段（注释已被剥掉），所以"不进 config"写在注释里不算数。
+    #[test]
+    fn the_mask_writes_no_config_keys() {
+        let body = crate::system::implementation_lines(include_str!("selection.rs"));
+        for banned in ["config", "Config", "toml", "save_"] {
+            assert!(
+                !body.contains(banned),
+                "遮罩实现段出现了配置读写的影子：{banned}"
+            );
+        }
+    }
+
     /// 代码形状：**任何工具按下都先问八个把手**，拖把手那一格不许同时预览一支新笔迹；
     /// 选框拖动仍然只有 `crop_moving` 那一扇门（两个入口、一扇门，不另写第二套）。
     #[test]

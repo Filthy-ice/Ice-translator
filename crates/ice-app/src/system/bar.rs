@@ -222,6 +222,34 @@ mod tests {
         Rect::from_min_max(pos2(0.0, 0.0), pos2(1920.0, 1080.0))
     }
 
+    /// 回归同步（REQ-007 的牵连范围）：贴图那条药丸仍走**两档**老判据——下方够就下方，
+    /// 否则一律上方，**哪怕上方也放不下**。本包给遮罩加的第三档"收进选框内"不许渗到这里，
+    /// 所以 `side` 的结果永远不是 `None`，而 `fits_outside` 才如实报告"两边都不够"。
+    #[test]
+    fn the_texture_pill_still_gets_the_old_two_way_flip() {
+        let screen = field();
+        let bar = vec2(164.0, 34.0);
+        let low = Rect::from_min_max(pos2(100.0, 100.0), pos2(600.0, 400.0));
+        assert_eq!(side(low, bar, screen), BarSide::Below, "下方够就该在下方");
+        assert_eq!(fits_outside(low, bar, screen), Some(BarSide::Below));
+
+        let high = Rect::from_min_max(pos2(100.0, 800.0), pos2(600.0, 1060.0));
+        assert_eq!(side(high, bar, screen), BarSide::Above, "下方不够翻上方");
+        assert_eq!(fits_outside(high, bar, screen), Some(BarSide::Above));
+
+        let full = Rect::from_min_max(pos2(0.0, 0.0), pos2(1920.0, 1080.0));
+        assert_eq!(
+            side(full, bar, screen),
+            BarSide::Above,
+            "两边都不够时贴图那条仍按老写法翻上方——第三档只属于遮罩"
+        );
+        assert_eq!(
+            fits_outside(full, bar, screen),
+            None,
+            "第三档由遮罩自己判，判据本身要如实说外侧不够"
+        );
+    }
+
     #[test]
     fn the_gap_is_the_three_points_he_gave() {
         assert_eq!(GAP, 3.0);
