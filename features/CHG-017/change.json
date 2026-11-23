@@ -150,6 +150,16 @@
       "at": "2026-11-23T08:04:22+00:00",
       "action": "transition",
       "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-11-23T08:04:33+00:00",
+      "action": "task-done",
+      "detail": "T-008"
+    },
+    {
+      "at": "2026-11-23T08:15:30+00:00",
+      "action": "task-done",
+      "detail": "T-005"
     }
   ],
   "approval": {
