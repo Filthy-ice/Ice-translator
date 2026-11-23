@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "id": "CHG-019",
+  "title": "截图冻结帧改进程内 ScreenCaptureKit 一次性抓屏（现路 320ms/两屏 → 探针 30ms/屏），并去掉临时 PNG 落盘",
+  "version": "v0.1",
+  "status": "SPEC_REVIEW",
+  "kind": "feature",
+  "repos": [
+    "ice-translator"
+  ],
+  "questions": [
+    {
+      "id": "Q-001",
+      "blocking": true,
+      "question": "权限归属：换进程内 ScreenCaptureKit 之后，屏幕录制的首次弹窗弹给谁、弹几次、被拒后是什么形状？",
+      "resolution": "实现期真机量一次并写回事实表。若每次截图都弹，判为不可接受，退回子进程路（停止条件 2）。默认：量出来之前不把新路当无争议默认。",
+      "source": "CHG-010 design.md:26 当年就是因为这一格没量过才不换抓屏；本机探针 CGPreflightScreenCaptureAccess=true 只证明已授权，不证明归属（2026-11-23）"
+    },
+    {
+      "id": "Q-002",
+      "blocking": false,
+      "question": "最低 macOS 版本：SCK 一次性截图要 14.0，而仓库从未声明过下限（Cargo.toml 与 docs 都搜不到）。定成运行时能力判断，还是把下限写进对外承诺？",
+      "resolution": "默认按运行时能力判断，14+ 走新路、以下走旧路，不写死下限；要不要对外承诺由用户定。",
+      "source": "grep Cargo.toml/docs/01-requirements.md 无 LSMinimumSystemVersion（2026-11-23）"
+    },
+    {
+      "id": "Q-003",
+      "blocking": false,
+      "question": "整窗截图（认窗那一格点出来的整窗）要不要一起换成进程内？",
+      "resolution": "默认本包只做冻结整屏，整窗那一格等这条链跑稳再说。",
+      "source": "CHG-010 认窗第 2 步（任务 #87）与 screencapture 现路同源，2026-11-23"
+    },
+    {
+      "id": "Q-004",
+      "blocking": false,
+      "question": "观感对齐：showsCursor / 阴影 / 屏圆角 / 色彩 profile 与现路 `-x -o` 是否逐点一致？",
+      "resolution": "默认实现期同屏对比取证；不一致先调 SCStreamConfiguration（含 ignoredWindowTypes），调不平按停止条件 1 退回。",
+      "source": "capture.rs:131-140 的 -x -o 语义注释；探针 C 段只设了 showsCursor=false（2026-11-23）"
+    },
+    {
+      "id": "Q-005",
+      "blocking": false,
+      "question": "交互式 `capture::capture`（screencapture -i）现在还有没有调用方？没有就退役。",
+      "resolution": "默认先查调用点再定，本包不擅自删。",
+      "source": "capture.rs:246-273 与 state.rs:249「留着不接线」那条注释（2026-11-23）"
+    },
+    {
+      "id": "Q-006",
+      "blocking": false,
+      "question": "打包 .app 是否需要新增 Info.plist 权限用途描述键？",
+      "resolution": "默认实现期查 ScreenCaptureKit 权限要求原文，需要就加并写进文档。",
+      "source": "P8 打包发布尚未做（docs/05），2026-11-23"
+    },
+    {
+      "id": "Q-007",
+      "blocking": false,
+      "question": "两屏在 SCK 下能不能真并行？现路实测被系统串起来了（第二块等第一块整个子进程跑完）。",
+      "resolution": "默认实现期第一条测量；能并行就并行，不能就串行认账。",
+      "source": "本机日志 /tmp/ice-relaunch-181.log:15-17 两屏起点差 193ms、elapsed_ms=320（2026-11-23）"
+    }
+  ],
+  "history": [
+    {
+      "at": "2026-11-23T10:50:18+00:00",
+      "action": "new",
+      "detail": "本地草稿"
+    },
+    {
+      "at": "2026-11-23T10:54:51+00:00",
+      "action": "transition",
+      "detail": "CLARIFIED"
+    },
+    {
+      "at": "2026-11-23T10:54:51+00:00",
+      "action": "transition",
+      "detail": "SPEC_REVIEW"
+    }
+  ],
+  "approval": null,
+  "plan_hash": null
+}
