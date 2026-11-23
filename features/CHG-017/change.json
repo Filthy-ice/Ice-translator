@@ -2,8 +2,8 @@
   "schema_version": 1,
   "id": "CHG-017",
   "title": "截图标注：二级样式药丸（线样式/数字粗细/色块，每工具各存不共用）＋选框宽高像素输入与比例锁定",
-  "version": "v0.2",
-  "status": "IMPLEMENTING",
+  "version": "v0.3",
+  "status": "SPEC_REVIEW",
   "kind": "feature",
   "repos": [
     "ice-translator"
@@ -165,20 +165,13 @@
       "at": "2026-11-23T08:21:54+00:00",
       "action": "task-done",
       "detail": "T-006"
+    },
+    {
+      "at": "2026-11-23T09:54:58+00:00",
+      "action": "revise",
+      "detail": "用户2026-11-23真机反馈：属性全部从第一颗搬进第二颗（第二颗＝属性设定，按各工具真有读者的项给；橡皮/马赛克不再挂无读者的颜色；鼠标跟着选中那一件走）；顺带修序号选中改大小不生效"
     }
   ],
-  "approval": {
-    "hash": "9c090ac6fdbc794873ee558afeb645e4402e59dfd54afc21328d87e20f453d8d",
-    "version": "v0.2",
-    "by": "Filthy-ice",
-    "reference": "用户2026-11-19/20真机反馈：三项下拉、整屏两颗收进选框、读数条在选框左上角、任何工具可拉把手、滚轮一格1像素",
-    "at": "2026-11-23T08:03:53+00:00",
-    "snapshot": "approvals/v0.2-9c090ac6fdbc794873ee558afeb645e4402e59dfd54afc21328d87e20f453d8d.md",
-    "scope": "local-delivery",
-    "context_hash": "0ad6b79e341171651daf72ad0e45727aefe12c6e360fa542a5219aecd58eb554",
-    "branches": {
-      "ice-translator": "main"
-    }
-  },
-  "plan_hash": "66fb3238f675e26c63d4fc1e26bfd745c412527ee34a07ecb48ad1d98a9f3ce8"
+  "approval": null,
+  "plan_hash": null
 }

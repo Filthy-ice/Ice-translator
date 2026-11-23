@@ -1259,7 +1259,14 @@ impl AnnoObject {
                 style: s,
                 ..
             } => set_line(w, c, s),
-            Shape::Serial { color: c, .. } => *c = color,
+            // 序号标：半径跟着大小档走（用户 2026-11-23 拍板"顺手修"）。上一版这里只改颜色，
+            // 于是选中一个序号去动"大小"那颗下拉＝点了没反应——第二颗里的控件成了摆设。
+            Shape::Serial {
+                radius, color: c, ..
+            } => {
+                *radius = width;
+                *c = color;
+            }
             Shape::Text {
                 font_size,
                 color: c,
@@ -2211,7 +2218,9 @@ mod tests {
         );
     }
 
-    /// REQ-006：选中后改样式——矩形/线/箭头/铅笔改宽+色，文字改字号+色，序号只改色，马赛克不动。
+    /// REQ-006：选中后改样式——矩形/线/箭头/铅笔改宽+色，文字改字号+色，
+    /// **序号改半径+色**（用户 2026-11-23 拍板"顺手修"：上一版序号只改色，
+    /// 属性那一颗里的"大小"对它是摆设），马赛克不动。
     #[test]
     fn set_style_applies_per_shape() {
         let blue = [0, 0, 255, 255];
@@ -2262,11 +2271,11 @@ mod tests {
             },
             erased: vec![],
         };
-        serial.set_style(999.0, blue, None);
+        serial.set_style(18.0, blue, None);
         match &serial.shape {
             Shape::Serial { radius, color, .. } => {
                 assert_eq!(*color, blue, "序号改色");
-                assert_eq!(*radius, 14.0, "序号半径不受 width 影响");
+                assert_eq!(*radius, 18.0, "序号的 width 槽即半径——选中改大小要真能改");
             }
             _ => unreachable!(),
         }

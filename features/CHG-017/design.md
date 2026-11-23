@@ -1,6 +1,7 @@
 Change: CHG-017
-Version: v0.2
-Spec-Hash: 9c090ac6fdbc794873ee558afeb645e4402e59dfd54afc21328d87e20f453d8d
+Version: v0.3
+Spec-Hash: PENDING
+（v0.2 那颗 `9c090ac6…` 随 2026-11-23 的 revise 作废：`spec.md` 改了内容，新的 hash 等用户重新 `./sdd approve` 时才产生。批准之前不许 seal-plan。）
 
 # CHG-017 · Design
 
@@ -8,9 +9,9 @@ Spec-Hash: 9c090ac6fdbc794873ee558afeb645e4402e59dfd54afc21328d87e20f453d8d
 
 - 仓库：`ice-translator`（分支 main，基线 `a216b86`＝patch151 遮罩药丸靠右下；CHG-016 v0.2 IMPLEMENTING 做到 T-005）。
 - 涉及文件（三件，全在遮罩侧）：
-  - `crates/ice-app/src/system/annotate.rs`：新增 `LineStyle` 枚举（Solid/Dashed/Dotted/DashDot）＋四件线工具 `Shape` 变体加 `style` 字段；`paint_segment` 之上加**段生成**（把一条线段按样式切成若干实段子段再逐段落墨），其余光栅基元（`stamp_line`/`arrow_head`/`blend_straight`/`composite_into`/`mosaic_*`/`for_each_covered_pixel`）**一字不动**——停止条件 1 要破就先停。
-  - `crates/ice-app/src/system/selection.rs`：`ToolState` 的样式从两份全局索引（`thickness_idx`/`color_idx`，35 处读取）改成**按工具一份**（`styles: [ToolStyle; N]`，N=工具数，索引由工具枚举定）；新增第二颗样式药丸的绘制与命中；尺寸读数从 `ui.label` 换成两个 `TextEdit` 整数格＋一条纯函数 `resize_keep_center`；新增比例锁状态与把手约束。
-  - `crates/ice-app/src/system/bar.rs`：第二颗药丸的定位（在主药丸下方再隔一格 `GAP`、右缘同样贴选区、两颗作为一个整体参与翻转判据）与宽度函数（样式示例格＋数字格＋色块排）。
+  - `crates/ice-app/src/system/annotate.rs`：新增 `LineStyle` 枚举（Solid/Dashed/Dotted/DashDot）＋四件线工具 `Shape` 变体加 `style` 字段；`paint_segment` 之上加**段生成**（把一条线段按样式切成若干实段子段再逐段落墨），其余光栅基元（`stamp_line`/`arrow_head`/`blend_straight`/`composite_into`/`mosaic_*`/`for_each_covered_pixel`）**一字不动**——停止条件 1 要破就先停。v0.3 只动 `Shape::set_style` 的 `Serial` 那一支：半径跟着"大小"改（用户 2026-11-23 拍板"顺手修"，先前选中序号改大小是点了没反应的）。
+  - `crates/ice-app/src/system/selection.rs`：`ToolState` 的样式从两份全局索引（`thickness_idx`/`color_idx`，35 处读取）改成**按工具一份**（`styles: [ToolStyle; N]`，N=工具数，索引由工具枚举定）；v0.3 新增 `Prop` 属性表（第一颗不再有属性控件，第二颗显示哪几项由这张表一处决定）；尺寸读数从 `ui.label` 换成两个 `TextEdit` 整数格＋一条纯函数 `resize_keep_center`；新增比例锁状态与把手约束。
+  - `crates/ice-app/src/system/bar.rs`：第二颗药丸的定位（在主药丸下方再隔一格 `GAP`、右缘同样贴选区、两颗作为一个整体参与翻转判据）与宽度函数（v0.3：`props_width(&[f32])` **按项数汇总**，空表给 0；不再是写死三颗的 `style_width([f32;3])`）。槽宽的单点出处回到 `selection::Prop::slot_width`。
 - 总原则：
   1. **样式只有一个来源**：控件写 `ToolState.styles[tool]`，落墨/预览/二次编辑三处都从同一处读；不许出现"预览用 A、落墨用 B"。
   2. **像素换算只有一个漏斗**：宽高输入、比例反推、夹取回填全部经 `Field::to_pixels` / `px_to_point` 这一条（patch120 立的规矩，patch150 又钉过一次），停止条件 2。
@@ -20,8 +21,24 @@ Spec-Hash: 9c090ac6fdbc794873ee558afeb645e4402e59dfd54afc21328d87e20f453d8d
 
 ## REQ-001 实现与验证
 
-- 实现：`bars_of` 一次算出**三块矩形**（主药丸、第二颗、REQ-005 的读数条），绘制与"按下落在哪"的判定读同一处。第二颗只在 `ts.tool ∈ {Rect, Arrow, Line, Pencil}` 时给值，其余工具/选区态拿到 `None`：不建 Area、不计宽、不计翻转高度。三项各是一颗 **ComboBox 下拉**（线样式/粗细/颜色），由 `style_dropdowns(ui, ts, tool, with_line_style)` 一支函数出——主药丸那两颗下拉同调这支函数、只差 `with_line_style=false`。定位 `bar::style_bar_rect(main_bar, size, side, bounds)`；翻转高度按"主药丸＋GAP＋第二颗"整体判（`bar::fits_outside`），三档放置：下方外侧→上方外侧→两边都不够时 `bar::inside_rect` 收进选区内、第二颗排主药丸上面。
-- 验证：V-001 无头（`the_second_pill_exists_only_for_the_four_line_tools` 出现条件与宽度差、`the_two_pills_flip_as_one_unit_and_never_cover_the_crop` 整体翻转与不压选区、`the_pills_go_inside_the_crop_when_neither_side_fits` 第三档、`the_style_pill_width_matches_its_own_layout` 宽度算式与版式同口径）；V-006 形状核查（第二颗只在这四件出现、三项写同一处、三块矩形出自同一支函数）；V-007 真机 W-17.1 看两颗的位置、缝、整屏那种是否收进框内、点下拉会不会穿透起笔。
+- 实现：`bars_of` 一次算出**三块矩形**（主药丸、第二颗属性药丸、REQ-005 的读数条），绘制与"按下落在哪"的判定读同一处。
+  **v0.3：第一颗不再挂属性下拉**（`opts_in_bar` 与它的宽度开关一起删掉，`bar_width` 只按线稿颗算，与手上是哪件工具无关）。
+  第二颗显示**哪几项**由一支表决定：`enum Prop { LineStyle, Thickness, Color }` ＋ `tool_props` / `shape_props` / `pill_props`
+  （四件线工具三项、序号/文字＝大小＋颜色、马赛克/橡皮＝只有大小、鼠标跟着选中那一件走，没选中就没有这一颗）。
+  这一帧的 `props` **只判一次**，同时喂给：宽度（`style_bar(props)`→`bar::props_width`，空表给 `None` 而不是零宽黑底）、
+  命中矩形（`bars_of` 两处调用）、绘制（`style_dropdowns(ui, ts, tool, props)` 逐项画）、
+  以及选中改样式那道门（`restyle_line_style(props.contains(&LineStyle), …)`——旧的"按工具判"改成"按这一帧有没有这项判"，
+  否则序号/文字/马赛克/橡皮展开第二颗之后会拿着自己格子里的默认实线把箭头的虚线压回去）。
+  三项写的都是 `ts.style_of(tool)` 那一格，由 `style_dropdowns` 一支函数出——**总共只有这三颗，且只画在第二颗里**。
+  定位 `bar::style_bar_rect(main_bar, size, side, bounds)`；翻转高度按"主药丸＋GAP＋第二颗"整体判（`bar::fits_outside`），
+  三档放置：下方外侧→上方外侧→两边都不够时 `bar::inside_rect` 收进选区内、第二颗排主药丸上面。
+- 验证：V-001 无头（`the_second_pill_holds_every_property_the_tool_actually_reads` 那张表逐工具钉死：有无第二颗＝表空判据、
+  橡皮/马赛克不许挂颜色、序号/文字/马赛克/橡皮/鼠标不许挂线样式、鼠标跟着选中走、表内不重复且不超三项、
+  属性控件只出现在第二颗那一处、第一颗宽度与工具无关；`the_two_pills_flip_as_one_unit_and_never_cover_the_crop` 整体翻转与不压选区；
+  `the_pills_go_inside_the_crop_when_neither_side_fits` 第三档；`the_style_pill_width_matches_its_own_layout` 按项数逐张表核宽）；
+  V-006 形状核查（`the_size_readout_is_not_in_the_pill_and_blocks_canvas_gestures` 里把源码抹掉空白再比：
+  `bars_of(` 只许三处＝定义＋两处调用，两处都吃同一份 `props`，`pill_props` 一帧只判一次——判据不能跟着 `cargo fmt` 的换行走）；
+  V-007 真机 W-17.1 看每颗工具下面的第二颗项数对不对、位置与缝、整屏那种是否收进选框、点下拉会不会穿透起笔。
 
 ## REQ-002 实现与验证
 
@@ -70,7 +87,7 @@ Spec-Hash: 9c090ac6fdbc794873ee558afeb645e4402e59dfd54afc21328d87e20f453d8d
 ## 影响与回滚
 
 - 影响面：遮罩工具条多一颗药丸（界面变长一截，选区靠下缘时两颗一起翻）；`Shape` 加字段（序列化面只在侧车里，侧车未实现⇒无迁移）；`ToolState` 结构变化（运行态，跨轮作废，无持久化影响）；引擎落墨多一层切段（性能：段数≈线长/段长，铅笔长笔画段数最多，需在 V-001 里带一条"长铅笔线渲染耗时不显著劣化"的观察，不做硬阈值）。
-- 回滚：按笔可逐笔 `git revert`（引擎样式 → 每工具样式 → 二级药丸(含返工成三颗下拉) → 把手优先＋滚轮 → 宽高输入 → 读数条挪到左上角 → 整屏收进框内），每笔都只碰遮罩；遮罩活路径真机报缺陷按停止条件 4 单笔退回，不攒。
+- 回滚：按笔可逐笔 `git revert`（引擎样式 → 每工具样式 → 二级药丸(含返工成三颗下拉) → 把手优先＋滚轮 → 宽高输入 → 读数条挪到左上角 → 整屏收进框内 → **属性全部搬进第二颗(表驱动)**），每笔都只碰遮罩；遮罩活路径真机报缺陷按停止条件 4 单笔退回，不攒。
 - 不改的东西：贴图药丸、烧录语义、翻译链、config 结构、热键、CHG-016 的对象模型与撤销语义。
 
 ## 验证层次
