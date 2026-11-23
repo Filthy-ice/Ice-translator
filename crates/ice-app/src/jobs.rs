@@ -47,8 +47,12 @@ pub type OutcomeReceiver = mpsc::Receiver<Outcome>;
 pub type CaptureRun = dyn Fn(&std::path::Path, u64) -> capture::Outcome + Send + Sync;
 
 /// 抓一块屏 → 解成像素 → 立刻删掉那份临时文件。**只在真应用里用**（测试走接缝）。
-fn grab_one(temp: &std::path::Path, seq: u64, display: u8) -> Option<crate::state::Freeze> {
-    let outcome = capture::grab_screen(temp, seq, display);
+fn grab_one(
+    temp: &std::path::Path,
+    seq: u64,
+    screen: crate::state::ScreenSpec,
+) -> Option<crate::state::Freeze> {
+    let outcome = capture::grab_screen(temp, seq, screen.display);
     let capture::Outcome::Captured(path) = outcome else {
         return None;
     };
@@ -61,7 +65,7 @@ fn grab_one(temp: &std::path::Path, seq: u64, display: u8) -> Option<crate::stat
     let image = image?;
     let points = egui::vec2(image.width() as f32, image.height() as f32);
     Some(crate::state::Freeze {
-        display,
+        display: screen.display,
         // 点尺寸与那块屏的位置由调用方配对时给（这里只知道像素）：先占位，
         // `apply_frozen` 用真实屏的矩形覆盖——**换算的真相在屏那一侧，不在这张图里**。
         points,
@@ -71,12 +75,17 @@ fn grab_one(temp: &std::path::Path, seq: u64, display: u8) -> Option<crate::stat
     })
 }
 
-/// 抓**一块屏**的执行体：给临时目录、序号与屏序号，回一张像素。`None` = 这块屏没拿到。
+/// 抓**一块屏**的执行体：给临时目录、序号与**那块屏的规格**，回一张像素。`None` = 这块屏没拿到。
 ///
 /// 它单独成一个接缝而不是复用 [`CaptureRun`]：那条交回的是"文件路径"，而自绘遮罩这条
 /// 从始至终不许在盘上留东西（REQ-102），两者的形状不一样，硬并成一条就会有人拿路径当中间人。
-pub type FreezeRun =
-    dyn Fn(&std::path::Path, u64, u8) -> Option<crate::state::Freeze> + Send + Sync;
+///
+/// 第三个参数给整份 `ScreenSpec` 而不是 `u8`：`-D<n>` 那个序号只有子进程认得，
+/// 进程内那条（CHG-019）认的是 `CGDirectDisplayID`。序号在派发那一刻就由
+/// `system::screen` 那次枚举定死，接缝只负责把它原样带到抓屏那一步。
+pub type FreezeRun = dyn Fn(&std::path::Path, u64, crate::state::ScreenSpec) -> Option<crate::state::Freeze>
+    + Send
+    + Sync;
 
 pub struct JobRunner {
     shared: Arc<Mutex<Translator>>,
@@ -92,7 +101,10 @@ impl JobRunner {
     #[cfg(test)]
     pub fn set_freeze_runner<F>(&mut self, f: F)
     where
-        F: Fn(&std::path::Path, u64, u8) -> Option<crate::state::Freeze> + Send + Sync + 'static,
+        F: Fn(&std::path::Path, u64, crate::state::ScreenSpec) -> Option<crate::state::Freeze>
+            + Send
+            + Sync
+            + 'static,
     {
         self.freeze_run = Arc::new(f);
     }
@@ -163,9 +175,7 @@ impl JobRunner {
                 cancel,
             } => self.submit_image_translate(runtime, id, pin, engine, blocks, cancel, ctx),
             Job::ScreenCapture { id, seq } => self.submit_screen_capture(runtime, id, seq, ctx),
-            Job::Freeze { id, seq, displays } => {
-                self.submit_freeze(runtime, id, seq, displays, ctx)
-            }
+            Job::Freeze { id, seq, screens } => self.submit_freeze(runtime, id, seq, screens, ctx),
             Job::PinRecognize {
                 pin,
                 generation,
@@ -360,7 +370,7 @@ impl JobRunner {
         runtime: &Runtime,
         id: RequestId,
         seq: u64,
-        displays: Vec<u8>,
+        screens: Vec<crate::state::ScreenSpec>,
         ctx: &Context,
     ) {
         let tx = self.tx.clone();
@@ -374,17 +384,17 @@ impl JobRunner {
             // 自家窗不见了"的空白正好被加长一次抓屏的时间。并行之后总耗时≈最慢的那一块。
             // `scope` 保证这个函数返回前线程全部 join，临时目录不会被人一边删一边读。
             let grabbed: Vec<Option<crate::state::Freeze>> = std::thread::scope(|s| {
-                displays
+                screens
                     .iter()
-                    .map(|display| {
+                    .map(|screen| {
                         s.spawn(|| {
                             // N0 时间轴：按屏记一次耗时与完成时刻。只报序号与毫秒。
                             let at = Instant::now();
-                            let frame = grab(&temp, seq, *display);
+                            let frame = grab(&temp, seq, *screen);
                             // `display` 这个名字在 `tracing` 的字段语法里被占用，先在宏外头落成整数
-                            let screen = *display;
+                            let screen_no = screen.display;
                             tracing::debug!(
-                                screen,
+                                screen = screen_no,
                                 ms = at.elapsed().as_millis() as u64,
                                 got = frame.is_some(),
                                 t_ms = crate::system::probe::now_ms(),

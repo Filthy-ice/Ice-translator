@@ -10,8 +10,14 @@ Spec-Hash: cf23062b48ff532245ab2a7910a089f873c14f943bbacd029f634ac43063598a
 - 涉及文件：
   - **新增** `crates/ice-app/src/system/sck.rs`：ScreenCaptureKit 那一侧的全部脏活——能力判定、
     屏序号→`SCDisplay` 映射、同步桥（带超时）、`CGImage`→RGBA 取像素。遮罩与作业层只看它的返回值。
+  - `crates/ice-app/src/system/screen.rs`：**屏规格带上 `CGDirectDisplayID`**（`NSScreen.deviceDescription`
+    的 `NSScreenNumber`，苹果的定义就是它）。这一条是实施时补的：`-D<n>` 那个序号只有子进程认得，
+    进程内那条只认 ID；**ID 必须与序号来自同一次枚举**，分两头排就会配错屏（D-31~D-34 那一族的前科）。
+  - `crates/ice-app/src/state.rs` + `crates/ice-app/src/app.rs`：`ScreenSpec` 多一格 `id`，
+    `Job::Freeze` 由 `displays: Vec<u8>` 改成 `screens: Vec<ScreenSpec>`——派发那一刻定死的屏列表
+    原样带到抓屏这一步，接缝不再猜"这是哪块屏"。
   - `crates/ice-app/src/jobs.rs`：`grab_one` 从"子进程→解码→删文件"三步，改成**先问能力再分发**
-    （新路拿像素、旧路逐字不动）。接缝类型（`FreezeRun`）与调用点不改，测试仍可整体换掉。
+    （新路拿像素、旧路逐字不动）。接缝类型（`FreezeRun`）第三参随之从 `u8` 变成 `ScreenSpec`。
   - `crates/ice-app/src/system/capture.rs`：`Failure` 增一档 `NoPermission`（那句要能行动）；
     `classify_grab`/`grab_args`/`decodable` 这些旧路判据**一字不动**，新路不经过它们。
   - `crates/ice-app/Cargo.toml`：只加 `objc2-screen-capture-kit = "0.3.2"`，
@@ -40,7 +46,9 @@ Spec-Hash: cf23062b48ff532245ab2a7910a089f873c14f943bbacd029f634ac43063598a
   → 回调里拿 `CGImage`，`sck::to_rgba()` 画进 `CGBitmapContext` 取像素 → `RgbaImage`。
   `jobs::grab_one` 的旧三步只在 `available()` 为假时跑。
 - 验证：V-001 无头（分发表：版本×预检四格各走哪条；`to_rgba` 用自绘位图验 alpha 语义与尺寸，
-  不依赖真实屏幕）；V-006 形状核查（`Freeze` 只在 `grab_one` 一处构造；屏映射只在一处）；
+  不依赖真实屏幕）；**屏列表这一格已经钉过**：`state.rs` 那条 `two_screens` 断言现在同时验
+  "序号顺序＝派发那一刻的枚举顺序"与"每块屏的 ID 跟着一起过去"（`screens.iter().map(|s| s.id)`）；
+  V-006 形状核查（`Freeze` 只在 `grab_one` 一处构造；屏映射只在一处）；
   V-007 真机（截图后遮罩里那块屏就是它自己的画面，双屏各验一次）。
 
 ## REQ-002 实现与验证

@@ -2141,6 +2141,9 @@ fn capture_screens(_app: &IceApp) -> Vec<crate::state::ScreenSpec> {
             );
             crate::state::ScreenSpec {
                 display: index as u8 + 1,
+                // ID 与序号来自**同一次** `NSScreen` 枚举（`system::screen::probe`）：
+                // 进程内抓屏只认这个 ID，序号只有子进程认。两处分头排序就会配错屏。
+                id: screen.id,
                 origin: crate::system::screen::flip(screen.frame, main_height).min,
                 appkit,
             }
@@ -2903,11 +2906,14 @@ mod tests {
         app.test_screens = Some(vec![
             crate::state::ScreenSpec {
                 display: 1,
+                // 假的 `CGDirectDisplayID`：无头测试不真抓屏，只要求"序号与 ID 成对带过去"
+                id: 1,
                 appkit: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1080.0)),
                 origin: egui::Pos2::ZERO,
             },
             crate::state::ScreenSpec {
                 display: 2,
+                id: 2,
                 appkit: egui::Rect::from_min_size(
                     egui::pos2(-2240.0, -320.0),
                     egui::vec2(2240.0, 1400.0),
@@ -2915,9 +2921,9 @@ mod tests {
                 origin: egui::pos2(-2240.0, 0.0),
             },
         ]);
-        app.runner.set_freeze_runner(|_path, _seq, display| {
+        app.runner.set_freeze_runner(|_path, _seq, screen| {
             Some(crate::state::Freeze {
-                display,
+                display: screen.display,
                 points: egui::vec2(1920.0, 1080.0),
                 appkit: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1080.0)),
                 origin: egui::Pos2::ZERO,

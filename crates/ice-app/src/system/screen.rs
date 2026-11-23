@@ -31,12 +31,18 @@ pub struct RawRect {
     pub h: f32,
 }
 
-/// 一块屏幕的两个矩形：`frame` 是整块屏，`visible` 是去掉菜单栏与 Dock 的可用区。
-/// 两个都是 AppKit 坐标系，换算交给 `flip`。
+/// 一块屏幕的三个读数：整块 `frame`、可用区 `visible`，以及**这块屏的 `CGDirectDisplayID`**。
+///
+/// 两个矩形都是 AppKit 坐标系，换算交给 [`flip`]。`id` 取自 `NSScreen.deviceDescription`
+/// 的 `NSScreenNumber`（苹果的定义就是 CGDirectDisplayID）——CHG-019 换进程内抓屏时，
+/// `screencapture -D<n>` 那个"第 n 块"没人认得，只有这个 ID 认得出是哪块屏。
+/// **它必须和 `display` 序号来自同一次枚举**：分两处排就会"裁的两块与亮的两块对不上"
+/// （本仓那一族的前科：D-31~D-34）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RawScreen {
     pub frame: RawRect,
     pub visible: RawRect,
+    pub id: u32,
 }
 
 /// AppKit（左下原点、y 向上）→ egui/winit（左上原点、y 向下）。
@@ -172,9 +178,38 @@ pub fn probe() -> Option<Vec<RawScreen>> {
         out.push(RawScreen {
             frame: raw(screen.frame()),
             visible: raw(screen.visibleFrame()),
+            id: display_id(&screen),
         });
     }
     (!out.is_empty()).then_some(out)
+}
+
+/// 这块屏的 `CGDirectDisplayID`：`NSScreen.deviceDescription` 里 `NSScreenNumber` 那一项
+/// （苹果的定义就是它，`CGDirectDisplayID` 是 `uint32_t`）。
+///
+/// 拿不到就回 `0`——**`0` 不是合法 ID**，调用方据此判"这块屏抓不了"，
+/// 不许猜一个序号顶上去（那会把画面配到错的屏上，比抓不到更难查）。
+#[cfg(target_os = "macos")]
+fn display_id(screen: &objc2_app_kit::NSScreen) -> u32 {
+    use objc2::ClassType;
+    use objc2::msg_send;
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2_foundation::{NSNumber, NSString};
+
+    let key: Retained<NSString> = NSString::from_str("NSScreenNumber");
+    let value: Option<Retained<AnyObject>> = screen.deviceDescription().objectForKey(&key);
+    let Some(value) = value else {
+        tracing::warn!("屏规格里没有 NSScreenNumber");
+        return 0;
+    };
+    // 只认 NSNumber：这一项按定义是 NSNumber，但真机给别的东西时不许瞎转
+    let is_number: bool = unsafe { msg_send![&*value, isKindOfClass: NSNumber::class()] };
+    if !is_number {
+        tracing::warn!("NSScreenNumber 不是 NSNumber");
+        return 0;
+    }
+    unsafe { msg_send![&*value, unsignedIntValue] }
 }
 
 /// 非 macOS 平台没有 `NSScreen`，一律走 `fallback_area`。
@@ -187,6 +222,8 @@ pub const fn probe() -> Option<Vec<RawScreen>> {
 mod tests {
     use super::*;
 
+    /// 这些用例只验几何换算与选屏，`id` 一律给 7（**非 0 即可**：0 在本模块的定义是
+    /// "问不到 `CGDirectDisplayID`"，只有抓屏那条路会读它）。
     const fn raw(x: f32, y: f32, w: f32, h: f32) -> RawRect {
         RawRect { x, y, w, h }
     }
@@ -196,6 +233,7 @@ mod tests {
         RawScreen {
             frame: raw(0.0, 0.0, 1440.0, 900.0),
             visible: raw(0.0, 70.0, 1440.0, 805.0),
+            id: 7,
         }
     }
 
@@ -223,6 +261,7 @@ mod tests {
         let secondary = RawScreen {
             frame: raw(1440.0, 0.0, 1920.0, 1080.0),
             visible: raw(1440.0, 70.0, 1920.0, 985.0),
+            id: 7,
         };
         let frame = flip(secondary.frame, 900.0);
         assert_eq!(frame.min, Pos2::new(1440.0, -180.0));
@@ -243,6 +282,7 @@ mod tests {
         let below = RawScreen {
             frame: raw(0.0, -1080.0, 1920.0, 1080.0),
             visible: raw(0.0, -1080.0, 1920.0, 1055.0),
+            id: 7,
         };
         let frame = flip(below.frame, 900.0);
         assert_eq!(frame.min, Pos2::new(0.0, 900.0));
@@ -258,6 +298,7 @@ mod tests {
         let secondary = RawScreen {
             frame: raw(1440.0, 0.0, 1920.0, 1080.0),
             visible: raw(1440.0, 70.0, 1920.0, 985.0),
+            id: 7,
         };
         let screens = [main_screen(), secondary];
 
@@ -316,10 +357,12 @@ mod tests {
         let main_right = RawScreen {
             frame: raw(0.0, 0.0, 1920.0, 1080.0),
             visible: raw(0.0, 25.0, 1920.0, 1055.0),
+            id: 7,
         };
         let left = RawScreen {
             frame: raw(-1920.0, 0.0, 1920.0, 1080.0),
             visible: raw(-1920.0, 25.0, 1920.0, 1055.0),
+            id: 7,
         };
         let area = union(&[main_right, left]).unwrap();
         assert_eq!(area.min.x, -1920.0, "桌面左外缘在副屏那边");
@@ -335,6 +378,7 @@ mod tests {
         let small = RawScreen {
             frame: raw(1440.0, 0.0, 1024.0, 768.0),
             visible: raw(1440.0, 0.0, 1024.0, 743.0),
+            id: 7,
         };
         let area = union(&[main, small]).unwrap();
         assert_eq!(area.min.x, 0.0);

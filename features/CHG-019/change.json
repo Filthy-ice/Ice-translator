@@ -119,6 +119,21 @@
       "at": "2026-11-23T11:00:10+00:00",
       "action": "transition",
       "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-11-23T11:25:53+00:00",
+      "action": "replan",
+      "detail": "实施时发现接缝只带 u8 序号、进程内那条要 CGDirectDisplayID：屏规格补 id 并让 Job::Freeze 带整份屏规格（screen.rs/state.rs/app.rs 进涉及文件），design.md 的 REQ-001 验证段同步记下这条判据"
+    },
+    {
+      "at": "2026-11-23T11:25:55+00:00",
+      "action": "seal-plan",
+      "detail": "6c8c7d82d06f06fa8302b58a237a64652460f91b3cd53c6ea9b9bf09f909a4cd"
+    },
+    {
+      "at": "2026-11-23T11:26:02+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
     }
   ],
   "approval": {
@@ -134,5 +149,5 @@
       "ice-translator": "main"
     }
   },
-  "plan_hash": "14439e95de2034ec1050ff9a187f1a828ee2e824d5ab05d652470cfdc41a20fa"
+  "plan_hash": "6c8c7d82d06f06fa8302b58a237a64652460f91b3cd53c6ea9b9bf09f909a4cd"
 }

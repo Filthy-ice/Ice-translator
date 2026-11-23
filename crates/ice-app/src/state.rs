@@ -260,7 +260,11 @@ pub enum Job {
     Freeze {
         id: RequestId,
         seq: u64,
-        displays: Vec<u8>,
+        /// 抓哪几块屏，**连各自的 `CGDirectDisplayID` 与几何一起带过去**。
+        /// 旧写法只带 `Vec<u8>`（`-D<n>` 那个序号），等于让抓屏那一侧再猜一次"这是哪块屏"——
+        /// 子进程那条只能猜，进程内那条（CHG-019）不用猜，所以列表由派发那一刻定死、
+        /// 回信按同一份配对（CHG-010 REQ-102 那条"每块屏一扇遮罩"的同一套账）。
+        screens: Vec<ScreenSpec>,
     },
     /// 一张贴图自己的"只识别"（REQ-005）。**不带翻译**：那颗「翻译」是人按的。
     /// `gen` 是派发那一刻的代序号，回信原样带回来，对不上就丢弃。
@@ -528,7 +532,11 @@ impl Pin {
 /// 只存一份就得在用的时候现翻，而翻的时候要主屏高度——那个数不该在遮罩开着期间再去问一次。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ScreenSpec {
+    /// 子进程 `screencapture -D<n>` 的序号（1 起），与 `system::screen` 那次枚举的顺序一一对上
     pub display: u8,
+    /// 这块屏的 `CGDirectDisplayID`（进程内抓屏只认它）。**与 `display` 来自同一次枚举**，
+    /// 不许在别处再排一遍序；0 = 问不到（`system::screen::display_id` 那条定义）。
+    pub id: u32,
     pub appkit: Rect,
     /// 全局左上角（左上原点、y 向下）
     pub origin: Pos2,
@@ -1166,7 +1174,7 @@ impl AppState {
         Some(Job::Freeze {
             id,
             seq: self.capture_seq,
-            displays: screens.into_iter().map(|spec| spec.display).collect(),
+            screens,
         })
     }
 
@@ -2033,11 +2041,14 @@ mod tests {
         vec![
             ScreenSpec {
                 display: 1,
+                // 假的 `CGDirectDisplayID`：无头不真抓屏，成对带过去就行
+                id: 1,
                 appkit: Rect::from_min_size(Pos2::ZERO, Vec2::new(1920.0, 1080.0)),
                 origin: Pos2::ZERO,
             },
             ScreenSpec {
                 display: 2,
+                id: 2,
                 appkit: Rect::from_min_size(Pos2::new(-2240.0, -320.0), Vec2::new(2240.0, 1400.0)),
                 // AppKit 左下原点翻成全局左上原点：主屏高 1080，这块屏高 1400、底边在 -320
                 origin: Pos2::new(-2240.0, 0.0),
@@ -2375,10 +2386,20 @@ mod tests {
         st.push_pin(PathBuf::from("/tmp/history/b.png"), None);
         let job = st.submit_capture(two_screens()).expect("空闲时该发得出");
         // 派发口只发自绘冻结这一支，且结构上已经没有 hidden 那一格，只带号与屏序号
-        let Job::Freeze { displays, .. } = &job else {
+        let Job::Freeze { screens, .. } = &job else {
             panic!("派发口只发自绘冻结这一支：{job:?}");
         };
-        assert_eq!(displays.len(), 2, "两块屏都要点名");
+        assert_eq!(screens.len(), 2, "两块屏都要点名");
+        assert_eq!(
+            screens.iter().map(|s| s.display).collect::<Vec<_>>(),
+            [1, 2],
+            "序号顺序就是派发那一刻的枚举顺序，回信按它配对"
+        );
+        assert_eq!(
+            screens.iter().map(|s| s.id).collect::<Vec<_>>(),
+            [1, 2],
+            "每块屏的 `CGDirectDisplayID` 要跟着一起过去——进程内那条只认它，不认序号"
+        );
 
         // 主窗本来就收着（托盘那一档）也照样发得出：唤醒不分这一格（CHG-013 保留唤醒）。
         // 先让上一次取消落地——在飞时本来就该拒
