@@ -84,8 +84,10 @@
         "REQ-008"
       ],
       "repo": "ice-translator",
-      "status": "todo",
-      "code_refs": []
+      "status": "done",
+      "code_refs": [
+        "crates/ice-app/src/system/bar.rs"
+      ]
     },
     {
       "id": "T-007",

@@ -13,7 +13,8 @@ Spec-Hash: 9c090ac6fdbc794873ee558afeb645e4402e59dfd54afc21328d87e20f453d8d
   Code/Test: crates/ice-app/src/system/selection.rs, crates/ice-app/src/system/bar.rs, crates/ice-app/src/state.rs
 - [x] T-005 比例锁定：ToolState.aspect_lock: Option<f32>＋药丸一颗原创线稿锁按钮（两态，激活淡底用 from_white_alpha，不许再犯 D-48 实心白）；按下锁当前框实际宽高比、再按解除、新一轮复位、锁定不改当前尺寸；resize 增加锁定分支（锚角不动点保持、按锁定比例反推另一轴）；T-004 输入格在锁定时改宽反推高/改高反推宽（以最后编辑格为准）；无头断言锁 16:9 后拖角仍 16:9、解锁恢复自由、输入反推算术、越界夹取后比例保持 | ice-translator | REQ-006
   Code/Test: crates/ice-app/src/system/bar.rs
-- [ ] T-006 回归与形状核查同步：主药丸 12 颗/对勾最后/右缘贴选区/翻转不压选区/工具选区互斥（含 patch150 只有 Select 段可委托选框）逐条保持；无标注未选工具时遮罩与现状逐像素相同；pill.rs 与贴图药丸零改动；截图链/热键/认窗/复制保存对勾语义零改动；cargo test --workspace 全绿、clippy -D warnings、cargo tree 零新增 crate 名、不新增 config 键、./sdd scan 过 | ice-translator | REQ-007, REQ-001, REQ-002, REQ-003, REQ-005, REQ-006, REQ-008
+- [x] T-006 回归与形状核查同步：主药丸 12 颗/对勾最后/右缘贴选区/翻转不压选区/工具选区互斥（含 patch150 只有 Select 段可委托选框）逐条保持；无标注未选工具时遮罩与现状逐像素相同；pill.rs 与贴图药丸零改动；截图链/热键/认窗/复制保存对勾语义零改动；cargo test --workspace 全绿、clippy -D warnings、cargo tree 零新增 crate 名、不新增 config 键、./sdd scan 过 | ice-translator | REQ-007, REQ-001, REQ-002, REQ-003, REQ-005, REQ-006, REQ-008
+  Code/Test: crates/ice-app/src/system/bar.rs
 - [ ] T-007 文档回写与证据一次性留档：docs/06 加 W-17.1..W-17.4 真机走查项与无头用例口径、docs/07 登记本包改判（样式从全局共用改每工具各存、读数从只读文字改可输入宽高、新增比例锁与线样式能力，并注明承接 CHG-016 REQ-004 改样式那条路）；docs/ 在树指纹内，改完一次性重跑 check/record 全部 V-001..V-007，不留过期证据 | ice-translator | REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, REQ-008
 - [x] T-008 选框大小的两条即时交互：① 工具态按下先问八个把手（on_crop_handle，容差沿用 HANDLE_RADIUS），落在把手上整段交回选框状态机、复用同一扇 crop_moving 门，预览那一格加 !ts.crop_moving；② 滚轮数 Event::MouseWheel 事件（不用 smooth_scroll_delta），一格＝宽高各 ±1 像素、下限 20 像素，扩缩走 resize_keep_center（中心唯一固定点），方向取负＝向上放大；生效条件含不在拖框途中、文字输入未开、指针没压在药丸/浮层上；无头断言优先级与门、一格 1 像素、中心不漂、往返不积累误差、接线不许回到累计量 | ice-translator | REQ-008
   Code/Test: crates/ice-app/src/system/bar.rs
