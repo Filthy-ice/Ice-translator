@@ -250,7 +250,10 @@ impl Selection {
     }
 
     /// 拖动中。`press` 之后每帧都可以调，一次算一步。
-    pub fn drag(&mut self, field: &Field, to: Pos2) {
+    ///
+    /// `aspect`＝比例锁（REQ-006）：由调用方（`ToolState.aspect_lock`）传进来，
+    /// 这台状态机**自己不留一份**——两处各存迟早分岔成"锁了但拖起来没锁"。
+    pub fn drag(&mut self, field: &Field, to: Pos2, aspect: Option<f32>) {
         if !self.dragging {
             return;
         }
@@ -285,7 +288,12 @@ impl Selection {
             }
             Grab::Handle(index) => {
                 if let Some(rect) = self.rect {
-                    self.rect = Some(field.clamp(resize(rect, index, to)));
+                    let moved = resize(rect, index, to, aspect);
+                    // 夹屏之后比例可能被削掉一角：再**只往小里**收回来（放大就又出屏了）
+                    self.rect = Some(match aspect {
+                        Some(r) => shrink_to_ratio(field.clamp(moved), index, r),
+                        None => field.clamp(moved),
+                    });
                 }
             }
         }
@@ -298,9 +306,11 @@ impl Selection {
     /// - 在已有框上单击（点把手/点框内）→ 保持原框，`Ready`。
     ///
     /// **抬起在屏外也算一次正常松手**——拖出去松手是常态，判成取消等于让用户白拖一次。
-    pub fn release(&mut self, field: &Field, to: Pos2) -> Stage {
+    /// `aspect`＝比例锁，同 [`Selection::drag`]：**这里最后还有一次 drag**，漏了它
+    /// 就会"拖的时候守着比例、松手那一下歪掉"。
+    pub fn release(&mut self, field: &Field, to: Pos2, aspect: Option<f32>) -> Stage {
         self.dragging = false;
-        self.drag(field, to);
+        self.drag(field, to, aspect);
         if self.grab == Grab::Blank && !self.moved {
             self.rect = self.previous;
         }
@@ -368,7 +378,12 @@ impl Selection {
 }
 
 /// 改大小：把手 `index` 跟着点走，**与它相对的那个角**钉死不动。
-fn resize(rect: Rect, index: u8, to: Pos2) -> Rect {
+///
+/// `aspect`＝锁定的宽高比（REQ-006，`Some(宽/高)`）。给定时：先照旧算出用户拖到的那块，
+/// 再**以他拖得更狠的那根轴为准**、另一根按锁定比例反推——不是"两根都听用户的"（那样锁就没意义），
+/// 也不是"永远只听宽"（拖竖边时会觉得卡住）。锚的规则与不锁时一致：
+/// 角把手钉对角，边把手那根没动的轴**绕中心**长（免得框看着往一边跳）。
+fn resize(rect: Rect, index: u8, to: Pos2, aspect: Option<f32>) -> Rect {
     // 只推该动的那一两条边；**拖过对边就停住**（每根动的边都拿对面那条夹一下）。
     // 让它翻面会出两种读数相同、语义相反的东西：用户想放大，结果缩小，而框看起来还是"正常的一块"。
     let (mut x0, mut y0, mut x1, mut y1) = (rect.min.x, rect.min.y, rect.max.x, rect.max.y);
@@ -394,7 +409,115 @@ fn resize(rect: Rect, index: u8, to: Pos2) -> Rect {
         }
         _ => x0 = to.x.min(x1),
     }
-    Rect::from_min_max(pos2(x0, y0), pos2(x1, y1))
+    let free = Rect::from_min_max(pos2(x0, y0), pos2(x1, y1));
+    let Some(r) = aspect else {
+        return free;
+    };
+    let (w, h) = (free.width(), free.height());
+    if w <= 0.0 || h <= 0.0 {
+        // 退化成一条线：不锁，也别拿 0 去除比例（除出 inf/NaN 会一路带到夹取里）
+        return free;
+    }
+    let (nw, nh) = if w >= h * r { (w, w / r) } else { (h * r, h) };
+    anchor_rect(rect, index, nw, nh)
+}
+
+/// 按把手 `index` 的**锚规则**把 `w × h` 这个尺寸落回矩形：角把手钉住对角，
+/// 边把手沿自己不动的那根轴绕中心长。`resize` 的锁定分支与 `shrink_to_ratio` 共用它，
+/// 两处各写一遍迟早分岔成"拖的时候钉左上、缩回来的时候钉中心"。
+fn anchor_rect(rect: Rect, index: u8, w: f32, h: f32) -> Rect {
+    let (mut x0, mut y0, mut x1, mut y1) = (rect.min.x, rect.min.y, rect.max.x, rect.max.y);
+    let cx = (x0 + x1) / 2.0;
+    let cy = (y0 + y1) / 2.0;
+    match index {
+        0 => {
+            x0 = x1 - w;
+            y0 = y1 - h;
+        }
+        1 => {
+            x0 = cx - w / 2.0;
+            x1 = cx + w / 2.0;
+            y0 = y1 - h;
+        }
+        2 => {
+            x1 = x0 + w;
+            y0 = y1 - h;
+        }
+        3 => {
+            y0 = cy - h / 2.0;
+            y1 = cy + h / 2.0;
+            x1 = x0 + w;
+        }
+        4 => {
+            x1 = x0 + w;
+            y1 = y0 + h;
+        }
+        5 => {
+            x0 = cx - w / 2.0;
+            x1 = cx + w / 2.0;
+            y1 = y0 + h;
+        }
+        6 => {
+            x0 = x1 - w;
+            y1 = y0 + h;
+        }
+        _ => {
+            y0 = cy - h / 2.0;
+            y1 = cy + h / 2.0;
+            x0 = x1 - w;
+        }
+    }
+    Rect::from_min_max(pos2(x0.min(x1), y0.min(y1)), pos2(x0.max(x1), y0.max(y1)))
+}
+
+/// 夹过屏之后把比例**收回来**（REQ-006 的"越界夹取后比例保持"）：
+/// 只往小里缩，**绝不放大**——放大就又探出屏了，那才是真正的坑。
+/// 落角仍走 `anchor_rect`，与拖的时候同一套锚规则。
+fn shrink_to_ratio(rect: Rect, index: u8, r: f32) -> Rect {
+    let (w, h) = (rect.width(), rect.height());
+    if w <= 0.0 || h <= 0.0 || r <= 0.0 {
+        return rect;
+    }
+    let (nw, nh) = if w > h * r + 0.001 {
+        (h * r, h)
+    } else if h > w / r + 0.001 {
+        (w, w / r)
+    } else {
+        return rect;
+    };
+    let shrunk = anchor_rect(rect, index, nw, nh);
+    // 缩过头（浮点/极端比例）宁可原样，别把框弄没
+    if shrunk.width() <= 0.0 || shrunk.height() <= 0.0 {
+        rect
+    } else {
+        shrunk
+    }
+}
+
+/// 锁比例时**由一根轴反推另一根**：宽高输入格与滚轮共用这一支（两处各写就会一个守比例一个不守）。
+/// `by_width`＝这一帧改的是哪一格；`other`＝没被改那根的当前像素值（没锁时原样带过）。
+fn locked_pair(by_width: bool, value: f32, other: f32, aspect: Option<f32>) -> (f32, f32) {
+    match (by_width, aspect) {
+        (_, None) => {
+            if by_width {
+                (value, other)
+            } else {
+                (other, value)
+            }
+        }
+        (true, Some(r)) => (value, (value / r).max(1.0)),
+        (false, Some(r)) => ((value * r).max(1.0), value),
+    }
+}
+
+/// 锁按钮那一下：没锁 → 锁住**此刻**的实际宽高比；已锁 → 解除。
+/// **不改当前框的尺寸**（REQ-006）——锁是约束之后的操作，不是"现在就把框掰成 16:9"。
+fn toggle_aspect(current: Option<f32>, px: (f32, f32)) -> Option<f32> {
+    match current {
+        Some(_) => None,
+        None if px.1 > 0.0 => Some(px.0 / px.1),
+        None => None,
+    }
 }
 
 // 缝 `GAP`、翻上下 `BarSide`/`side()`、药丸矩形 `rect()`、两端留白 `SIDE_PAD`、颗间缝
@@ -513,9 +636,84 @@ fn bar_width(opts_in_bar: bool) -> f32 {
 /// 少一条缝就会有一件掉到第二行（药丸只有一行高）。
 const SIZE_CELL_W: f32 = 46.0;
 const SIZE_SEP_W: f32 = 14.0;
+/// 锁按钮那颗的槽宽（点）：与主药丸那排线稿颗同规格，看着是一"颗"而不是一块装饰。
+const LOCK_SLOT_W: f32 = 26.0;
 
+/// 读数条的宽（点）：**两格输入 ＋ 一枚「×」 ＋ 一颗锁按钮 ＋ 三条内部缝 ＋ 两端留白**。
+/// 这条算式与 `readout` 那一格的版式必须一一对上（颗数与缝数）——少一条缝就会有一件掉到
+/// 第二行，而它只有一行高，那时真机读法就是"锁按钮不见了"。
 fn readout_w() -> f32 {
-    2.0 * bar::SIDE_PAD + 2.0 * SIZE_CELL_W + SIZE_SEP_W + 2.0 * bar::BTN_GAP
+    2.0 * bar::SIDE_PAD + 2.0 * SIZE_CELL_W + SIZE_SEP_W + LOCK_SLOT_W + 3.0 * bar::BTN_GAP
+}
+
+/// 锁按钮的**原创线稿**（REQ-006 两态）：一颗锁体加一道锁梁。
+/// 锁定＝锁梁闭合扣在锁体上；解锁＝锁梁短一截并往右偏开（一眼看得出"没扣上"）。
+/// 激活态的底用 `from_white_alpha` 那一套淡白——**不许实心白**（D-48：真机拍到过
+/// "选中工具纯白什么都看不到"）；也不许拿字符当图标（D-5：出过显示成方块的缺陷）。
+/// 槽宽与主药丸那排线稿颗同规格，让它读起来是"一颗按钮"而不是浮条上的装饰。
+fn lock_button(ui: &mut egui::Ui, locked: bool) -> egui::Response {
+    let (id, rect) = ui.allocate_space(egui::vec2(LOCK_SLOT_W, ui.available_height()));
+    let response = ui.interact(
+        rect,
+        id.with("ice-selection.aspect-lock"),
+        egui::Sense::click(),
+    );
+    let ink = if response.hovered() || locked {
+        egui::Color32::WHITE
+    } else {
+        egui::Color32::from_rgb(0xC8, 0xCA, 0xCF)
+    };
+    let stroke = egui::Stroke::new(1.6, ink);
+    let painter = ui.painter();
+    if locked || response.hovered() {
+        let chip = egui::Rect::from_center_size(
+            rect.center(),
+            egui::vec2(rect.width() - 4.0, rect.height() - 6.0),
+        );
+        painter.rect_filled(
+            chip,
+            5.0,
+            egui::Color32::from_white_alpha(if locked { 40 } else { 18 }),
+        );
+    }
+    // 公共框：与那排线稿颗一样，所有笔画进同一个居中方框，垂直高度才齐
+    let box_rect = egui::Rect::from_center_size(rect.center(), egui::vec2(13.0, 15.0));
+    let (cx, top, bottom) = (box_rect.center().x, box_rect.min.y, box_rect.max.y);
+    let body_top = box_rect.min.y + box_rect.height() * 0.42;
+    // 锁体：圆角方框，占下半截
+    painter.rect_stroke(
+        egui::Rect::from_min_max(pos2(cx - 6.0, body_top), pos2(cx + 6.0, bottom - 1.0)),
+        2.0,
+        stroke,
+        egui::StrokeKind::Inside,
+    );
+    // 锁梁：左腿＋横梁＋右腿。解锁态右腿只到横梁一半、且整体往右偏开两像素（"没扣上"）
+    let shackle_right = if locked { cx + 4.0 } else { cx + 7.0 };
+    painter.line_segment(
+        [pos2(cx - 4.0, body_top), pos2(cx - 4.0, top + 1.0)],
+        stroke,
+    );
+    painter.line_segment(
+        [pos2(cx - 4.0, top + 1.0), pos2(shackle_right, top + 1.0)],
+        stroke,
+    );
+    let right_leg_bottom = if locked {
+        body_top
+    } else {
+        top + 1.0 + (body_top - top - 1.0) * 0.45
+    };
+    painter.line_segment(
+        [
+            pos2(shackle_right, top + 1.0),
+            pos2(shackle_right, right_leg_bottom),
+        ],
+        stroke,
+    );
+    response.on_hover_text(if locked {
+        "比例已锁定：拖角、输入宽高、滚轮都守这个比例（再点解除）"
+    } else {
+        "锁定当前框的宽高比"
+    })
 }
 
 /// 一格像素输入的身份。**绘制那一格与"esc 交回焦点"两处必须从这里取**——
@@ -976,6 +1174,10 @@ struct ToolState {
     /// 这两格里**有没有一格正拿着键盘焦点**：上一帧的状态，给上面那段键位用的门。
     /// 没这道门就会"在宽格里按回车 = 提交宽高 ＋ 同时确认并钉住"，一按两件事。
     size_focused: bool,
+    /// 比例锁（CHG-017 REQ-006）：`Some(宽/高)` = 锁住**按下那一刻**的实际比例。
+    /// 只约束之后的操作（拖把手、输入宽高、滚轮），**不改当前框的尺寸**；
+    /// 运行态，新一轮截图随 `ToolState::default` 回到 `None`，不进 config。
+    aspect_lock: Option<f32>,
 }
 
 /// 控制点抓取半径与画出的方块边长（点空间）：抓取比画的大一点，好按不准也抓得住。
@@ -1084,6 +1286,7 @@ impl Default for ToolState {
             size_w_text: String::new(),
             size_h_text: String::new(),
             size_focused: false,
+            aspect_lock: None,
         }
     }
 }
@@ -1769,13 +1972,13 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                 changed = true;
             } else if ui.input(|i| i.pointer.button_down(egui::PointerButton::Primary)) {
                 let before = next.rect;
-                next.drag(&field, here);
+                next.drag(&field, here, ts.aspect_lock);
                 changed = next.rect != before;
             }
             // 抬起只在"真的拖过"之后交给状态机：没进 Dragging 的抬起（药丸上那一下）不许去动框，
             // 它会把 `previous` 那份旧值当结果还回来。
             if released && next.dragging {
-                next.release(&field, here);
+                next.release(&field, here, ts.aspect_lock);
                 // 空白单击 = 要鼠标底下那扇窗（REQ-108，用户原话"单击就相当于对整个应用界面
                 // 一样的大小进行了截图"）。**认不出来就什么都不做**：`release` 已经把押着的旧框
                 // 还回来了，不许顺手清掉它，也不许猜一个全屏框交出去。
@@ -1988,7 +2191,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                 let to = clamp_pt(here);
                 if ts.crop_moving {
                     // 鼠标工具抓着选框：挪框/调大小逐帧走选区那台已被真机验证的状态机
-                    next.drag(&field, to);
+                    next.drag(&field, to, ts.aspect_lock);
                     changed = true;
                 } else if let (Some(sel), Some(cp)) = (ts.selected, ts.resize_cp) {
                     // 改形：手上那点换成物理像素，把 selected 对象的第 cp 个控制点拖过去
@@ -2030,7 +2233,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                 ts.resize_cp = None;
                 ts.moving = None;
                 if cropping {
-                    next.release(&field, here);
+                    next.release(&field, here, ts.aspect_lock);
                     changed = true;
                 } else if grabbed {
                     // 位置/形状已在拖拽中逐帧改完，这里不重复动对象列表。
@@ -2187,7 +2390,13 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         {
             if let Some(rect) = next.rect.filter(|rect| rect.contains(here)) {
                 if let Some(px) = field.to_pixels(rect) {
-                    let (w_px, h_px) = wheel_step_px((px.w, px.h), notches);
+                    let (w_px, raw_h) = wheel_step_px((px.w, px.h), notches);
+                    // 锁比例时滚轮也不能把比例滚歪：一格两轴各 +1 像素会让比例慢慢漂，
+                    // 这里以**宽**为准反推高（与输入格同一支 locked_pair，不各写一份）。
+                    let h_px = match ts.aspect_lock {
+                        Some(r) => (w_px / r).max(MIN_CROP_PX),
+                        None => raw_h,
+                    };
                     let zoomed = resize_keep_center(rect, w_px, h_px, field);
                     if zoomed != rect {
                         next.rect = Some(zoomed);
@@ -2467,7 +2676,8 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
             // 贴在**选区左上角**，不再挂在药丸末段——位置由 `bar::readout_rect` 一处算，
             // 生效/校验/回填仍走 `size_cell` 那一支，三条护栏（回车、command+c、esc）一字不动。
             if let (Some(ro), Some((now_w, now_h))) = (readout, next.size_px(&field)) {
-                let mut typed: Option<(f32, f32)> = None;
+                // 这一帧被改的是哪一根轴（true=宽）：锁比例时要按这根反推另一根。
+                let mut typed: Option<(bool, f32)> = None;
                 egui::Area::new(Id::NULL.with("ice-selection.size-readout"))
                     .fixed_pos(ro.min + egui::vec2(bar::SIDE_PAD, 0.0))
                     .order(egui::Order::Foreground)
@@ -2491,7 +2701,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                                         field.px.x,
                                         &mut ts.size_focused,
                                     ) {
-                                        typed = Some((w, now_h));
+                                        typed = Some((true, w));
                                     }
                                     // 中间的「×」占定宽，不参与任何计算：给眼睛看的分隔
                                     let sep = ui.allocate_space(egui::vec2(SIZE_SEP_W, 0.0)).1;
@@ -2511,14 +2721,23 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                                         field.px.y,
                                         &mut ts.size_focused,
                                     ) {
-                                        let w = typed.map_or(now_w, |v| v.0);
-                                        typed = Some((w, h));
+                                        typed = Some((false, h));
+                                    }
+                                    // 锁按钮（REQ-006）：锁住**此刻**的比例，不改当前框的尺寸；
+                                    // 再按一下解除。原创线稿、不用字符（D-5 那族前科）。
+                                    if lock_button(ui, ts.aspect_lock.is_some()).clicked() {
+                                        ts.aspect_lock =
+                                            toggle_aspect(ts.aspect_lock, (now_w, now_h));
                                     }
                                 });
                             },
                         );
                     });
-                if let Some((w, h)) = typed {
+                if let Some((by_width, value)) = typed {
+                    // 锁着就以这一根轴反推另一根（同一支 `locked_pair`，滚轮也走它）；
+                    // 没锁就是"这根听你的、那根保持原样"。
+                    let other = if by_width { now_h } else { now_w };
+                    let (w, h) = locked_pair(by_width, value, other, ts.aspect_lock);
                     if let Some(rect) = next.rect {
                         let sized = resize_keep_center(rect, w, h, field);
                         if next.rect != Some(sized) {
@@ -3016,8 +3235,8 @@ mod tests {
     fn drag_all_the_way(field: &Field, from: Pos2, to: Pos2) -> Selection {
         let mut sel = Selection::fresh();
         sel.press(field, from, HANDLE_RADIUS);
-        sel.drag(field, to);
-        sel.release(field, to);
+        sel.drag(field, to, None);
+        sel.release(field, to, None);
         sel
     }
 
@@ -3085,8 +3304,8 @@ mod tests {
             sel.press(&field, pos2(300.0, 200.0), HANDLE_RADIUS),
             Grab::Handle(4)
         );
-        sel.drag(&field, pos2(360.0, 260.0));
-        sel.release(&field, pos2(360.0, 260.0));
+        sel.drag(&field, pos2(360.0, 260.0), None);
+        sel.release(&field, pos2(360.0, 260.0), None);
         assert_eq!(
             sel.rect,
             Some(Rect::from_min_max(pos2(100.0, 100.0), pos2(360.0, 260.0)))
@@ -3102,7 +3321,7 @@ mod tests {
             sel.press(&field, pos2(200.0, 100.0), HANDLE_RADIUS),
             Grab::Handle(1)
         );
-        sel.drag(&field, pos2(233.0, 60.0));
+        sel.drag(&field, pos2(233.0, 60.0), None);
         assert_eq!(
             sel.rect,
             Some(Rect::from_min_max(pos2(100.0, 60.0), pos2(300.0, 200.0)))
@@ -3123,7 +3342,7 @@ mod tests {
             sel.press(&field, pos2(1850.0, 1030.0), HANDLE_RADIUS),
             Grab::Inside
         );
-        sel.drag(&field, pos2(2400.0, 2400.0));
+        sel.drag(&field, pos2(2400.0, 2400.0), None);
         let rect = sel.rect.expect("还在拖");
         assert_eq!(rect.size(), base.size(), "移动不许改尺寸");
         assert_eq!(
@@ -3151,23 +3370,27 @@ mod tests {
 
         // 连拖三帧（真机就是每帧一步）：每一步框左上角都该等于 鼠标 − 固定偏移
         for to in [pos2(260.0, 190.0), pos2(350.0, 260.0), pos2(400.0, 300.0)] {
-            sel.drag(&field, to);
+            sel.drag(&field, to, None);
             let rect = sel.rect.expect("还在拖");
             assert_eq!(rect.size(), base.size(), "移动不许改尺寸");
             assert_eq!(rect.min, to - offset, "按下那一点必须一直贴在鼠标下");
         }
 
         // 推到屏缘夹住，再拖回来：绝对位移算法要把抓取点原样还回来，不许漂
-        sel.drag(&field, pos2(1900.0, 1060.0));
+        sel.drag(&field, pos2(1900.0, 1060.0), None);
         assert_eq!(sel.rect.unwrap().max, pos2(1920.0, 1080.0), "夹在屏角");
-        sel.drag(&field, pos2(400.0, 300.0));
+        sel.drag(&field, pos2(400.0, 300.0), None);
         assert_eq!(
             sel.rect.unwrap().min,
             pos2(400.0, 300.0) - offset,
             "从屏缘拖回来，抓取点仍贴在鼠标下"
         );
 
-        assert_eq!(sel.release(&field, pos2(400.0, 300.0)), Stage::Ready);
+        assert_eq!(
+            sel.release(&field, pos2(400.0, 300.0), None),
+            Stage::Ready,
+            "从屏缘拖回来，抓取点仍贴在鼠标下"
+        );
         assert_eq!(sel.rect.unwrap().min, pos2(400.0, 300.0) - offset);
         assert_eq!(sel.rect.unwrap().size(), base.size());
     }
@@ -3233,7 +3456,7 @@ mod tests {
             sel.rect.is_some_and(|rect| rect.width() <= 0.0),
             "按下那一帧手上只有一个零尺寸的点"
         );
-        sel.release(&field, at);
+        sel.release(&field, at, None);
         assert!(sel.clicked(), "没拖过就是单击");
         assert!(
             sel.rect.is_none(),
@@ -3264,7 +3487,7 @@ mod tests {
             ..Selection::default()
         };
         sel.press(&field, pos2(800.0, 700.0), HANDLE_RADIUS);
-        sel.release(&field, pos2(801.0, 701.0));
+        sel.release(&field, pos2(801.0, 701.0), None);
         assert!(sel.clicked(), "没挪动就是单击，调用方要拿它去认窗");
         assert_eq!(sel.rect, Some(base), "旧框要原样回来");
     }
@@ -3280,8 +3503,8 @@ mod tests {
             ..Selection::default()
         };
         sel.press(&field, pos2(800.0, 700.0), HANDLE_RADIUS);
-        sel.drag(&field, pos2(900.0, 800.0));
-        sel.release(&field, pos2(900.0, 800.0));
+        sel.drag(&field, pos2(900.0, 800.0), None);
+        sel.release(&field, pos2(900.0, 800.0), None);
         assert!(!sel.clicked());
         assert_eq!(
             sel.rect,
@@ -4098,9 +4321,10 @@ mod tests {
             "改完之后读数与那块框同源"
         );
         // 读数条是全定宽算式：两格 ＋ 一枚分隔 ＋ 两条内部缝 ＋ 两端留白
+        // 与摆放它的版式一一对应：两格 ＋ 一枚「×」 ＋ 一颗锁按钮 ＋ 三条缝 ＋ 两端留白
         assert_eq!(
             readout_w(),
-            2.0 * bar::SIDE_PAD + 2.0 * SIZE_CELL_W + SIZE_SEP_W + 2.0 * bar::BTN_GAP
+            2.0 * bar::SIDE_PAD + 2.0 * SIZE_CELL_W + SIZE_SEP_W + LOCK_SLOT_W + 3.0 * bar::BTN_GAP
         );
         // 量不出像素（屏比例不可信）就**没有这条**，而不是给一条 0 宽的浮条占着命中区
         let unscaled = Field::new(field.bounds, Vec2::ZERO);
@@ -4240,6 +4464,162 @@ mod tests {
         assert!(
             body.matches("ts.size_focused = false;").count() >= 2,
             "焦点门每帧清一次（画药丸前）＋ esc 那一层各一次"
+        );
+    }
+
+    /// 比例锁（REQ-006）：**拖角必须守住锁定的比例**，锚角一动不动；再按一下解除后恢复自由。
+    /// 这里钉的是"以用户拖得更狠的那根轴为准"这条规则——两根都听用户的等于没锁，
+    /// 永远只听宽会在拖竖边时像卡住。
+    #[test]
+    fn a_locked_corner_drag_keeps_the_ratio_and_the_anchor() {
+        let rect = Rect::from_min_max(pos2(100.0, 100.0), pos2(500.0, 325.0)); // 16:10
+        let lock = Some(16.0 / 10.0);
+        // 往右下角方向拖一大截（横向拖得比纵向狠）：高必须被反推，宽听用户的
+        let out = resize(rect, 4, pos2(900.0, 800.0), lock);
+        assert_eq!(out.min, rect.min, "对角（左上）钉死不动");
+        assert!(
+            (out.width() / out.height() - 16.0 / 10.0).abs() < 0.001,
+            "比例歪了：{:?}",
+            out.size()
+        );
+        assert!(
+            out.width() > rect.width() && out.height() > rect.height(),
+            "整体在放大"
+        );
+        // 竖着拖得狠：反过来由高定尺寸
+        let tall = resize(rect, 4, pos2(520.0, 900.0), lock);
+        assert!(
+            (tall.width() / tall.height() - 16.0 / 10.0).abs() < 0.001,
+            "比例该由拖得更狠的那根轴定：{:?}",
+            tall.size()
+        );
+        assert_eq!(tall.min, rect.min);
+        // 不锁：恢复自由（同一处拖动出来的就是鼠标那个点）
+        let free = resize(rect, 4, pos2(900.0, 800.0), None);
+        assert_eq!((free.max.x, free.max.y), (900.0, 800.0), "没锁就该跟手");
+    }
+
+    /// 边把手（只动一根轴的那种）在锁定下沿**不动的那根轴绕中心**长——
+    /// 绕中心是为了框不往一边跳；钉对角那条规则在这儿用不上（没有角当锚）。
+    #[test]
+    fn a_locked_edge_drag_grows_symmetrically_across_the_other_axis() {
+        let rect = Rect::from_min_max(pos2(100.0, 100.0), pos2(500.0, 300.0)); // 2:1
+        let lock = Some(2.0);
+        // 拖右把手往外：宽跟手，高绕原中心长
+        let out = resize(rect, 3, pos2(700.0, 300.0), lock);
+        assert_eq!(out.width(), 600.0, "宽该跟到鼠标（700 − 100）");
+        assert_eq!(out.height(), 300.0, "高按 2:1 反推");
+        assert_eq!(
+            out.center().y,
+            rect.center().y,
+            "另一根轴绕中心，框不许往下跳"
+        );
+        assert_eq!(out.min.x, rect.min.x, "左边这侧仍钉住");
+    }
+
+    /// 夹过屏之后比例**必须还是那个比例**（REQ-006 的"越界夹取后比例保持"）。
+    /// 只许往小里收：放大就又探出屏了，那是比"比例歪一点"更坏的坑。
+    #[test]
+    fn clamping_at_the_screen_edge_shrinks_back_to_the_ratio() {
+        let field = main_screen();
+        let lock = Some(16.0 / 9.0);
+        let mut sel = Selection::from_rect(
+            &field,
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(960.0, 540.0)),
+        );
+        // 抓右下角把手，一路拖到屏外（拖出来的那块会被夹到屏角，比例就歪了）
+        sel.press(&field, handle_center(sel.rect.unwrap(), 4), HANDLE_RADIUS);
+        sel.drag(&field, pos2(9_999.0, 9_999.0), lock);
+        let out = sel.rect.expect("拖出来了");
+        assert!(
+            field.bounds.contains(out.max),
+            "不许探出屏：{:?} 对 {:?}",
+            out.max,
+            field.bounds.max
+        );
+        assert!(
+            (out.width() / out.height() - 16.0 / 9.0).abs() < 0.01,
+            "夹过屏之后比例该收回来，实际 {:?}",
+            out.size()
+        );
+        sel.release(&field, pos2(9_999.0, 9_999.0), lock);
+        let ended = sel.rect.expect("松手仍是那块");
+        assert!(
+            (ended.width() / ended.height() - 16.0 / 9.0).abs() < 0.01,
+            "松手那一下不许把比例弄歪：松手后 {:?}",
+            ended.size()
+        );
+    }
+
+    /// 输入格与滚轮在锁定下**由一根轴反推另一根**（同一支 `locked_pair`，两处不许各写一份）。
+    /// 没锁就是"这根听你的、那根保持原样"。
+    #[test]
+    fn typing_or_scrolling_one_axis_derives_the_other_under_lock() {
+        let r = 16.0 / 9.0;
+        // 锁着：改宽 1600 → 高 900
+        assert_eq!(locked_pair(true, 1600.0, 500.0, Some(r)), (1600.0, 900.0));
+        // 锁着：改高 900 → 宽 1600
+        let (w, h) = locked_pair(false, 900.0, 1234.0, Some(r));
+        assert!(
+            (w - 1600.0).abs() < 0.001 && (h - 900.0).abs() < 0.001,
+            "{w} × {h}"
+        );
+        // 没锁：另一根原样带过（这就是 REQ-005 的"只改一根"）
+        assert_eq!(locked_pair(true, 1600.0, 500.0, None), (1600.0, 500.0));
+        assert_eq!(locked_pair(false, 900.0, 1234.0, None), (1234.0, 900.0));
+        // 极窄比例反推也不许给出 0 或负（后面除一下就成 NaN，一路带到夹取里就是"框不见了"）
+        let (w2, h2) = locked_pair(true, 1.0, 900.0, Some(200.0));
+        assert!(w2 >= 1.0 && h2 >= 1.0, "{w2} × {h2}");
+    }
+
+    /// 锁按钮那一下**只切锁、不改当前框的尺寸**（REQ-006 原话），且新一轮截图回到未锁定。
+    #[test]
+    fn the_lock_button_toggles_without_touching_the_box() {
+        // 没锁 → 锁住此刻的实际比例（1600×900 就是 16:9）
+        let locked = toggle_aspect(None, (1600.0, 900.0));
+        assert!(locked.is_some(), "按下该锁上");
+        assert!(
+            (locked.unwrap() - 16.0 / 9.0).abs() < 1e-6,
+            "锁的必须是此刻的比例"
+        );
+        // 已锁 → 解除
+        assert_eq!(toggle_aspect(locked, (1600.0, 900.0)), None);
+        // 退化（高度 0，还没框出东西）不许锁出个 inf/NaN
+        assert_eq!(toggle_aspect(None, (500.0, 0.0)), None);
+        // 默认未锁；`ToolState` 每轮新建 ⇒ 新一轮截图自动复位
+        assert_eq!(ToolState::default().aspect_lock, None);
+    }
+
+    /// 形状核查：锁按钮那颗不许拿字符当图标（D-5 那族）、激活底不许实心白（D-48 那族），
+    /// 而且拖框那两条出口（drag / release）**都必须**带上比例锁——
+    /// 漏了 release 就会"拖的时候好好的、松手那一下歪掉"。
+    #[test]
+    fn the_lock_is_wired_into_both_the_drag_and_the_release() {
+        let body = crate::system::implementation_lines(include_str!("selection.rs"));
+        assert!(
+            body.contains("next.drag(&field, here, ts.aspect_lock);")
+                && body.contains("next.drag(&field, to, ts.aspect_lock);"),
+            "两条拖框出口都要带上锁"
+        );
+        assert_eq!(
+            body.matches("next.release(&field, here, ts.aspect_lock);")
+                .count(),
+            2,
+            "两条松手出口都要带上锁（release 内部还有一次 drag）"
+        );
+        assert!(
+            body.contains("egui::Color32::from_white_alpha(if locked { 40 } else { 18 })"),
+            "锁上的那一格用淡白底，不许实心白（D-48）"
+        );
+        assert!(
+            body.contains("lock_button(ui, ts.aspect_lock.is_some())")
+                && !body.contains("ui.button(\"锁\""),
+            "锁按钮是线稿那颗，不是中文按钮"
+        );
+        // 滚轮在锁定下也不许把比例滚歪
+        assert!(
+            body.contains("match ts.aspect_lock {\n                        Some(r) => (w_px / r).max(MIN_CROP_PX),"),
+            "滚轮要以一根轴反推另一根，不许两轴各加一格让比例慢慢漂"
         );
     }
 
@@ -4592,11 +4972,17 @@ mod tests {
                 .is_some_and(|n| n.starts_with(call))
         };
         assert!(
-            gated_next_line("if ts.crop_moving {", "next.drag(&field, to);"),
+            gated_next_line(
+                "if ts.crop_moving {",
+                "next.drag(&field, to, ts.aspect_lock);"
+            ),
             "选框拖动必须紧跟在 crop_moving 门后（门掉了＝绘制工具也会挪框）"
         );
         assert!(
-            gated_next_line("if cropping {", "next.release(&field, here);"),
+            gated_next_line(
+                "if cropping {",
+                "next.release(&field, here, ts.aspect_lock);"
+            ),
             "选框松手必须紧跟在 cropping 门后"
         );
         assert_eq!(

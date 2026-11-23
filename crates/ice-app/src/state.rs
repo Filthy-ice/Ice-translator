@@ -2600,8 +2600,8 @@ mod tests {
         let field = st.capture.as_ref().unwrap().field().unwrap();
         let mut sel = crate::system::selection::Selection::fresh();
         sel.press(&field, Pos2::new(10.0, 10.0), 10.0);
-        sel.drag(&field, Pos2::new(90.0, 70.0));
-        sel.release(&field, Pos2::new(90.0, 70.0));
+        sel.drag(&field, Pos2::new(90.0, 70.0), None);
+        sel.release(&field, Pos2::new(90.0, 70.0), None);
         st.apply_selection(0, sel);
         assert_eq!(st.capture.as_ref().unwrap().screen, 0);
         assert_eq!(
@@ -2661,8 +2661,8 @@ mod tests {
         );
         let mut sel = crate::system::selection::Selection::fresh();
         sel.press(&field, Pos2::new(100.0, 100.0), 10.0);
-        sel.drag(&field, Pos2::new(300.0, 250.0));
-        sel.release(&field, Pos2::new(300.0, 250.0));
+        sel.drag(&field, Pos2::new(300.0, 250.0), None);
+        sel.release(&field, Pos2::new(300.0, 250.0), None);
         st.apply_selection(0, sel);
         let label = st.capture.as_ref().unwrap().sel.size_px(&field);
         let cut = st.crop_selection(None).expect("该裁得出来");
@@ -2693,8 +2693,8 @@ mod tests {
         let field = st.capture.as_ref().unwrap().field().unwrap();
         let mut sel = crate::system::selection::Selection::fresh();
         sel.press(&field, Pos2::new(100.0, 100.0), 10.0);
-        sel.drag(&field, Pos2::new(300.0, 250.0));
-        sel.release(&field, Pos2::new(300.0, 250.0));
+        sel.drag(&field, Pos2::new(300.0, 250.0), None);
+        sel.release(&field, Pos2::new(300.0, 250.0), None);
         st.apply_selection(0, sel);
         // 选区物理像素 = (200,200)..(600,500)。层里画两道：一道在选区内、一道在选区外
         let mut layer = crate::system::annotate::Layer::new(3840, 2160);
@@ -2737,8 +2737,8 @@ mod tests {
         let field = st.capture.as_ref().unwrap().field().unwrap();
         let mut sel = crate::system::selection::Selection::fresh();
         sel.press(&field, Pos2::new(100.0, 100.0), 10.0);
-        sel.drag(&field, Pos2::new(300.0, 250.0));
-        sel.release(&field, Pos2::new(300.0, 250.0));
+        sel.drag(&field, Pos2::new(300.0, 250.0), None);
+        sel.release(&field, Pos2::new(300.0, 250.0), None);
         st.apply_selection(0, sel);
         let mut objects = crate::system::annotate::ObjectList::new();
         objects.push(crate::system::annotate::AnnoObject {
