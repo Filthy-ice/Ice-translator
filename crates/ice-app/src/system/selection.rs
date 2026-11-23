@@ -676,11 +676,14 @@ fn readout_w() -> f32 {
     2.0 * bar::SIDE_PAD + 2.0 * SIZE_CELL_W + SIZE_SEP_W + LOCK_SLOT_W + 3.0 * bar::BTN_GAP
 }
 
-/// 锁按钮的**原创线稿**（REQ-006 两态）：一颗锁体加一道锁梁。
-/// 锁定＝锁梁闭合扣在锁体上；解锁＝锁梁短一截并往右偏开（一眼看得出"没扣上"）。
-/// 激活态的底用 `from_white_alpha` 那一套淡白——**不许实心白**（D-48：真机拍到过
-/// "选中工具纯白什么都看不到"）；也不许拿字符当图标（D-5：出过显示成方块的缺陷）。
-/// 槽宽与主药丸那排线稿颗同规格，让它读起来是"一颗按钮"而不是浮条上的装饰。
+/// 锁按钮的**原创线稿**（REQ-006 两态）：一块锁体 ＋ 一道贝塞尔拱 ＋ 一颗钥匙孔。
+///
+/// 上一版是"方框加三段直线"，用户 2026-11-23 一句"锁定的按钮也好丑"——直角折线拼的
+/// 锁梁看着像门框。改成贝塞尔拱（两腿垂直、顶部圆过去），锁体与那排线稿颗共用同一套
+/// 居中框（一排高度才齐），中间点一颗钥匙孔。
+/// 解锁态：整拱往右偏、右腿悬空三像素（"没扣上"）——靠形状区分，不靠颜色。
+/// 激活底仍是 `from_white_alpha` 那一套淡白，**不许实心白**（D-48 真机拍到过
+/// "选中工具纯白什么都看不到"）；也不许拿字符当图标（D-5 出过显示成方块的缺陷）。
 fn lock_button(ui: &mut egui::Ui, locked: bool) -> egui::Response {
     let (id, rect) = ui.allocate_space(egui::vec2(LOCK_SLOT_W, ui.available_height()));
     let response = ui.interact(
@@ -691,7 +694,7 @@ fn lock_button(ui: &mut egui::Ui, locked: bool) -> egui::Response {
     let ink = if response.hovered() || locked {
         egui::Color32::WHITE
     } else {
-        egui::Color32::from_rgb(0xC8, 0xCA, 0xCF)
+        CELL_INK
     };
     let stroke = egui::Stroke::new(1.6, ink);
     let painter = ui.painter();
@@ -706,39 +709,31 @@ fn lock_button(ui: &mut egui::Ui, locked: bool) -> egui::Response {
             egui::Color32::from_white_alpha(if locked { 40 } else { 18 }),
         );
     }
-    // 公共框：与那排线稿颗一样，所有笔画进同一个居中方框，垂直高度才齐
-    let box_rect = egui::Rect::from_center_size(rect.center(), egui::vec2(13.0, 15.0));
-    let (cx, top, bottom) = (box_rect.center().x, box_rect.min.y, box_rect.max.y);
-    let body_top = box_rect.min.y + box_rect.height() * 0.42;
-    // 锁体：圆角方框，占下半截
-    painter.rect_stroke(
-        egui::Rect::from_min_max(pos2(cx - 6.0, body_top), pos2(cx + 6.0, bottom - 1.0)),
-        2.0,
-        stroke,
-        egui::StrokeKind::Inside,
-    );
-    // 锁梁：左腿＋横梁＋右腿。解锁态右腿只到横梁一半、且整体往右偏开两像素（"没扣上"）
-    let shackle_right = if locked { cx + 4.0 } else { cx + 7.0 };
-    painter.line_segment(
-        [pos2(cx - 4.0, body_top), pos2(cx - 4.0, top + 1.0)],
-        stroke,
-    );
-    painter.line_segment(
-        [pos2(cx - 4.0, top + 1.0), pos2(shackle_right, top + 1.0)],
-        stroke,
-    );
-    let right_leg_bottom = if locked {
-        body_top
+    // 公共框：与那排线稿颗一样，所有笔画进同一个居中框
+    let cbox = egui::Rect::from_center_size(rect.center(), egui::vec2(15.0, 15.0));
+    let cx = cbox.center().x;
+    let body =
+        egui::Rect::from_min_max(pos2(cx - 6.0, cbox.min.y + 7.0), pos2(cx + 6.0, cbox.max.y));
+    painter.rect_stroke(body, 2.0, stroke, egui::StrokeKind::Inside);
+    painter.circle_filled(pos2(cx, body.center().y + 0.5), 1.4, ink);
+    // 锁梁：贝塞尔拱。锁上＝两腿都落到锁体上沿；解锁＝整拱右移、右腿悬空
+    let (left_leg, right_leg) = if locked {
+        (pos2(cx - 4.0, body.min.y), pos2(cx + 4.0, body.min.y))
     } else {
-        top + 1.0 + (body_top - top - 1.0) * 0.45
+        (pos2(cx - 4.5, body.min.y), pos2(cx + 5.5, body.min.y - 3.0))
     };
-    painter.line_segment(
+    let lift = body.min.y - 6.5;
+    painter.add(egui::epaint::CubicBezierShape::from_points_stroke(
         [
-            pos2(shackle_right, top + 1.0),
-            pos2(shackle_right, right_leg_bottom),
+            left_leg,
+            pos2(left_leg.x, lift),
+            pos2(right_leg.x, lift),
+            right_leg,
         ],
+        false,
+        egui::Color32::TRANSPARENT,
         stroke,
-    );
+    ));
     response.on_hover_text(if locked {
         "比例已锁定：拖角、输入宽高、滚轮都守这个比例（再点解除）"
     } else {
@@ -764,6 +759,17 @@ fn parse_size_cell(text: &str, max_px: f32) -> Option<f32> {
     }
 }
 
+/// 浮条上那两格的墨色、底色与描边。**全部写死，不跟应用深浅色主题**。
+///
+/// 药丸与浮条是浮在桌面上的东西，底色从来是写死的那一份深色（见 [`BAR_BG`]，`pill.rs`
+/// 里也明写"不跟应用深浅色主题走"）。上一版只套了下拉那层暗色 visuals，而 TextEdit 的
+/// 字色走的是 `widgets.noninteractive.fg_stroke`——那份我没改，于是浅色主题下
+/// **深底配深字**：用户 2026-11-23 拍图"像素的字完全看不到"，切到深色主题又自己出来了。
+/// 那正是"跟着主题走"的症状，不是口味问题，所以这里把字色、底、描边三样都钉死。
+const CELL_INK: egui::Color32 = egui::Color32::from_rgb(0xC8, 0xCA, 0xCF);
+const CELL_BG: egui::Color32 = egui::Color32::from_rgba_premultiplied(48, 48, 52, 235);
+const CELL_EDGE: egui::Color32 = egui::Color32::from_gray(110);
+
 /// 一格像素输入（宽或高）。返回 `Some(像素值)` 表示**这一帧这一格提交了**
 /// （提交时机＝回车或失焦，点别处/切工具都算失焦）。
 ///
@@ -779,10 +785,20 @@ fn size_cell(
     max_px: f32,
     focused_out: &mut bool,
 ) -> Option<f32> {
+    // 宽 = 文字区 34 ＋ 左右内边距各 6 = 定宽 SIZE_CELL_W，与 `readout_w` 的算式对上。
+    // 数字用等宽字体：一位变两位时格子不跳宽。
     let response = egui::TextEdit::singleline(text)
         .id(size_cell_id(salt, display))
         .desired_width(SIZE_CELL_W - 12.0)
-        .margin(egui::vec2(6.0, 3.0))
+        .text_color(CELL_INK)
+        .font(egui::TextStyle::Monospace)
+        .frame(
+            egui::Frame::new()
+                .fill(CELL_BG)
+                .stroke(egui::Stroke::new(1.0, CELL_EDGE))
+                .corner_radius(6.0)
+                .inner_margin(egui::Margin::symmetric(6, 3)),
+        )
         .show(ui)
         .response;
     let focused = response.has_focus();
@@ -1022,6 +1038,13 @@ pub enum Tool {
     /// 橡皮（按像素擦痕迹）
     Eraser,
 }
+
+/// 橡皮线稿的四个角（在图标公共框里的 0..1 比例，顺时针：右上→右→左下→左）。
+/// **长边必须是短边的两倍多**——四个点几乎等距就画成了菱形，那是"扁扁的一块"的来源。
+/// 判据见 `the_eraser_glyph_is_a_long_block_not_a_rhombus`。
+const ERASER_CORNERS: [(f32, f32); 4] = [(0.81, 0.17), (0.95, 0.48), (0.19, 0.83), (0.05, 0.52)];
+/// 橡皮头那条分界线的两端（同框比例）：把靠擦痕那一小截填实。
+const ERASER_HEAD: [(f32, f32); 2] = [(0.39, 0.72), (0.24, 0.41)];
 
 /// 药丸颗 → 它激活的工具；确认三颗不是工具，返回 None。
 fn tool_of(icon: BarIcon) -> Option<Tool> {
@@ -2994,19 +3017,24 @@ fn icon_button(ui: &mut egui::Ui, icon: BarIcon, active: bool) -> egui::Response
             painter.rect_stroke(cell(0.0, 1.0), 0.0, stroke, egui::StrokeKind::Inside);
         }
         BarIcon::Eraser => {
-            // 橡皮线稿：斜放一块 + 分出橡皮头（填实）+ 底下一条横线（画进公共框，同高）。
-            let (a, b, c, d) = (p(0.10, 0.52), p(0.52, 0.80), p(0.88, 0.42), p(0.46, 0.14));
-            let (q1, q2) = (p(0.60, 0.24), p(0.24, 0.60));
-            // 橡皮头（a-d 那一端）填实 + 描边——只占靠尖端一小截，白色笔身更长
-            painter.add(egui::Shape::convex_polygon(vec![a, d, q1, q2], ink, stroke));
-            // 整块橡皮轮廓
+            // 橡皮线稿：一块**斜放的长方形**（长边≈短边的 2.5 倍），靠擦痕那一端填实当橡皮头，
+            // 下沿只留一短条擦痕。坐标全在 `ERASER_CORNERS` 里，长宽比由测试钉住——
+            // 上一版四个点几乎等距，画出来是个菱形，用户 2026-11-23 说"橡皮擦的按钮有点扁扁的"。
+            let [q0, q1, q2, q3] = ERASER_CORNERS.map(|(fx, fy)| p(fx, fy));
+            let [e0, e1] = ERASER_HEAD.map(|(fx, fy)| p(fx, fy));
             painter.add(egui::Shape::convex_polygon(
-                vec![a, b, c, d],
+                vec![q0, q1, q2, q3],
                 egui::Color32::TRANSPARENT,
                 stroke,
             ));
-            // 底下那条横线
-            painter.line_segment([p(0.08, 0.90), p(0.72, 0.90)], stroke);
+            // 橡皮头那一小截填实（贴着擦痕的那一端）
+            painter.add(egui::Shape::convex_polygon(
+                vec![q3, q2, e0, e1],
+                ink,
+                stroke,
+            ));
+            // 擦痕只留一短条：横贯整颗会把重心压低，看着更扁
+            painter.line_segment([p(0.10, 0.94), p(0.50, 0.94)], stroke);
         }
         BarIcon::Check => {
             // 两段线，短的那段从左边起头——和 某截图工具 那颗对勾同一个读法（画进公共框）。
@@ -4756,6 +4784,31 @@ mod tests {
                 "遮罩实现段出现了配置读写的影子：{banned}"
             );
         }
+    }
+
+    /// 橡皮的线稿必须是**一块斜放的长方形**，不是菱形：长边至少是短边的两倍。
+    /// 这条不是审美洁癖——四个点几乎等距时画出来就是个菱形，任何尺寸都读不出"橡皮"，
+    /// 用户 2026-11-23 的读法是"扁扁的"。判据直接算常量表里的边长。
+    #[test]
+    fn the_eraser_glyph_is_a_long_block_not_a_rhombus() {
+        let c = ERASER_CORNERS;
+        let side =
+            |a: (f32, f32), b: (f32, f32)| ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
+        let long = side(c[1], c[2]).max(side(c[3], c[0]));
+        let short = side(c[0], c[1]).max(side(c[2], c[3]));
+        assert!(
+            long / short >= 2.0,
+            "橡皮该是长条块：长 {:.2} 短 {:.2}（比值 {:.2}）",
+            long,
+            short,
+            long / short
+        );
+        // 橡皮头那条分界不许斜穿整块（那样填色会变成半个块，读不出"头"）
+        let head = side(ERASER_HEAD[0], ERASER_HEAD[1]);
+        assert!(
+            head <= short * 1.6,
+            "橡皮头分界线太长：{head:.2} 对短边 {short:.2}"
+        );
     }
 
     /// 代码形状：**任何工具按下都先问八个把手**，拖把手那一格不许同时预览一支新笔迹；
