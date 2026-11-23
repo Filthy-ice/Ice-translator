@@ -1,5 +1,9 @@
 {
-  "baseline": null,
+  "baseline": {
+    "change": "CHG-019",
+    "version": "v0.1",
+    "spec_hash": "cf23062b48ff532245ab2a7910a089f873c14f943bbacd029f634ac43063598a"
+  },
   "tasks": [
     {
       "id": "T-001",

@@ -3,7 +3,7 @@
   "id": "CHG-017",
   "title": "截图标注：二级样式药丸（线样式/数字粗细/色块，每工具各存不共用）＋选框宽高像素输入与比例锁定",
   "version": "v0.3",
-  "status": "SPEC_REVIEW",
+  "status": "IMPLEMENTING",
   "kind": "feature",
   "repos": [
     "ice-translator"
@@ -170,8 +170,65 @@
       "at": "2026-11-23T09:54:58+00:00",
       "action": "revise",
       "detail": "用户2026-11-23真机反馈：属性全部从第一颗搬进第二颗（第二颗＝属性设定，按各工具真有读者的项给；橡皮/马赛克不再挂无读者的颜色；鼠标跟着选中那一件走）；顺带修序号选中改大小不生效"
+    },
+    {
+      "at": "2026-11-23T10:59:03+00:00",
+      "action": "approve",
+      "detail": {
+        "hash": "1fbfa63925491f9a61f5a82d6bee49de8a81016a531b61f43e1113ad1bbdc3a6",
+        "version": "v0.3",
+        "by": "Filthy-ice",
+        "reference": "用户2026-11-23真机看过180/181后说没问题了",
+        "at": "2026-11-23T10:59:03+00:00",
+        "snapshot": "approvals/v0.3-1fbfa63925491f9a61f5a82d6bee49de8a81016a531b61f43e1113ad1bbdc3a6.md",
+        "scope": "local-delivery",
+        "context_hash": "0ad6b79e341171651daf72ad0e45727aefe12c6e360fa542a5219aecd58eb554",
+        "branches": {
+          "ice-translator": "main"
+        }
+      }
+    },
+    {
+      "at": "2026-11-23T10:59:33+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-017",
+        "version": "v0.3",
+        "spec_hash": "1fbfa63925491f9a61f5a82d6bee49de8a81016a531b61f43e1113ad1bbdc3a6"
+      }
+    },
+    {
+      "at": "2026-11-23T11:00:04+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-017",
+        "version": "v0.3",
+        "spec_hash": "1fbfa63925491f9a61f5a82d6bee49de8a81016a531b61f43e1113ad1bbdc3a6"
+      }
+    },
+    {
+      "at": "2026-11-23T11:00:05+00:00",
+      "action": "seal-plan",
+      "detail": "88ed580294acef382fcb2c96d845fc7567bdfcac01385c72adb48cb7395355eb"
+    },
+    {
+      "at": "2026-11-23T11:00:10+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
     }
   ],
-  "approval": null,
-  "plan_hash": null
+  "approval": {
+    "hash": "1fbfa63925491f9a61f5a82d6bee49de8a81016a531b61f43e1113ad1bbdc3a6",
+    "version": "v0.3",
+    "by": "Filthy-ice",
+    "reference": "用户2026-11-23真机看过180/181后说没问题了",
+    "at": "2026-11-23T10:59:03+00:00",
+    "snapshot": "approvals/v0.3-1fbfa63925491f9a61f5a82d6bee49de8a81016a531b61f43e1113ad1bbdc3a6.md",
+    "scope": "local-delivery",
+    "context_hash": "0ad6b79e341171651daf72ad0e45727aefe12c6e360fa542a5219aecd58eb554",
+    "branches": {
+      "ice-translator": "main"
+    }
+  },
+  "plan_hash": "88ed580294acef382fcb2c96d845fc7567bdfcac01385c72adb48cb7395355eb"
 }

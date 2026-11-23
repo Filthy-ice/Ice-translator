@@ -1,6 +1,6 @@
 Change: CHG-017
 Version: v0.3
-Spec-Hash: UNAPPROVED
+Spec-Hash: 1fbfa63925491f9a61f5a82d6bee49de8a81016a531b61f43e1113ad1bbdc3a6
 
 # Tasks（由 tasks.json 生成，勿直接修改）
 - [x] T-001 annotate.rs 线样式能力：新增 LineStyle{Solid,Dashed,Dotted,DashDot} 四档＋四件线工具 Shape 变体加 style 字段；dash_segments(a,b,style,width,scale) 纯函数把一条线切成实段子段（段长以粗细档为基数×scale，不写死物理像素），paint_shape 里框四边/箭头杆与头/直线/铅笔折线改走切段→逐段 paint_segment，其余光栅基元不动；set_style 增样式入参供选中改样式（走既有 restyle，一次=一条撤销）；无头断言 Solid 与现状逐像素相等（H1）、Dashed 出现实-空-实交替且周期随档与 scale 变、Dotted 空段占比更大、改样式 bump revision、undo 回退、马赛克/序号/文字/橡皮不受 style 语义影响 | ice-translator | REQ-003

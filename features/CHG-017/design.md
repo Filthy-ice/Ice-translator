@@ -1,5 +1,9 @@
 Change: CHG-017
 Version: v0.3
+Spec-Hash: 1fbfa63925491f9a61f5a82d6bee49de8a81016a531b61f43e1113ad1bbdc3a6
+
+Change: CHG-017
+Version: v0.3
 Spec-Hash: PENDING
 （v0.2 那颗 `9c090ac6…` 随 2026-11-23 的 revise 作废：`spec.md` 改了内容，新的 hash 等用户重新 `./sdd approve` 时才产生。批准之前不许 seal-plan。）
 

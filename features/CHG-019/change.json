@@ -3,7 +3,7 @@
   "id": "CHG-019",
   "title": "截图冻结帧改进程内 ScreenCaptureKit 一次性抓屏（现路 320ms/两屏 → 探针 30ms/屏），并去掉临时 PNG 落盘",
   "version": "v0.1",
-  "status": "SPEC_REVIEW",
+  "status": "IMPLEMENTING",
   "kind": "feature",
   "repos": [
     "ice-translator"
@@ -74,8 +74,65 @@
       "at": "2026-11-23T10:54:51+00:00",
       "action": "transition",
       "detail": "SPEC_REVIEW"
+    },
+    {
+      "at": "2026-11-23T10:59:02+00:00",
+      "action": "approve",
+      "detail": {
+        "hash": "cf23062b48ff532245ab2a7910a089f873c14f943bbacd029f634ac43063598a",
+        "version": "v0.1",
+        "by": "Filthy-ice",
+        "reference": "用户2026-11-23晚'继续开发吧'＋本机探针数字",
+        "at": "2026-11-23T10:59:02+00:00",
+        "snapshot": "approvals/v0.1-cf23062b48ff532245ab2a7910a089f873c14f943bbacd029f634ac43063598a.md",
+        "scope": "local-delivery",
+        "context_hash": "7ffba5cbcad0525594e15880af4a34f0583a9e5a62fa2d63320f5f73308e921f",
+        "branches": {
+          "ice-translator": "main"
+        }
+      }
+    },
+    {
+      "at": "2026-11-23T10:59:33+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-019",
+        "version": "v0.1",
+        "spec_hash": "cf23062b48ff532245ab2a7910a089f873c14f943bbacd029f634ac43063598a"
+      }
+    },
+    {
+      "at": "2026-11-23T11:00:02+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-019",
+        "version": "v0.1",
+        "spec_hash": "cf23062b48ff532245ab2a7910a089f873c14f943bbacd029f634ac43063598a"
+      }
+    },
+    {
+      "at": "2026-11-23T11:00:04+00:00",
+      "action": "seal-plan",
+      "detail": "14439e95de2034ec1050ff9a187f1a828ee2e824d5ab05d652470cfdc41a20fa"
+    },
+    {
+      "at": "2026-11-23T11:00:10+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
     }
   ],
-  "approval": null,
-  "plan_hash": null
+  "approval": {
+    "hash": "cf23062b48ff532245ab2a7910a089f873c14f943bbacd029f634ac43063598a",
+    "version": "v0.1",
+    "by": "Filthy-ice",
+    "reference": "用户2026-11-23晚'继续开发吧'＋本机探针数字",
+    "at": "2026-11-23T10:59:02+00:00",
+    "snapshot": "approvals/v0.1-cf23062b48ff532245ab2a7910a089f873c14f943bbacd029f634ac43063598a.md",
+    "scope": "local-delivery",
+    "context_hash": "7ffba5cbcad0525594e15880af4a34f0583a9e5a62fa2d63320f5f73308e921f",
+    "branches": {
+      "ice-translator": "main"
+    }
+  },
+  "plan_hash": "14439e95de2034ec1050ff9a187f1a828ee2e824d5ab05d652470cfdc41a20fa"
 }

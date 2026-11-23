@@ -1,6 +1,6 @@
 Change: CHG-019
 Version: v0.1
-Spec-Hash: UNAPPROVED
+Spec-Hash: cf23062b48ff532245ab2a7910a089f873c14f943bbacd029f634ac43063598a
 
 # Tasks（由 tasks.json 生成，勿直接修改）
 - [ ] T-001 取证入仓与基线固定：tools/check_capture_cost.swift 已入库（A 子进程 132.6ms/屏、C SCScreenshotManager 30.0ms/屏、B CGDisplayCreateImage 被 SDK obsoleted 只查符号不调用）；再补应用内基线一笔——连按 10 次截图，把 画面已冻结 elapsed_ms 中位与逐屏 ms/结束时刻 存进 features/CHG-019/evidence/，并把'两屏实际串行（起点差 193ms）'这条写死成后续对比的基准 | ice-translator | REQ-002

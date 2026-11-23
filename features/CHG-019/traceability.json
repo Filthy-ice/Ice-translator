@@ -1,5 +1,9 @@
 {
-  "baseline": null,
+  "baseline": {
+    "change": "CHG-019",
+    "version": "v0.1",
+    "spec_hash": "cf23062b48ff532245ab2a7910a089f873c14f943bbacd029f634ac43063598a"
+  },
   "design": [
     {
       "requirement": "REQ-001",
@@ -105,8 +109,8 @@
         "REQ-007"
       ],
       "repo": "ice-translator",
-      "kind": "VERIFIED_USER",
-      "environment": "device",
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
       "required": true
     },
     {
@@ -116,7 +120,7 @@
       ],
       "repo": "ice-translator",
       "kind": "VERIFIED_CODE",
-      "environment": "local-runtime",
+      "environment": "local",
       "required": true
     }
   ]
