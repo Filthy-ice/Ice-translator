@@ -3,7 +3,7 @@
   "id": "CHG-017",
   "title": "截图标注：二级样式药丸（线样式/数字粗细/色块，每工具各存不共用）＋选框宽高像素输入与比例锁定",
   "version": "v0.2",
-  "status": "SPEC_REVIEW",
+  "status": "IMPLEMENTING",
   "kind": "feature",
   "repos": [
     "ice-translator"
@@ -114,8 +114,56 @@
       "at": "2026-11-20T07:47:37+00:00",
       "action": "revise",
       "detail": "二级药丸整屏时收进选框内（用户11-19）；宽高读数位置按用户原话改到选区左上角（规格原文记错）"
+    },
+    {
+      "at": "2026-11-23T08:03:53+00:00",
+      "action": "approve",
+      "detail": {
+        "hash": "9c090ac6fdbc794873ee558afeb645e4402e59dfd54afc21328d87e20f453d8d",
+        "version": "v0.2",
+        "by": "Filthy-ice",
+        "reference": "用户2026-11-19/20真机反馈：三项下拉、整屏两颗收进选框、读数条在选框左上角、任何工具可拉把手、滚轮一格1像素",
+        "at": "2026-11-23T08:03:53+00:00",
+        "snapshot": "approvals/v0.2-9c090ac6fdbc794873ee558afeb645e4402e59dfd54afc21328d87e20f453d8d.md",
+        "scope": "local-delivery",
+        "context_hash": "0ad6b79e341171651daf72ad0e45727aefe12c6e360fa542a5219aecd58eb554",
+        "branches": {
+          "ice-translator": "main"
+        }
+      }
+    },
+    {
+      "at": "2026-11-23T08:04:20+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-017",
+        "version": "v0.2",
+        "spec_hash": "9c090ac6fdbc794873ee558afeb645e4402e59dfd54afc21328d87e20f453d8d"
+      }
+    },
+    {
+      "at": "2026-11-23T08:04:22+00:00",
+      "action": "seal-plan",
+      "detail": "66fb3238f675e26c63d4fc1e26bfd745c412527ee34a07ecb48ad1d98a9f3ce8"
+    },
+    {
+      "at": "2026-11-23T08:04:22+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
     }
   ],
-  "approval": null,
-  "plan_hash": null
+  "approval": {
+    "hash": "9c090ac6fdbc794873ee558afeb645e4402e59dfd54afc21328d87e20f453d8d",
+    "version": "v0.2",
+    "by": "Filthy-ice",
+    "reference": "用户2026-11-19/20真机反馈：三项下拉、整屏两颗收进选框、读数条在选框左上角、任何工具可拉把手、滚轮一格1像素",
+    "at": "2026-11-23T08:03:53+00:00",
+    "snapshot": "approvals/v0.2-9c090ac6fdbc794873ee558afeb645e4402e59dfd54afc21328d87e20f453d8d.md",
+    "scope": "local-delivery",
+    "context_hash": "0ad6b79e341171651daf72ad0e45727aefe12c6e360fa542a5219aecd58eb554",
+    "branches": {
+      "ice-translator": "main"
+    }
+  },
+  "plan_hash": "66fb3238f675e26c63d4fc1e26bfd745c412527ee34a07ecb48ad1d98a9f3ce8"
 }

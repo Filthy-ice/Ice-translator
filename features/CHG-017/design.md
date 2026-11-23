@@ -1,6 +1,6 @@
 Change: CHG-017
-Version: v0.1
-Spec-Hash: 3cec50dd5eae4c5baf40ed37f59dfd30d65d70101cefd15b0c42651f267e09b4
+Version: v0.2
+Spec-Hash: 9c090ac6fdbc794873ee558afeb645e4402e59dfd54afc21328d87e20f453d8d
 
 # CHG-017 · Design
 
