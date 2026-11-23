@@ -72,7 +72,17 @@ pub const CLICK_SLOP: f32 = 3.0;
 /// "拖了一个几像素的框"——于是既没认到窗，那个肉眼几乎看不见的小框还留在手上，
 /// 而认窗与高亮都要求"这一轮还没框"，之后每次点击就全被堵死，只能 esc 重来。
 /// 真拖出去的框任一边都是几百点，误伤不到。
-pub const CLICK_TAP_MAX_PT: f32 = 12.0;
+pub const CLICK_TAP_MAX_PT: f32 = 24.0;
+
+/// 快速甩动那一档：按住**不超过这么久（秒）**就按单击处理，即使手上的块比上条大一些。
+/// 为什么必须加这一维：只按尺寸判永远在猜"手抖了多少"，而"移动到目标上顺手一按"这种点法，
+/// 指针在按住的那 50~150 毫秒里一直在动，块能拖到几十点——12 点、24 点都拦不住
+/// （用户 2026-11-23 第二次报："框选还是太灵敏了，我点击还是会识别为框选选择"）。
+/// 时长是更硬的证据：真想裁一块的人，按下到松手通常远不止四分之一秒。
+pub const CLICK_TAP_MAX_SEC: f32 = 0.25;
+
+/// 上面那一档允许的块上限（点）：再大就是真想裁一块，不许当单击。
+pub const CLICK_TAP_FLICK_PT: f32 = 120.0;
 
 /// 压暗那一档（选区之外整体乘到这个亮度）。55% 是 某截图工具 那个量级的默认（Q-005），
 /// 只有用户的眼睛能定，改这一格不动任何逻辑。
@@ -338,8 +348,10 @@ impl Selection {
     /// 还回按下之前手上的那份（原来没框就是没框）。
     ///
     /// 只判"空白起手势"（`Grab::Blank`）：抓把手、挪整框那些不是单击，一律原样保留。
-    /// 真拖出去一块（任一边 > [`CLICK_TAP_MAX_PT`]）返回 `false`，什么都不动。
-    pub fn settle_tap(&mut self) -> bool {
+    /// `held_sec` 是按下到抬手的时长（秒），由调用方记时——egui 0.37 没有 `press_time` 这一问，
+    /// 只能自己记。两条判据任一成立就算单击：块 ≤ [`CLICK_TAP_MAX_PT`]，
+    /// 或按住 ≤ [`CLICK_TAP_MAX_SEC`] 且块 ≤ [`CLICK_TAP_FLICK_PT`]。都不满足返回 `false`，什么都不动。
+    pub fn settle_tap(&mut self, held_sec: f32) -> bool {
         if self.grab != Grab::Blank {
             return false;
         }
@@ -347,7 +359,11 @@ impl Selection {
             // 手上本来就没框（没挪过的那条路 release 已经把旧值还回来了）：这就是单击
             return true;
         };
-        if rect.width().max(rect.height()) > CLICK_TAP_MAX_PT {
+        // 两条判据任一成立就算单击：块很小；或按住时间很短（快速甩动）且块还没大到像是有意裁一块
+        let side = rect.width().max(rect.height());
+        let tap = side <= CLICK_TAP_MAX_PT
+            || (held_sec <= CLICK_TAP_MAX_SEC && side <= CLICK_TAP_FLICK_PT);
+        if !tap {
             return false;
         }
         self.rect = self.previous;
@@ -837,7 +853,12 @@ const _: () = assert!(DIM >= 60 && DIM <= 200);
 const _: () = assert!(CLICK_SLOP > 0.0 && CLICK_SLOP < HANDLE_RADIUS);
 /// 单击收尾那档必须**比位移阈值宽**（不然补不上"几像素抖动"这个洞），
 /// 又必须远小于"用户真想框一块"的最小尺寸——12 点比一个把手的命中半径还小。
-const _: () = assert!(CLICK_TAP_MAX_PT > CLICK_SLOP && CLICK_TAP_MAX_PT < 40.0);
+const _: () = assert!(
+    CLICK_SLOP < CLICK_TAP_MAX_PT
+        && CLICK_TAP_MAX_PT < CLICK_TAP_FLICK_PT
+        && CLICK_TAP_FLICK_PT <= 200.0
+        && CLICK_TAP_MAX_SEC > 0.0
+);
 /// 八个把手 = 4 角 + 4 边。改了它，[`handle_center`] 的编号与 [`grab`] 的命中会一起分岔。
 const _: () = assert!(HANDLE_COUNT == 8);
 /// 药丸不许被把手压住：把手有一半探在选区外，缝至少得有那一半宽。取等号时
@@ -1234,6 +1255,9 @@ struct ToolState {
     /// 只约束之后的操作（拖把手、输入宽高、滚轮），**不改当前框的尺寸**；
     /// 运行态，新一轮截图随 `ToolState::default` 回到 `None`，不进 config。
     aspect_lock: Option<f32>,
+    /// 空白按下那一刻的时间戳（秒），抬手时用来算"这一是快速甩动还是真拖一块"。
+    /// egui 0.37 的 `PointerState` 没有 `press_time` 可问，只能自己记；抬手即清。
+    press_at: Option<f64>,
 }
 
 /// 控制点抓取半径与画出的方块边长（点空间）：抓取比画的大一点，好按不准也抓得住。
@@ -1343,6 +1367,7 @@ impl Default for ToolState {
             size_h_text: String::new(),
             size_focused: false,
             aspect_lock: None,
+            press_at: None,
         }
     }
 }
@@ -2025,6 +2050,8 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
             // 选区态：既有手势逐字不变（REQ-006 的"默认与现状一致"就靠这一支原样保留）
             if pressed && !on_bar {
                 next.press(&field, here, HANDLE_RADIUS);
+                // 记下按下时刻：抬手时要拿它算"这一是不是快速甩动"（见 CLICK_TAP_MAX_SEC）
+                ts.press_at = Some(ui.input(|i| i.time));
                 changed = true;
             } else if ui.input(|i| i.pointer.button_down(egui::PointerButton::Primary)) {
                 let before = next.rect;
@@ -2046,7 +2073,25 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                 // 抬手先问一句"这一其实是单击吗"（几像素抖动的快速单击会拖出一个退化小框，
                 // 只看位移的 `clicked()` 认不出它——用户 2026-11-23 那次"瞬间松开没选到窗"就是它）。
                 // 是单击就把那个小框丢掉、还回按下之前的那份，再去认窗。
-                let tap = next.settle_tap();
+                // 没记到按下时刻（比如抬起落在别的帧）就当"慢"，只走尺寸那条判据，不猜
+                let held = ui.input(|i| i.time) - ts.press_at.unwrap_or(f64::MAX / 4.0);
+                let held = if held.is_finite() && held < 60.0 {
+                    held
+                } else {
+                    999.0
+                };
+                ts.press_at = None;
+                // 判定前先抄一份尺寸：日志里要带这两个数，下次再报灵敏/迟钝就直接看事实，不靠猜
+                let side = next.rect.map_or(0.0, |r| r.width().max(r.height()));
+                let tap = next.settle_tap(held as f32);
+                tracing::debug!(
+                    "遮罩：抬手 块={side:.1}点 按住={held:.3}秒 → {}",
+                    if tap {
+                        "单击（去认窗）"
+                    } else {
+                        "框选"
+                    }
+                );
                 if tap && next.rect.is_none() && !any_selection(&root, frozen_id) {
                     if let Some(rect) = windows.candidate(origin, here, field.bounds) {
                         next.take_window(&field, rect);
@@ -3522,7 +3567,7 @@ mod tests {
             "按下那一帧手上只有一个零尺寸的点"
         );
         sel.release(&field, at, None);
-        assert!(sel.settle_tap(), "没拖过就是单击");
+        assert!(sel.settle_tap(999.0), "没拖过就是单击");
         assert!(
             sel.rect.is_none(),
             "release 把这次手势之前的那份值还回来了——本来就没有框"
@@ -3531,7 +3576,7 @@ mod tests {
         // 代码形状：判定必须在 release 之后，且不许再回到"帧开头猜"
         let body = crate::system::implementation_lines(include_str!("selection.rs"));
         assert!(
-            body.contains("let tap = next.settle_tap();")
+            body.contains("let tap = next.settle_tap(held as f32);")
                 && body.contains("if tap && next.rect.is_none()"),
             "认窗那一下只能在 release 之后判定，且要先过单击收尾那一道"
         );
@@ -3559,7 +3604,10 @@ mod tests {
             sel.rect.is_some(),
             "只按位移判就会留下这一块几像素的小框（这正是病根）"
         );
-        assert!(sel.settle_tap(), "收尾判定要把它认成单击，并把小框丢掉");
+        assert!(
+            sel.settle_tap(999.0),
+            "收尾判定要把它认成单击，并把小框丢掉"
+        );
         assert!(sel.rect.is_none(), "丢掉之后手上没有框，才能去认窗");
         assert_eq!(
             sel.stage,
@@ -3572,7 +3620,7 @@ mod tests {
         dragged.press(&field, at, HANDLE_RADIUS);
         dragged.drag(&field, pos2(1400.0, 900.0), None);
         dragged.release(&field, pos2(1400.0, 900.0), None);
-        assert!(!dragged.settle_tap(), "拖出来 500×400 点，不是单击");
+        assert!(!dragged.settle_tap(999.0), "拖出来 500×400 点，不是单击");
         assert_eq!(
             dragged.rect.map(|r| (r.width(), r.height())),
             Some((500.0, 400.0)),
@@ -3585,7 +3633,7 @@ mod tests {
         with_box.press(&field, handle_center(base, 4), HANDLE_RADIUS);
         with_box.drag(&field, handle_center(base, 4) + egui::vec2(4.0, 4.0), None);
         with_box.release(&field, handle_center(base, 4) + egui::vec2(4.0, 4.0), None);
-        assert!(!with_box.settle_tap(), "那是拖把手改大小，不是单击");
+        assert!(!with_box.settle_tap(999.0), "那是拖把手改大小，不是单击");
         assert!(
             with_box.rect.is_some_and(|r| r.width() > 0.0),
             "框要跟着改完的尺寸留着"
@@ -3608,7 +3656,7 @@ mod tests {
         // 旧框必须原样回来；而且**手上已经有一块真框**时不该再去认窗
         // （生产里那条判据是 `tap && rect.is_none()`，这里把两半都钉住）
         assert_eq!(sel.rect, Some(base), "旧框要原样回来");
-        let tap = sel.settle_tap();
+        let tap = sel.settle_tap(999.0);
         assert!(
             !tap || sel.rect.is_none(),
             "有真框在手，就不满足\"单击去认窗\"那一判"
@@ -3628,7 +3676,7 @@ mod tests {
         sel.press(&field, pos2(800.0, 700.0), HANDLE_RADIUS);
         sel.drag(&field, pos2(900.0, 800.0), None);
         sel.release(&field, pos2(900.0, 800.0), None);
-        assert!(!sel.settle_tap(), "真拖出去一块就不是单击");
+        assert!(!sel.settle_tap(999.0), "真拖出去一块就不是单击");
         assert_eq!(
             sel.rect,
             Some(Rect::from_min_max(pos2(800.0, 700.0), pos2(900.0, 800.0)))
@@ -4784,6 +4832,50 @@ mod tests {
                 "遮罩实现段出现了配置读写的影子：{banned}"
             );
         }
+    }
+
+    /// **时长这一维必须参与判定**（用户 2026-11-23 第二次报："框选还是太灵敏了"）。
+    /// 只按尺寸判就是在猜手抖多少，而"移动到目标上顺手一按"那 50~150 毫秒里指针一直在动，
+    /// 块能拖到几十点——12 点、24 点都拦不住。按住不超过四分之一秒就按单击处理，
+    /// 但块大到不像话（>120 点）时不算，那是真想裁一块。
+    #[test]
+    fn a_fast_flick_is_a_click_even_when_the_box_is_bigger() {
+        let field = main_screen();
+        let at = pos2(700.0, 400.0);
+        // 甩出 60 点（远超 24 点的无条件档），但只按住 0.10 秒 ⇒ 单击
+        let mut fast = Selection::fresh();
+        fast.press(&field, at, HANDLE_RADIUS);
+        fast.drag(&field, pos2(760.0, 440.0), None);
+        fast.release(&field, pos2(760.0, 440.0), None);
+        assert!(
+            fast.rect.is_some_and(|r| r.width() > CLICK_TAP_MAX_PT),
+            "先确认这块确实超过了尺寸那一档，否则这条测试没测到时长"
+        );
+        assert!(
+            fast.settle_tap(0.10),
+            "按住 0.1 秒、60 点 ⇒ 快速甩动，算单击"
+        );
+        assert!(fast.rect.is_none(), "甩出来的小块要丢掉，才去认窗");
+
+        // 同一块，但按住 1.2 秒 ⇒ 是真想裁一块，不算单击
+        let mut slow = Selection::fresh();
+        slow.press(&field, at, HANDLE_RADIUS);
+        slow.drag(&field, pos2(760.0, 440.0), None);
+        slow.release(&field, pos2(760.0, 440.0), None);
+        assert!(!slow.settle_tap(1.2), "拖住一秒多，是框选不是单击");
+        assert!(slow.rect.is_some(), "框要留着");
+
+        // 再快也不许吞掉真正的大块：甩出 300 点 ⇒ 不是单击
+        let mut big = Selection::fresh();
+        big.press(&field, at, HANDLE_RADIUS);
+        big.drag(&field, pos2(1000.0, 700.0), None);
+        big.release(&field, pos2(1000.0, 700.0), None);
+        assert!(!big.settle_tap(0.05), "300 点的大块即使按得再快也不是单击");
+        assert_eq!(
+            big.rect.map(|r| (r.width(), r.height())),
+            Some((300.0, 300.0)),
+            "大块不许被吞"
+        );
     }
 
     /// 橡皮的线稿必须是**一块斜放的长方形**，不是菱形：长边至少是短边的两倍。
