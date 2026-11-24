@@ -69,6 +69,10 @@ pub enum Failure {
     ToolMissing,
     /// 交互层报了"拿不到画面"（屏幕录制权限那一档）
     NoPixels,
+    /// CHG-019：进程内抓屏这条路**明确知道**是没给屏幕录制权限。
+    /// 与 `NoPixels` 分开是因为处置不一样：`NoPixels` 是"这次没拿到"（重按一次可能就成），
+    /// 这一档是"不去系统设置里勾上就永远拿不到"——把两件事说成一句话，用户就只会反复按。
+    NoPermission,
     /// 文件出现了但解不出图像（0 字节 / 坏 PNG）
     Corrupt,
     /// 其余非 0 退出
@@ -105,6 +109,10 @@ impl Outcome {
             }
             Outcome::Failed(kind) => Some(match kind {
                 Failure::Unwritable => "截图存不下：那个目录建不起来或写不进去；先把历史清一次再试",
+                // 这一档给的是**去哪儿、做什么、之后要不要重开**：光说"截不出来"用户只能重按
+                Failure::NoPermission => {
+                    "没给屏幕录制权限：系统设置 → 隐私与安全性 → 屏幕录制，勾上本应用后重开一次"
+                }
                 Failure::ToolMissing | Failure::NoPixels | Failure::Corrupt | Failure::Unknown => {
                     "这台机器上截不出来；可以先用系统截图（Cmd+Shift+4）再点「粘贴」"
                 }

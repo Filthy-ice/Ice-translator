@@ -15,7 +15,7 @@ use ice_core::error::CoreError;
 use ice_core::glossary::Glossary;
 use ice_core::history::HistoryStore;
 
-use crate::app::{IceApp, build_translator, spawn_key_probe};
+use crate::app::{IceApp, build_translator, spawn_capture_warm, spawn_key_probe};
 use crate::state::{AppState, KeyState};
 use crate::system::secrets;
 use crate::system::single_instance::{self, AcquireError, InstanceLock};
@@ -266,6 +266,9 @@ fn main() {
             // 中文要落在黑体上，必须赶在第一帧排版之前换掉字体表（变更 H）
             fonts::install(&cc.egui_ctx);
             let key_probe = spawn_key_probe(&runtime, &cc.egui_ctx);
+            // 进程内抓屏预热（CHG-019）：第一次问 ScreenCaptureKit 实测 888ms，
+            // 这一句把它挪到开机后台，别让用户按热键那一下付
+            spawn_capture_warm(&runtime);
             Ok(Box::new(IceApp::new(
                 state,
                 runtime,

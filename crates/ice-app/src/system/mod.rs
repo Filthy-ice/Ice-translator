@@ -18,6 +18,9 @@ pub mod panel;
 pub mod pill;
 pub mod pin;
 pub mod probe;
+/// 进程内抓屏（CHG-019）：只有 macOS 14+ 有这套 API，非 mac 平台整份不编译。
+#[cfg(target_os = "macos")]
+pub mod sck;
 pub mod screen;
 pub mod secrets;
 pub mod selection;

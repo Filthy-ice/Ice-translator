@@ -59,6 +59,22 @@ pub fn spawn_key_probe(runtime: &Runtime, ctx: &egui::Context) -> KeyProbeReceiv
     spawn_probe_with(runtime, ctx, secrets::read)
 }
 
+/// 开机把**进程内抓屏**那条路预热一次（为什么必须预热见 `system::sck::warm`：
+/// 进程里第一次问 ScreenCaptureKit 要东西实测 888ms，之后每次 71~76ms）。
+///
+/// 与钥匙串探针同一个形状：跑在 `spawn_blocking` 上、结果不要、不碰帧循环。
+/// 非 macOS 平台没有这条路，空实现让 `main.rs` 那边不必再加一层 `cfg`。
+#[cfg(target_os = "macos")]
+pub fn spawn_capture_warm(runtime: &Runtime) {
+    runtime.spawn_blocking(|| {
+        crate::system::sck::warm();
+    });
+}
+
+/// 非 macOS：没有可预热的东西。
+#[cfg(not(target_os = "macos"))]
+pub fn spawn_capture_warm(_runtime: &Runtime) {}
+
 /// 读取函数做成参数，测试就能不碰真钥匙串地验证"结果确实送到了帧循环"。
 fn spawn_probe_with(
     runtime: &Runtime,
@@ -2465,6 +2481,7 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
+    use crate::jobs::ScreenGrab;
     use crate::state::Job;
     use crate::stub::StubEngine;
     use crate::system::single_instance;
@@ -2922,7 +2939,7 @@ mod tests {
             },
         ]);
         app.runner.set_freeze_runner(|_path, _seq, screen| {
-            Some(crate::state::Freeze {
+            ScreenGrab::Frame(crate::state::Freeze {
                 display: screen.display,
                 points: egui::vec2(1920.0, 1080.0),
                 appkit: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1080.0)),

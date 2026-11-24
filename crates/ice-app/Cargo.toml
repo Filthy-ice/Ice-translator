@@ -60,6 +60,30 @@ tempfile = "3"
 # 不开就只剩一个收 `DynBlock` 之外的版本都没有，方法直接看不到。
 objc2 = "0.6"
 block2 = "0.6"
+# CHG-019：截图冻结帧改进程内 ScreenCaptureKit。**feature 逐条列，不开 default**——
+# default 会把 SCContentSharingPicker / SCRecordingOutput / SCStream 整族连 `objc2-av-foundation`
+# 与 `objc2-core-media` 一起拖进来（本包只用一次性截图，那两样一行代码都不碰）。
+# 每条都是编译面证据，不是照清单凑数：
+# - `SCScreenshotManager`：`captureImageWithContentFilter:configuration:completionHandler:` 本体
+#   （`SCScreenshotManager.rs:354`，回调签名 `Fn(*mut CGImage, *mut NSError)`）；
+# - `SCShareableContent`：屏列表与 `SCDisplay`（displayID/width/height），屏序号映射的唯一来源；
+# - `SCStream`：`SCStreamConfiguration` 与 `SCContentFilter` 挂在这个模块里（不在 SCScreenshotManager 下）；
+# - `SCError`：`SCErrorDomain` 与错误码常量，失败分类要读它才知道是不是权限那一档；
+# - `block2`：completion handler 是 ObjC block，不开就调不到那个重载；
+# - `objc2-core-graphics`：回调给的是 `CGImage`（`use objc2_core_graphics::*`），取像素要从它走；
+#   `objc2-core-foundation`：`CGRect`/`CGFloat`/`NSInteger` 那几个类型被上面几条的签名引用。
+# 后两个 crate 已在依赖树里（`objc2-app-kit` 的子依赖），所以 `cargo tree` 只多
+# `objc2-screen-capture-kit` 这一个名字——这是 REQ-006 的判据，不是愿望。
+objc2-screen-capture-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "SCScreenshotManager",
+    "SCShareableContent",
+    "SCStream",
+    "SCError",
+    "block2",
+    "objc2-core-graphics",
+    "objc2-core-foundation",
+] }
 # 图片页的"打开图片"（CHG-005 Q-002：自接 `NSOpenPanel`，不引 `rfd`）再加四个模块，
 # 每一个都是编译面证据，不是照着清单凑数：
 # - `NSOpenPanel`/`NSSavePanel`：面板本体，`URL()`/`URLs()` 挂在 `NSSavePanel` 上，
@@ -132,6 +156,26 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
     "NSURL",
     "NSArray",
     "NSData",
+    # CHG-019：SCK 两层回调的第二个参数都是 `*mut NSError`，日志要读它的 domain 与 code
+    # （只读这两样，`localizedDescription` 可能带窗口标题——那是用户内容，不进日志）
+    "NSError",
+] }
+# CHG-019 取像素那一小段（`system::sck::to_rgba`）要的两个模块，都是**树里已有**的名字，
+# 提到直接依赖只是为了开 feature——`cargo tree` 的名字数因此不变，这是 REQ-006 的判据。
+# - `CGBitmapContext`/`CGContext`/`CGImage`/`CGColorSpace`：建一张 RGBA8 的上下文、把 CGImage 画进去、取缓冲；
+# - `CGWindow`：`CGPreflightScreenCaptureAccess` 住在这里（**只问不给、不弹框**，弹窗那一下留给 Q-001 定）。
+# - `CGDirectDisplay`：`CGMainDisplayID`，只给那条 `#[ignore]` 的真机自证用例取"主屏是哪块"。
+objc2-core-graphics = { version = "0.3", default-features = false, features = [
+    "CGBitmapContext",
+    "CGContext",
+    "CGImage",
+    "CGColorSpace",
+    "CGWindow",
+    "CGDirectDisplay",
+] }
+# `CGRect/CGPoint/CGSize`：画进上下文时要给目标矩形（整幅、原点在内）
+objc2-core-foundation = { version = "0.3", default-features = false, features = [
+    "CFCGTypes",
 ] }
 # 从 eframe 拿到原生窗口句柄：`AppKitWindowHandle.ns_view` 指的是 NSView（不是窗口），
 # 再问它要 `window`。只取句柄，不引 winit 本身。

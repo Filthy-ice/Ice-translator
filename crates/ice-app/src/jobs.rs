@@ -46,15 +46,38 @@ pub type OutcomeReceiver = mpsc::Receiver<Outcome>;
 /// 不需要靠每个测试记得绕开。
 pub type CaptureRun = dyn Fn(&std::path::Path, u64) -> capture::Outcome + Send + Sync;
 
-/// 抓一块屏 → 解成像素 → 立刻删掉那份临时文件。**只在真应用里用**（测试走接缝）。
-fn grab_one(
-    temp: &std::path::Path,
-    seq: u64,
-    screen: crate::state::ScreenSpec,
-) -> Option<crate::state::Freeze> {
+/// 抓一块屏 → 回一份像素。
+///
+/// **两条路、一处分发**（CHG-019 REQ-001/004）：
+/// - 进程内（macOS 14+ 且已给屏幕录制权限）：`system::sck` 直接给 RGBA，不起子进程、不落盘；
+/// - 旧路：子进程 `screencapture` → 解码 → **立刻删掉那份临时文件**。
+///
+/// 分发只看 `sck::capability()` 那一格，**不在这里判系统版本**：那条判据住在 `sck` 里，
+/// 两处各判迟早出现"这边以为能走、那边说不能走"。
+/// 回落的规矩：新路**任何**没拿到（ID 不认识、原生报错、超时）都当"这趟用旧路"，
+/// 只有"权限没给"不回落——那条也一样拿不到，回落只是多等一次子进程、还把话说成两遍。
+fn grab_one(temp: &std::path::Path, seq: u64, screen: crate::state::ScreenSpec) -> ScreenGrab {
+    #[cfg(target_os = "macos")]
+    {
+        use crate::system::sck;
+        match sck::capability() {
+            sck::Capability::Supported => match sck::grab(screen.id) {
+                sck::Grab::Pixels(image) => return ScreenGrab::Frame(freeze_of(screen, image)),
+                sck::Grab::NoDisplay | sck::Grab::Failed => {}
+            },
+            sck::Capability::TooOld => {}
+            sck::Capability::NoPermission => return ScreenGrab::Denied,
+        }
+    }
+    grab_via_tool(temp, seq, screen)
+}
+
+/// 旧那三步：起子进程 → 解 PNG → 删文件。一字未动，只是从 `grab_one` 里挪出来，
+/// 好让上面那处分发只有一条 `return`。
+fn grab_via_tool(temp: &std::path::Path, seq: u64, screen: crate::state::ScreenSpec) -> ScreenGrab {
     let outcome = capture::grab_screen(temp, seq, screen.display);
     let capture::Outcome::Captured(path) = outcome else {
-        return None;
+        return ScreenGrab::Missing;
     };
     let image = image::ImageReader::open(&path)
         .ok()
@@ -62,17 +85,24 @@ fn grab_one(
         .map(|img| img.to_rgba8());
     // 解码与否都要删：留在 /tmp 里的一份用户屏幕内容，不会因为本次失败就变成可以留下的东西
     std::fs::remove_file(&path).ok();
-    let image = image?;
-    let points = egui::vec2(image.width() as f32, image.height() as f32);
-    Some(crate::state::Freeze {
+    match image {
+        Some(image) => ScreenGrab::Frame(freeze_of(screen, image)),
+        None => ScreenGrab::Missing,
+    }
+}
+
+/// 一份像素配成那张冻结帧。**两条路共用这一支**：两处各造一份 `Freeze` 迟早分岔出
+/// "另一条路的屏没有位置"。
+fn freeze_of(screen: crate::state::ScreenSpec, image: image::RgbaImage) -> crate::state::Freeze {
+    crate::state::Freeze {
         display: screen.display,
         // 点尺寸与那块屏的位置由调用方配对时给（这里只知道像素）：先占位，
         // `apply_frozen` 用真实屏的矩形覆盖——**换算的真相在屏那一侧，不在这张图里**。
-        points,
+        points: egui::vec2(image.width() as f32, image.height() as f32),
         appkit: egui::Rect::ZERO,
         origin: egui::Pos2::ZERO,
         image: std::sync::Arc::new(image),
-    })
+    }
 }
 
 /// 抓**一块屏**的执行体：给临时目录、序号与**那块屏的规格**，回一张像素。`None` = 这块屏没拿到。
@@ -83,9 +113,22 @@ fn grab_one(
 /// 第三个参数给整份 `ScreenSpec` 而不是 `u8`：`-D<n>` 那个序号只有子进程认得，
 /// 进程内那条（CHG-019）认的是 `CGDirectDisplayID`。序号在派发那一刻就由
 /// `system::screen` 那次枚举定死，接缝只负责把它原样带到抓屏那一步。
-pub type FreezeRun = dyn Fn(&std::path::Path, u64, crate::state::ScreenSpec) -> Option<crate::state::Freeze>
-    + Send
-    + Sync;
+/// 一块屏这一趟的结局：**像素，或者"为什么没有像素"**。
+///
+/// 旧写法只回 `Option<Freeze>`，于是"没给屏幕录制权限"与"这一趟没抓到"落到用户耳朵里
+/// 是同一句话——而这两件事的处置完全不同：前者要去系统设置里勾，后者重按一次就好。
+#[derive(Debug)]
+pub enum ScreenGrab {
+    Frame(crate::state::Freeze),
+    /// 屏幕录制权限没给。**这一档不回落**：子进程那条也一样拿不到，
+    /// 回落只会把同一件事说两遍、还多等一次子进程
+    Denied,
+    /// 这块屏这一趟没拿到（ID 不认识、原生报错、超时、旧路失败）：其余屏还在就照常开遮罩
+    Missing,
+}
+
+pub type FreezeRun =
+    dyn Fn(&std::path::Path, u64, crate::state::ScreenSpec) -> ScreenGrab + Send + Sync;
 
 pub struct JobRunner {
     shared: Arc<Mutex<Translator>>,
@@ -101,7 +144,7 @@ impl JobRunner {
     #[cfg(test)]
     pub fn set_freeze_runner<F>(&mut self, f: F)
     where
-        F: Fn(&std::path::Path, u64, crate::state::ScreenSpec) -> Option<crate::state::Freeze>
+        F: Fn(&std::path::Path, u64, crate::state::ScreenSpec) -> ScreenGrab
             + Send
             + Sync
             + 'static,
@@ -383,7 +426,7 @@ impl JobRunner {
             // 才开始（实测两块屏 135~186ms + 106~126ms，串起来 250~305ms）——那段"屏幕上
             // 自家窗不见了"的空白正好被加长一次抓屏的时间。并行之后总耗时≈最慢的那一块。
             // `scope` 保证这个函数返回前线程全部 join，临时目录不会被人一边删一边读。
-            let grabbed: Vec<Option<crate::state::Freeze>> = std::thread::scope(|s| {
+            let grabs: Vec<Option<ScreenGrab>> = std::thread::scope(|s| {
                 screens
                     .iter()
                     .map(|screen| {
@@ -396,18 +439,29 @@ impl JobRunner {
                             tracing::debug!(
                                 screen = screen_no,
                                 ms = at.elapsed().as_millis() as u64,
-                                got = frame.is_some(),
+                                got = matches!(frame, ScreenGrab::Frame(_)),
                                 t_ms = crate::system::probe::now_ms(),
                                 "截图：这一块屏抓完"
                             );
                             frame
                         })
                     })
-                    .map(|handle| handle.join().ok().flatten())
+                    .map(|handle| handle.join().ok())
                     .collect()
             });
-            // 顺序按 `displays` 来（`apply_frozen` 就按这个顺序把像素配回各屏的矩形）
-            let frames: Vec<crate::state::Freeze> = grabbed.into_iter().flatten().collect();
+            // 顺序按 `screens` 来（`apply_frozen` 就按这个顺序把像素配回各屏的矩形）
+            let denied = grabs
+                .iter()
+                .flatten()
+                .any(|grab| matches!(grab, ScreenGrab::Denied));
+            let frames: Vec<crate::state::Freeze> = grabs
+                .into_iter()
+                .flatten()
+                .filter_map(|grab| match grab {
+                    ScreenGrab::Frame(frame) => Some(frame),
+                    _ => None,
+                })
+                .collect();
             capture::purge_temp(&temp);
             capture::wake_after_capture(&ctx);
             tracing::info!(
@@ -417,7 +471,18 @@ impl JobRunner {
                 t_ms = crate::system::probe::now_ms(),
                 "画面已冻结"
             );
-            if tx.try_send(Outcome::Froze { id, frames }).is_ok() {
+            // 一块都没拿到、而且**是因为没给权限**：这一档要说的是"去哪儿勾上"，
+            // 不是 `apply_frozen` 那句通用的"截不出画面"（重按一百次也不会突然有了）。
+            // 其余"一块都没拿到"照旧走 `Froze { frames: [] }`，由状态层给那句通用话。
+            let outcome = if frames.is_empty() && denied {
+                Outcome::ScreenCaptured {
+                    id,
+                    outcome: capture::Outcome::Failed(capture::Failure::NoPermission),
+                }
+            } else {
+                Outcome::Froze { id, frames }
+            };
+            if tx.try_send(outcome).is_ok() {
                 ctx.request_repaint();
             }
         });
