@@ -103,8 +103,11 @@
         "REQ-008"
       ],
       "repo": "ice-translator",
-      "status": "todo",
-      "code_refs": []
+      "status": "done",
+      "code_refs": [
+        "docs/06-test-cases.md",
+        "docs/07-acceptance.md"
+      ]
     },
     {
       "id": "T-008",

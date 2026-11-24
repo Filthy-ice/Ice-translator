@@ -294,6 +294,11 @@
         "verification": "V-007",
         "result": "observed"
       }
+    },
+    {
+      "at": "2026-11-24T06:14:01+00:00",
+      "action": "task-done",
+      "detail": "T-007"
     }
   ],
   "approval": {

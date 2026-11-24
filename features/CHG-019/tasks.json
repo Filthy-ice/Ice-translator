@@ -12,8 +12,11 @@
         "REQ-002"
       ],
       "repo": "ice-translator",
-      "status": "todo",
-      "code_refs": []
+      "status": "done",
+      "code_refs": [
+        "tools/check_capture_cost.swift",
+        "features/CHG-019/evidence.md"
+      ]
     },
     {
       "id": "T-002",
@@ -24,8 +27,11 @@
         "REQ-006"
       ],
       "repo": "ice-translator",
-      "status": "todo",
-      "code_refs": []
+      "status": "done",
+      "code_refs": [
+        "crates/ice-app/src/system/sck.rs",
+        "crates/ice-app/Cargo.toml"
+      ]
     },
     {
       "id": "T-003",
@@ -35,8 +41,10 @@
         "REQ-003"
       ],
       "repo": "ice-translator",
-      "status": "todo",
-      "code_refs": []
+      "status": "done",
+      "code_refs": [
+        "crates/ice-app/src/system/sck.rs"
+      ]
     },
     {
       "id": "T-004",
@@ -46,8 +54,10 @@
         "REQ-005"
       ],
       "repo": "ice-translator",
-      "status": "todo",
-      "code_refs": []
+      "status": "done",
+      "code_refs": [
+        "crates/ice-app/src/system/sck.rs"
+      ]
     },
     {
       "id": "T-005",
@@ -59,8 +69,14 @@
         "REQ-007"
       ],
       "repo": "ice-translator",
-      "status": "todo",
-      "code_refs": []
+      "status": "done",
+      "code_refs": [
+        "crates/ice-app/src/jobs.rs",
+        "crates/ice-app/src/system/capture.rs",
+        "crates/ice-app/src/app.rs",
+        "crates/ice-app/src/state.rs",
+        "crates/ice-app/src/system/screen.rs"
+      ]
     },
     {
       "id": "T-006",
@@ -70,8 +86,11 @@
         "REQ-007"
       ],
       "repo": "ice-translator",
-      "status": "todo",
-      "code_refs": []
+      "status": "done",
+      "code_refs": [
+        "crates/ice-app/src/jobs.rs",
+        "features/CHG-019/evidence.md"
+      ]
     },
     {
       "id": "T-007",
@@ -82,8 +101,12 @@
         "REQ-007"
       ],
       "repo": "ice-translator",
-      "status": "todo",
-      "code_refs": []
+      "status": "done",
+      "code_refs": [
+        "docs/06-test-cases.md",
+        "docs/07-acceptance.md",
+        "features/CHG-019/evidence.md"
+      ]
     }
   ]
 }

@@ -213,6 +213,41 @@
         "verification": "V-007",
         "result": "observed"
       }
+    },
+    {
+      "at": "2026-11-24T06:14:01+00:00",
+      "action": "task-done",
+      "detail": "T-001"
+    },
+    {
+      "at": "2026-11-24T06:14:01+00:00",
+      "action": "task-done",
+      "detail": "T-002"
+    },
+    {
+      "at": "2026-11-24T06:14:01+00:00",
+      "action": "task-done",
+      "detail": "T-003"
+    },
+    {
+      "at": "2026-11-24T06:14:01+00:00",
+      "action": "task-done",
+      "detail": "T-004"
+    },
+    {
+      "at": "2026-11-24T06:14:01+00:00",
+      "action": "task-done",
+      "detail": "T-005"
+    },
+    {
+      "at": "2026-11-24T06:14:01+00:00",
+      "action": "task-done",
+      "detail": "T-006"
+    },
+    {
+      "at": "2026-11-24T06:14:19+00:00",
+      "action": "task-done",
+      "detail": "T-007"
     }
   ],
   "approval": {
