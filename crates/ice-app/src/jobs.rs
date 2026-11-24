@@ -105,6 +105,30 @@ fn freeze_of(screen: crate::state::ScreenSpec, image: image::RgbaImage) -> crate
     }
 }
 
+/// 每条各起一条线程，**全部起跑之后再收**，返回顺序与 `items` 一致。
+///
+/// 为什么要单独成一支而不是就地写：写成 `.map(spawn).map(join)` 看着是两步，实际是逐条拉的
+/// 迭代器——起一条、等一条、再起下一条，多屏抓屏就串成一条。本机日志两次抓到同一个形状：
+/// 子进程那阵 192+127=320ms，换成进程内还是"第二块的起点正好等于第一块的终点"
+/// （135ms 之后才开始那 85ms 的一块）。抽出来之后这条能被测试钉住
+/// （见 `all_at_once_actually_overlaps_the_work`）。
+fn all_at_once<T, R>(items: &[T], work: &(dyn Fn(&T) -> R + Sync)) -> Vec<Option<R>>
+where
+    T: Send + Sync,
+    R: Send,
+{
+    std::thread::scope(|s| {
+        let handles = items
+            .iter()
+            .map(|item| s.spawn(|| work(item)))
+            .collect::<Vec<_>>();
+        handles
+            .into_iter()
+            .map(|handle| handle.join().ok())
+            .collect()
+    })
+}
+
 /// 抓**一块屏**的执行体：给临时目录、序号与**那块屏的规格**，回一张像素。`None` = 这块屏没拿到。
 ///
 /// 它单独成一个接缝而不是复用 [`CaptureRun`]：那条交回的是"文件路径"，而自绘遮罩这条
@@ -422,32 +446,22 @@ impl JobRunner {
         runtime.spawn_blocking(move || {
             let started = Instant::now();
             let temp = capture::temp_dir();
-            // 每块屏各起一条线程同时抓。排队抓的时候，第二块要等第一块整个子进程跑完
-            // 才开始（实测两块屏 135~186ms + 106~126ms，串起来 250~305ms）——那段"屏幕上
-            // 自家窗不见了"的空白正好被加长一次抓屏的时间。并行之后总耗时≈最慢的那一块。
-            // `scope` 保证这个函数返回前线程全部 join，临时目录不会被人一边删一边读。
-            let grabs: Vec<Option<ScreenGrab>> = std::thread::scope(|s| {
-                screens
-                    .iter()
-                    .map(|screen| {
-                        s.spawn(|| {
-                            // N0 时间轴：按屏记一次耗时与完成时刻。只报序号与毫秒。
-                            let at = Instant::now();
-                            let frame = grab(&temp, seq, *screen);
-                            // `display` 这个名字在 `tracing` 的字段语法里被占用，先在宏外头落成整数
-                            let screen_no = screen.display;
-                            tracing::debug!(
-                                screen = screen_no,
-                                ms = at.elapsed().as_millis() as u64,
-                                got = matches!(frame, ScreenGrab::Frame(_)),
-                                t_ms = crate::system::probe::now_ms(),
-                                "截图：这一块屏抓完"
-                            );
-                            frame
-                        })
-                    })
-                    .map(|handle| handle.join().ok())
-                    .collect()
+            // 每块屏各起一条线程**同时**抓；`all_at_once` 保证"全部起跑之后再收"，
+            // 而且这个函数返回前线程全部 join，临时目录不会被人一边删一边读。
+            let grabs: Vec<Option<ScreenGrab>> = all_at_once(&screens, &|screen| {
+                // N0 时间轴：按屏记一次耗时与完成时刻。只报序号与毫秒。
+                let at = Instant::now();
+                let frame = grab(&temp, seq, *screen);
+                // `display` 这个名字在 `tracing` 的字段语法里被占用，先在宏外头落成整数
+                let screen_no = screen.display;
+                tracing::debug!(
+                    screen = screen_no,
+                    ms = at.elapsed().as_millis() as u64,
+                    got = matches!(frame, ScreenGrab::Frame(_)),
+                    t_ms = crate::system::probe::now_ms(),
+                    "截图：这一块屏抓完"
+                );
+                frame
             });
             // 顺序按 `screens` 来（`apply_frozen` 就按这个顺序把像素配回各屏的矩形）
             let denied = grabs
@@ -774,6 +788,30 @@ mod tests {
     use ice_vision::composite::Composed;
     use ice_vision::import::Admitted;
     use std::path::PathBuf;
+
+    /// `all_at_once` 必须真的**重叠**：三条各睡 120ms，串起来要 360ms，重叠应当远小于那个数。
+    /// 这条用例钉的就是"别把 spawn 与 join 挂在同一条迭代器上"——本机日志被这个写法坑过两次：
+    /// 子进程那阵两屏 192+127=320ms，换成进程内还是"第二块的起点正好等于第一块的终点"。
+    /// 顺序那条也要钉：回信是按这个顺序配回各屏矩形的。
+    #[test]
+    fn all_at_once_actually_overlaps_the_work() {
+        let items = [1u8, 2, 3];
+        let at = std::time::Instant::now();
+        let out = all_at_once(&items, &|n| {
+            std::thread::sleep(std::time::Duration::from_millis(120));
+            *n
+        });
+        let ms = at.elapsed().as_millis();
+        assert_eq!(
+            out,
+            vec![Some(1), Some(2), Some(3)],
+            "返回顺序必须跟 items 一致（`apply_frozen` 按它配对各屏矩形）"
+        );
+        assert!(
+            ms < 300,
+            "三条各睡 120ms：重叠应远小于串起来的 360ms，实际 {ms}ms"
+        );
+    }
 
     struct Harness {
         runtime: Runtime,
