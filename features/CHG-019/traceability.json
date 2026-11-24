@@ -44,8 +44,14 @@
       ],
       "repo": "ice-translator",
       "kind": "VERIFIED_CODE",
-      "environment": "static",
-      "required": true
+      "environment": "local",
+      "required": true,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "ice-app"
+      ]
     },
     {
       "id": "V-002",
@@ -55,8 +61,13 @@
       ],
       "repo": "ice-translator",
       "kind": "VERIFIED_CODE",
-      "environment": "static",
-      "required": true
+      "environment": "local",
+      "required": true,
+      "command": [
+        "cargo",
+        "test",
+        "--workspace"
+      ]
     },
     {
       "id": "V-003",
@@ -65,8 +76,17 @@
       ],
       "repo": "ice-translator",
       "kind": "VERIFIED_CODE",
-      "environment": "static",
-      "required": true
+      "environment": "local",
+      "required": true,
+      "command": [
+        "cargo",
+        "clippy",
+        "--workspace",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ]
     },
     {
       "id": "V-004",
@@ -75,8 +95,16 @@
       ],
       "repo": "ice-translator",
       "kind": "VERIFIED_CODE",
-      "environment": "static",
-      "required": true
+      "environment": "local",
+      "required": true,
+      "command": [
+        "cargo",
+        "tree",
+        "-p",
+        "ice-app",
+        "-e",
+        "normal"
+      ]
     },
     {
       "id": "V-005",
@@ -85,8 +113,12 @@
       ],
       "repo": "ice-translator",
       "kind": "VERIFIED_CODE",
-      "environment": "static",
-      "required": true
+      "environment": "local",
+      "required": true,
+      "command": [
+        "./sdd",
+        "scan"
+      ]
     },
     {
       "id": "V-006",
@@ -96,8 +128,13 @@
       ],
       "repo": "ice-translator",
       "kind": "VERIFIED_CODE",
-      "environment": "static",
-      "required": true
+      "environment": "local",
+      "required": true,
+      "command": [
+        "bash",
+        "-c",
+        "grep -q 'fn all_at_once' crates/ice-app/src/jobs.rs && grep -q 'fn grab_via_tool' crates/ice-app/src/jobs.rs && grep -q 'NoPermission' crates/ice-app/src/system/capture.rs && grep -q 'fn to_rgba' crates/ice-app/src/system/sck.rs && ! grep -q 'CGDisplayCreateImage' crates/ice-app/src/system/capture.rs && ! grep -q 'CGDisplayCreateImage' crates/ice-app/src/system/sck.rs"
+      ]
     },
     {
       "id": "V-007",
@@ -121,7 +158,12 @@
       "repo": "ice-translator",
       "kind": "VERIFIED_CODE",
       "environment": "local",
-      "required": true
+      "required": true,
+      "command": [
+        "bash",
+        "-c",
+        "swift tools/check_capture_cost.swift 5"
+      ]
     }
   ]
 }

@@ -134,6 +134,85 @@
       "at": "2026-11-23T11:26:02+00:00",
       "action": "transition",
       "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-11-24T06:11:08+00:00",
+      "action": "replan",
+      "detail": "证据留档前给每条验证登记可复跑的本地检查命令（traceability.json），并按引擎要求把环境档位改成 local；检查命令用 grep -q 正负链，退出码即形状判据"
+    },
+    {
+      "at": "2026-11-24T06:11:09+00:00",
+      "action": "seal-plan",
+      "detail": "4fbdd1257307891c22df2fbd426ebe5a9ad92203cf9e1f3c177a9ea5d4d4249e"
+    },
+    {
+      "at": "2026-11-24T06:11:09+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-11-24T06:11:21+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-001",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-11-24T06:11:32+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-002",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-11-24T06:11:33+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-003",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-11-24T06:11:33+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-004",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-11-24T06:11:34+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-005",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-11-24T06:11:34+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-006",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-11-24T06:12:08+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-008",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-11-24T06:12:53+00:00",
+      "action": "record",
+      "detail": {
+        "verification": "V-007",
+        "result": "observed"
+      }
     }
   ],
   "approval": {
@@ -149,5 +228,5 @@
       "ice-translator": "main"
     }
   },
-  "plan_hash": "6c8c7d82d06f06fa8302b58a237a64652460f91b3cd53c6ea9b9bf09f909a4cd"
+  "plan_hash": "4fbdd1257307891c22df2fbd426ebe5a9ad92203cf9e1f3c177a9ea5d4d4249e"
 }

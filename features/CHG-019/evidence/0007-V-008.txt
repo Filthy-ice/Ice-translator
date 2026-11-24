@@ -1,0 +1,6 @@
+macOS Version 26.6.2 (Build 25G83)｜主屏 displayID=3 点=1920x1080
+进程内抓屏权限预检 CGPreflightScreenCaptureAccess = true
+A 现路：子进程中位 132.5 ms ＋ 读盘/解码中位 0.6 ms ⇒ 整段中位 133.2 ms（PNG 约 2141 KB）
+B 进程内 CGDisplayCreateImage：SDK 已 obsoleted（macOS 15.0）；运行期符号 还在——但被 SDK 判死，不许进产品路径
+C 进程内 SCScreenshotManager：中位 31.8 ms（光栅宽 1920px）
+

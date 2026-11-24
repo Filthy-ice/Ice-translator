@@ -1,3 +1,243 @@
 {
-  "events": []
+  "events": [
+    {
+      "at": "2026-11-24T06:12:18+00:00",
+      "verification": "V-001",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006",
+        "REQ-008"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ab00df7ebb3a07428afe87e909ae839d593436ba",
+        "tree_hash": "92c93a59a244b79e41ef69729ed3b06648384a8bd2d40fbc5426ce28ab00213b",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-017",
+        "version": "v0.3",
+        "spec_hash": "1fbfa63925491f9a61f5a82d6bee49de8a81016a531b61f43e1113ad1bbdc3a6"
+      },
+      "plan_hash": "e6e8da24b62b138c5c1536889bd699f76b2a852db8233b6938ef9897716914a5",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"test\", \"-p\", \"ice-app\"] exit=0",
+      "artifact": "evidence/0001-V-001.txt",
+      "artifact_hash": "63bff40746624fb74e13556d47c6ed194114a95ab5809fea07ade97df2cb3375"
+    },
+    {
+      "at": "2026-11-24T06:12:22+00:00",
+      "verification": "V-002",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006",
+        "REQ-007",
+        "REQ-008"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ab00df7ebb3a07428afe87e909ae839d593436ba",
+        "tree_hash": "92c93a59a244b79e41ef69729ed3b06648384a8bd2d40fbc5426ce28ab00213b",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-017",
+        "version": "v0.3",
+        "spec_hash": "1fbfa63925491f9a61f5a82d6bee49de8a81016a531b61f43e1113ad1bbdc3a6"
+      },
+      "plan_hash": "e6e8da24b62b138c5c1536889bd699f76b2a852db8233b6938ef9897716914a5",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"test\", \"--workspace\"] exit=0",
+      "artifact": "evidence/0002-V-002.txt",
+      "artifact_hash": "cb82b609d93269e238b5930c63de451754bd494c338bda1917a78f7dcd23a049"
+    },
+    {
+      "at": "2026-11-24T06:12:22+00:00",
+      "verification": "V-003",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006",
+        "REQ-007",
+        "REQ-008"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ab00df7ebb3a07428afe87e909ae839d593436ba",
+        "tree_hash": "92c93a59a244b79e41ef69729ed3b06648384a8bd2d40fbc5426ce28ab00213b",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-017",
+        "version": "v0.3",
+        "spec_hash": "1fbfa63925491f9a61f5a82d6bee49de8a81016a531b61f43e1113ad1bbdc3a6"
+      },
+      "plan_hash": "e6e8da24b62b138c5c1536889bd699f76b2a852db8233b6938ef9897716914a5",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"clippy\", \"--workspace\", \"--all-targets\", \"--\", \"-D\", \"warnings\"] exit=0",
+      "artifact": "evidence/0003-V-003.txt",
+      "artifact_hash": "7e5383a388c5e6de1ad0032c3acc3d4ef507ad88f37be69675c7bfffc21bb95b"
+    },
+    {
+      "at": "2026-11-24T06:12:22+00:00",
+      "verification": "V-004",
+      "requirements": [
+        "REQ-007"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ab00df7ebb3a07428afe87e909ae839d593436ba",
+        "tree_hash": "92c93a59a244b79e41ef69729ed3b06648384a8bd2d40fbc5426ce28ab00213b",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-017",
+        "version": "v0.3",
+        "spec_hash": "1fbfa63925491f9a61f5a82d6bee49de8a81016a531b61f43e1113ad1bbdc3a6"
+      },
+      "plan_hash": "e6e8da24b62b138c5c1536889bd699f76b2a852db8233b6938ef9897716914a5",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"tree\", \"-p\", \"ice-app\", \"-e\", \"normal\"] exit=0",
+      "artifact": "evidence/0004-V-004.txt",
+      "artifact_hash": "31e1c29c6fb976599715a4df06101986205fa7108ca68af8135097780e9dd9f1"
+    },
+    {
+      "at": "2026-11-24T06:12:23+00:00",
+      "verification": "V-005",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006",
+        "REQ-007",
+        "REQ-008"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ab00df7ebb3a07428afe87e909ae839d593436ba",
+        "tree_hash": "92c93a59a244b79e41ef69729ed3b06648384a8bd2d40fbc5426ce28ab00213b",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-017",
+        "version": "v0.3",
+        "spec_hash": "1fbfa63925491f9a61f5a82d6bee49de8a81016a531b61f43e1113ad1bbdc3a6"
+      },
+      "plan_hash": "e6e8da24b62b138c5c1536889bd699f76b2a852db8233b6938ef9897716914a5",
+      "result": "passed",
+      "summary": "argv=[\"./sdd\", \"scan\"] exit=0",
+      "artifact": "evidence/0005-V-005.txt",
+      "artifact_hash": "0aeba1998fea21b35462abc8486766f93bf061a7339e02280daffb374af459de"
+    },
+    {
+      "at": "2026-11-24T06:12:23+00:00",
+      "verification": "V-006",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-005",
+        "REQ-007",
+        "REQ-008"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ab00df7ebb3a07428afe87e909ae839d593436ba",
+        "tree_hash": "92c93a59a244b79e41ef69729ed3b06648384a8bd2d40fbc5426ce28ab00213b",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-017",
+        "version": "v0.3",
+        "spec_hash": "1fbfa63925491f9a61f5a82d6bee49de8a81016a531b61f43e1113ad1bbdc3a6"
+      },
+      "plan_hash": "e6e8da24b62b138c5c1536889bd699f76b2a852db8233b6938ef9897716914a5",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"grep -q 'fn pill_props' crates/ice-app/src/system/selection.rs && grep -q 'fn style_dropdowns' crates/ice-app/src/system/selection.rs && grep -q 'bar::props_width' crates/ice-app/src/system/selection.rs && grep -q 'fn readout_rect' crates/ice-app/src/system/bar.rs && grep -q 'fn resize_keep_center' crates/ice-app/src/system/selection.rs && ! grep -q 'fn opts_in_bar' crates/ice-app/src/system/selection.rs && ! grep -q 'fn size_label' crates/ice-app/src/system/selection.rs\"] exit=0",
+      "artifact": "evidence/0006-V-006.txt",
+      "artifact_hash": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
+    },
+    {
+      "at": "2026-11-24T06:12:25+00:00",
+      "verification": "V-008",
+      "requirements": [
+        "REQ-008"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ab00df7ebb3a07428afe87e909ae839d593436ba",
+        "tree_hash": "92c93a59a244b79e41ef69729ed3b06648384a8bd2d40fbc5426ce28ab00213b",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-017",
+        "version": "v0.3",
+        "spec_hash": "1fbfa63925491f9a61f5a82d6bee49de8a81016a531b61f43e1113ad1bbdc3a6"
+      },
+      "plan_hash": "e6e8da24b62b138c5c1536889bd699f76b2a852db8233b6938ef9897716914a5",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"test\", \"-p\", \"ice-app\", \"--bin\", \"ice-translator\"] exit=0",
+      "artifact": "evidence/0007-V-008.txt",
+      "artifact_hash": "9428734221db078de2d126ddb2caa8b91c3cce8b5642518d44a0855dd85752ac"
+    },
+    {
+      "at": "2026-11-24T06:12:53+00:00",
+      "verification": "V-007",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006",
+        "REQ-007",
+        "REQ-008"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ab00df7ebb3a07428afe87e909ae839d593436ba",
+        "tree_hash": "92c93a59a244b79e41ef69729ed3b06648384a8bd2d40fbc5426ce28ab00213b",
+        "dirty": true
+      },
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "baseline": {
+        "change": "CHG-017",
+        "version": "v0.3",
+        "spec_hash": "1fbfa63925491f9a61f5a82d6bee49de8a81016a531b61f43e1113ad1bbdc3a6"
+      },
+      "plan_hash": "e6e8da24b62b138c5c1536889bd699f76b2a852db8233b6938ef9897716914a5",
+      "result": "observed",
+      "summary": "属性全搬进第二颗、读数条位数、序号改大小已真机复核（'没问题了'）；W-17.5 滚轮方向一格待回",
+      "artifact": "evidence/0008-V-007.txt",
+      "artifact_hash": "d0718ef0ff4ce6365e1762c826a2cd1bf0b2e465689285d2f88c99864a63640f"
+    }
+  ]
 }

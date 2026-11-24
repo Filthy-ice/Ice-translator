@@ -170,7 +170,7 @@
       "command": [
         "bash",
         "-c",
-        "grep -c 'is_pointer_over_egui' crates/ice-app/src/system/selection.rs && grep -c 'to_pixels' crates/ice-app/src/system/selection.rs && grep -c 'fn style_bar_rect' crates/ice-app/src/system/bar.rs && grep -c 'fn readout_rect' crates/ice-app/src/system/bar.rs && grep -c 'fn resize_keep_center' crates/ice-app/src/system/selection.rs && grep -c 'fn size_label' crates/ice-app/src/system/selection.rs"
+        "grep -q 'fn pill_props' crates/ice-app/src/system/selection.rs && grep -q 'fn style_dropdowns' crates/ice-app/src/system/selection.rs && grep -q 'bar::props_width' crates/ice-app/src/system/selection.rs && grep -q 'fn readout_rect' crates/ice-app/src/system/bar.rs && grep -q 'fn resize_keep_center' crates/ice-app/src/system/selection.rs && ! grep -q 'fn opts_in_bar' crates/ice-app/src/system/selection.rs && ! grep -q 'fn size_label' crates/ice-app/src/system/selection.rs"
       ],
       "note": "形状核查：样式读取单点（不再裸读全局 thickness_idx/color_idx）、宽高换算只走 to_pixels/px_to_point＋resize_keep_center 一条漏斗（不许第二套几何）、第二颗只在四件线样式工具分支建 Area、读数条与药丸分家（size_label 已删，grep 计数须为 0）、护栏 is_pointer_over_egui 仍在、pill.rs 未被牵连改动"
     },

@@ -1,3 +1,212 @@
 {
-  "events": []
+  "events": [
+    {
+      "at": "2026-11-24T06:11:21+00:00",
+      "verification": "V-001",
+      "requirements": [
+        "REQ-001",
+        "REQ-003",
+        "REQ-004"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ab00df7ebb3a07428afe87e909ae839d593436ba",
+        "tree_hash": "92c93a59a244b79e41ef69729ed3b06648384a8bd2d40fbc5426ce28ab00213b",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-019",
+        "version": "v0.1",
+        "spec_hash": "cf23062b48ff532245ab2a7910a089f873c14f943bbacd029f634ac43063598a"
+      },
+      "plan_hash": "4fbdd1257307891c22df2fbd426ebe5a9ad92203cf9e1f3c177a9ea5d4d4249e",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"test\", \"-p\", \"ice-app\"] exit=0",
+      "artifact": "evidence/0001-V-001.txt",
+      "artifact_hash": "c48eba1d787512b035a044df82774a0e74bb5f657d6396f046ba8aca5ab4c506"
+    },
+    {
+      "at": "2026-11-24T06:11:32+00:00",
+      "verification": "V-002",
+      "requirements": [
+        "REQ-004",
+        "REQ-007"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ab00df7ebb3a07428afe87e909ae839d593436ba",
+        "tree_hash": "92c93a59a244b79e41ef69729ed3b06648384a8bd2d40fbc5426ce28ab00213b",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-019",
+        "version": "v0.1",
+        "spec_hash": "cf23062b48ff532245ab2a7910a089f873c14f943bbacd029f634ac43063598a"
+      },
+      "plan_hash": "4fbdd1257307891c22df2fbd426ebe5a9ad92203cf9e1f3c177a9ea5d4d4249e",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"test\", \"--workspace\"] exit=0",
+      "artifact": "evidence/0002-V-002.txt",
+      "artifact_hash": "a90250f940ca4689b892f98a79e271a07301df9cd6ba0f5960b771e39b6c10c4"
+    },
+    {
+      "at": "2026-11-24T06:11:33+00:00",
+      "verification": "V-003",
+      "requirements": [
+        "REQ-006"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ab00df7ebb3a07428afe87e909ae839d593436ba",
+        "tree_hash": "92c93a59a244b79e41ef69729ed3b06648384a8bd2d40fbc5426ce28ab00213b",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-019",
+        "version": "v0.1",
+        "spec_hash": "cf23062b48ff532245ab2a7910a089f873c14f943bbacd029f634ac43063598a"
+      },
+      "plan_hash": "4fbdd1257307891c22df2fbd426ebe5a9ad92203cf9e1f3c177a9ea5d4d4249e",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"clippy\", \"--workspace\", \"--all-targets\", \"--\", \"-D\", \"warnings\"] exit=0",
+      "artifact": "evidence/0003-V-003.txt",
+      "artifact_hash": "7e5383a388c5e6de1ad0032c3acc3d4ef507ad88f37be69675c7bfffc21bb95b"
+    },
+    {
+      "at": "2026-11-24T06:11:33+00:00",
+      "verification": "V-004",
+      "requirements": [
+        "REQ-006"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ab00df7ebb3a07428afe87e909ae839d593436ba",
+        "tree_hash": "92c93a59a244b79e41ef69729ed3b06648384a8bd2d40fbc5426ce28ab00213b",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-019",
+        "version": "v0.1",
+        "spec_hash": "cf23062b48ff532245ab2a7910a089f873c14f943bbacd029f634ac43063598a"
+      },
+      "plan_hash": "4fbdd1257307891c22df2fbd426ebe5a9ad92203cf9e1f3c177a9ea5d4d4249e",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"tree\", \"-p\", \"ice-app\", \"-e\", \"normal\"] exit=0",
+      "artifact": "evidence/0004-V-004.txt",
+      "artifact_hash": "31e1c29c6fb976599715a4df06101986205fa7108ca68af8135097780e9dd9f1"
+    },
+    {
+      "at": "2026-11-24T06:11:34+00:00",
+      "verification": "V-005",
+      "requirements": [
+        "REQ-007"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ab00df7ebb3a07428afe87e909ae839d593436ba",
+        "tree_hash": "92c93a59a244b79e41ef69729ed3b06648384a8bd2d40fbc5426ce28ab00213b",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-019",
+        "version": "v0.1",
+        "spec_hash": "cf23062b48ff532245ab2a7910a089f873c14f943bbacd029f634ac43063598a"
+      },
+      "plan_hash": "4fbdd1257307891c22df2fbd426ebe5a9ad92203cf9e1f3c177a9ea5d4d4249e",
+      "result": "passed",
+      "summary": "argv=[\"./sdd\", \"scan\"] exit=0",
+      "artifact": "evidence/0005-V-005.txt",
+      "artifact_hash": "0aeba1998fea21b35462abc8486766f93bf061a7339e02280daffb374af459de"
+    },
+    {
+      "at": "2026-11-24T06:11:34+00:00",
+      "verification": "V-006",
+      "requirements": [
+        "REQ-001",
+        "REQ-007"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ab00df7ebb3a07428afe87e909ae839d593436ba",
+        "tree_hash": "92c93a59a244b79e41ef69729ed3b06648384a8bd2d40fbc5426ce28ab00213b",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-019",
+        "version": "v0.1",
+        "spec_hash": "cf23062b48ff532245ab2a7910a089f873c14f943bbacd029f634ac43063598a"
+      },
+      "plan_hash": "4fbdd1257307891c22df2fbd426ebe5a9ad92203cf9e1f3c177a9ea5d4d4249e",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"grep -q 'fn all_at_once' crates/ice-app/src/jobs.rs && grep -q 'fn grab_via_tool' crates/ice-app/src/jobs.rs && grep -q 'NoPermission' crates/ice-app/src/system/capture.rs && grep -q 'fn to_rgba' crates/ice-app/src/system/sck.rs && ! grep -q 'CGDisplayCreateImage' crates/ice-app/src/system/capture.rs && ! grep -q 'CGDisplayCreateImage' crates/ice-app/src/system/sck.rs\"] exit=0",
+      "artifact": "evidence/0006-V-006.txt",
+      "artifact_hash": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
+    },
+    {
+      "at": "2026-11-24T06:12:08+00:00",
+      "verification": "V-008",
+      "requirements": [
+        "REQ-002"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ab00df7ebb3a07428afe87e909ae839d593436ba",
+        "tree_hash": "92c93a59a244b79e41ef69729ed3b06648384a8bd2d40fbc5426ce28ab00213b",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-019",
+        "version": "v0.1",
+        "spec_hash": "cf23062b48ff532245ab2a7910a089f873c14f943bbacd029f634ac43063598a"
+      },
+      "plan_hash": "4fbdd1257307891c22df2fbd426ebe5a9ad92203cf9e1f3c177a9ea5d4d4249e",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"swift tools/check_capture_cost.swift 5\"] exit=0",
+      "artifact": "evidence/0007-V-008.txt",
+      "artifact_hash": "e256b07338eadee999a08672fe4a78b0d1e2695456f7802908dda7b3024bfd01"
+    },
+    {
+      "at": "2026-11-24T06:12:53+00:00",
+      "verification": "V-007",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-005",
+        "REQ-007"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ab00df7ebb3a07428afe87e909ae839d593436ba",
+        "tree_hash": "92c93a59a244b79e41ef69729ed3b06648384a8bd2d40fbc5426ce28ab00213b",
+        "dirty": true
+      },
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "baseline": {
+        "change": "CHG-019",
+        "version": "v0.1",
+        "spec_hash": "cf23062b48ff532245ab2a7910a089f873c14f943bbacd029f634ac43063598a"
+      },
+      "plan_hash": "4fbdd1257307891c22df2fbd426ebe5a9ad92203cf9e1f3c177a9ea5d4d4249e",
+      "result": "observed",
+      "summary": "实测按下→灰罩 191ms（改前 710ms），用户判'现在可以了，很快'；W-19.1 观感逐点与 W-19.2 权限路径待走查",
+      "artifact": "evidence/0008-V-007.txt",
+      "artifact_hash": "c7295c46858971e3d684c1bf3507f1ae273f1d9ba651091714d0bf8e1b2bc0f1"
+    }
+  ]
 }
