@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "id": "CHG-020",
+  "title": "macOS 应用外壳：最小 .app 打包",
+  "version": "v0.1",
+  "status": "SPEC_REVIEW",
+  "kind": "feature",
+  "repos": [
+    "ice-translator"
+  ],
+  "questions": [
+    {
+      "id": "Q-001",
+      "blocking": true,
+      "question": "CFBundleVersion 用什么：固定 1、跟 Cargo 版本、还是用提交数？",
+      "resolution": "默认建议固定 1（本包只解决身份，不解决发布节奏）；要 bump 由用户定。",
+      "source": "探针 Info.plist 用 CFBundleVersion=1 起得来（2026-11-25 18:0x）；发布物版本策略挂在 P8"
+    },
+    {
+      "id": "Q-002",
+      "blocking": true,
+      "question": "要不要往 Contents/Resources 放 .icns？放了 Finder 与「+」表里认得出我们，不放也能拿到授权行。",
+      "resolution": "探针全程无 icns 仍进了 TCC 状态读取（事实 4/6），所以这不是权限问题、是可识别性问题；且 #51 的 Dock 图标留白未定稿，图标动一次就要重生成一套。",
+      "source": "/Applications/IceTranslatorProbe.app 无 icns 的四发探针（2026-11-25）"
+    },
+    {
+      "id": "Q-003",
+      "blocking": true,
+      "question": "权限提示那句话要不要带「一键跳到那一格」（Privacy_ScreenCapture 那个 URL）？这是新增用户可见行为，超出只改文案。",
+      "resolution": "由用户定。系统不会替我们弹框（事实 5：does not allow prompting），所以要么只给路径文字，要么给一个跳过去的动作，没有第三种。",
+      "source": "tccd 日志 18:07:46 + CGRequestScreenCaptureAccess()=false 实测（2026-11-25）"
+    },
+    {
+      "id": "Q-004",
+      "blocking": false,
+      "question": "打包脚本落 tools/ 下用什么语言？",
+      "resolution": "按仓内既有习惯用 Python（tools/ 现有 sdd.py、check_staged.py、check_traceability.py），自行处理。",
+      "source": "ls tools/（2026-11-25）"
+    }
+  ],
+  "history": [
+    {
+      "at": "2026-11-25T10:17:37+00:00",
+      "action": "new",
+      "detail": "本地草稿"
+    },
+    {
+      "at": "2026-11-25T10:19:05+00:00",
+      "action": "transition",
+      "detail": "CLARIFIED"
+    },
+    {
+      "at": "2026-11-25T10:19:05+00:00",
+      "action": "transition",
+      "detail": "SPEC_REVIEW"
+    }
+  ],
+  "approval": null,
+  "plan_hash": null
+}
