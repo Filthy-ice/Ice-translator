@@ -2637,11 +2637,12 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
             i.events
                 .iter()
                 .filter_map(|e| match e {
-                    // 方向：**向上滚＝放大**。egui 那个 delta 说的是"内容该怎么动"，
-                    // 向上滚给的是负值，所以这里取负。这一格我无法自测（遮罩要靠全局热键进去），
-                    // 真机若觉得反了，改的就是这个负号，不动下面的算术。
+                    // 方向：`-delta.y` 这一支是**当初猜的**（真机反馈"向上滚反而缩小"）。
+                    // AppKit 在事件进 winit 之前就已经按系统的滚动方向换算过一次，
+                    // 所以这里猜符号等于猜两次。先把原值打进日志，用一次真机滚动定死。
                     egui::Event::MouseWheel { delta, .. } => {
                         let d = -delta.y;
+                        tracing::debug!(delta_y = delta.y, "滚轮进几何");
                         (d != 0.0).then_some(d.signum())
                     }
                     _ => None,
