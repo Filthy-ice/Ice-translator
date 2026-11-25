@@ -11,23 +11,23 @@
   "questions": [
     {
       "id": "Q-001",
-      "blocking": true,
+      "blocking": false,
       "question": "CFBundleVersion 用什么：固定 1、跟 Cargo 版本、还是用提交数？",
-      "resolution": "默认建议固定 1（本包只解决身份，不解决发布节奏）；要 bump 由用户定。",
+      "resolution": "定：CFBundleVersion 固定 1。本包只解决身份，发布节奏挂 P8。",
       "source": "探针 Info.plist 用 CFBundleVersion=1 起得来（2026-11-25 18:0x）；发布物版本策略挂在 P8"
     },
     {
       "id": "Q-002",
-      "blocking": true,
+      "blocking": false,
       "question": "要不要往 Contents/Resources 放 .icns？放了 Finder 与「+」表里认得出我们，不放也能拿到授权行。",
-      "resolution": "探针全程无 icns 仍进了 TCC 状态读取（事实 4/6），所以这不是权限问题、是可识别性问题；且 #51 的 Dock 图标留白未定稿，图标动一次就要重生成一套。",
-      "source": "/Applications/IceTranslatorProbe.app 无 icns 的四发探针（2026-11-25）"
+      "resolution": "定：.icns 后置，本包不做（用户 2026-11-25 看到面板里我们是通用壳图标后说'那这个东西往后面放。不急。'）。后果写进非目标：面板里只能靠名字认我们。等 #51 留白口径定稿后与图标文件一起补。",
+      "source": "/Applications/IceTranslatorProbe.app 无 icns 的四发探针（2026-11-25）；面板截图 2026-11-25（IceTranslatorProbe 显示通用壳图标，同列其他应用显示自家图标）"
     },
     {
       "id": "Q-003",
-      "blocking": true,
+      "blocking": false,
       "question": "权限提示那句话要不要带「一键跳到那一格」（Privacy_ScreenCapture 那个 URL）？这是新增用户可见行为，超出只改文案。",
-      "resolution": "由用户定。系统不会替我们弹框（事实 5：does not allow prompting），所以要么只给路径文字，要么给一个跳过去的动作，没有第三种。",
+      "resolution": "定：只改文案，不加跳转动作（用户'继续开发流程'，按 spec 里给的保守默认走）。要加再 revise。",
       "source": "tccd 日志 18:07:46 + CGRequestScreenCaptureAccess()=false 实测（2026-11-25）"
     },
     {
