@@ -1097,6 +1097,12 @@ impl IceApp {
             self.clear_dock_runtime(ctx);
             return;
         }
+        if self.state.capture.is_some() {
+            // 遮罩开着就一帧都不动窗口（2026-11-26 真机 D-49）：选区经常就从屏幕边缘起笔，
+            // 那一下正踩在唤出热区的 3px 上；窗口一滑出，整块冻结画面被推走 394 点，
+            // 用户看到的是"我把遮罩拖到右边去了"。停靠的活等遮罩关了再做。
+            return;
+        }
         if self.drag_settler.is_armed() {
             // 原生拖拽期间 egui 收不到 pointer 事件（AppKit 进了嵌套事件循环），判了也是错的
             return;
@@ -4556,6 +4562,42 @@ mod tests {
         watch(&mut app, &c);
         assert!(queued(&c).is_empty(), "闸门没开就唤出，看起来就是在边上抖");
         assert!(app.dock_latched, "还在创口带里，闸门不解");
+    }
+
+    /// 遮罩开着的时候停靠一帧都不许动窗口（2026-11-26 真机 D-49）：用户想从屏幕边缘起笔
+    /// 拉一个选框，那一下正踩在唤出热区上，日志里 `下发窗口原点` 由收位跳到展位（差 394 点），
+    /// 整块冻结画面跟着被推走——看起来就是"遮罩被我拖右边去了"。
+    ///
+    /// 后半个断言是给这条判据自己把门的：把遮罩撤掉、其余条件一字不动，同一帧**必须**发位移，
+    /// 否则上面那句"没发"只是因为热区没踩到，等于没写。
+    #[test]
+    fn the_dock_never_moves_the_window_while_the_mask_is_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = ctx();
+        let mut app = docked_app(dir.path(), &c);
+        let tucked = Rect::from_min_size(Pos2::new(TUCKED_X, 400.0), SIZE);
+        app.dock_latched = false;
+        app.state.capture = frozen_app(dir.path()).state.capture;
+        assert!(app.state.capture.is_some(), "这一条要的就是遮罩开着的形状");
+
+        feed_pointer(&c, tucked, Some(STRIP), false);
+        watch(&mut app, &c);
+        assert!(
+            !queued(&c)
+                .iter()
+                .any(|cmd| matches!(cmd, ViewportCommand::OuterPosition(_))),
+            "遮罩开着还发窗口位移，就是把整块冻结画面推走"
+        );
+
+        // 撤掉遮罩、其余不动：同一帧必须唤出，证明上面那条不是因为条件没凑齐而空过
+        let c = ctx();
+        app.state.capture = None;
+        feed_pointer(&c, tucked, Some(STRIP), false);
+        watch(&mut app, &c);
+        assert!(
+            queued(&c).contains(&ViewportCommand::OuterPosition(Pos2::new(SHOWN_X, 400.0))),
+            "遮罩关了以后停靠要照旧唤出，这条修复不是把停靠关掉"
+        );
     }
 
     /// 正在输入行里打字、或鼠标还按着（拖窗/选字拖出了界）时不收回：
