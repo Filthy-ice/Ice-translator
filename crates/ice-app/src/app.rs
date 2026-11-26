@@ -5172,9 +5172,16 @@ mod tests {
         let mut app = app(dir.path(), state);
         let mut effects = Effects::default();
 
+        // 默认两张都是纯图片（CHG-016 v0.3 REQ-007）：空格开**那一张**的工具，再按一次收回去
         app.apply_pin_intent(2, crate::system::pin::PinIntent::ToggleBand, &mut effects);
-        assert!(!app.state.pins[1].band_open, "第二张的带子没收起来");
-        assert!(app.state.pins[0].band_open, "第一张被牵连了");
+        assert!(app.state.pins[1].band_open, "空格要把第二张的工具唤出来");
+        assert!(!app.state.pins[0].band_open, "第一张被牵连了");
+
+        app.apply_pin_intent(2, crate::system::pin::PinIntent::ToggleBand, &mut effects);
+        assert!(
+            !app.state.pins[1].band_open,
+            "工具开着再按空格＝收回到纯图片，这条开关逻辑本来就有，别改丢"
+        );
     }
 
     /// 托盘「清除历史截图」那一项落到的动作：当帧**不自己删、不自己弹新框**，而是唤回 +

@@ -493,7 +493,10 @@ impl Pin {
             recognize_gen: 0,
             stage: RecognitionStage::Idle,
             document: None,
-            band_open: true,
+            // 刚钉上就是**一张纯图片**：带子默认收着，要操作按空格唤出（CHG-016 v0.3 REQ-007，
+            // 用户 2026-11-26 原话"没有按空格唤出标注栏，就应该只有图片"）。先前这里是 `true`，
+            // 于是每次固定完屏幕上都会多出一排文字按钮。
+            band_open: false,
             shadow: true,
             at,
             source: None,
@@ -3094,7 +3097,10 @@ mod tests {
     fn the_band_toggle_refuses_a_pin_that_is_not_there() {
         let mut st = capture_state();
         st.push_pin(PathBuf::from("/tmp/history/1.png"), None);
-        assert!(st.pins[0].band_open, "刚钉上时带子是开着的");
+        assert!(
+            !st.pins[0].band_open,
+            "刚钉上就该是一张纯图片（CHG-016 v0.3 REQ-007：要操作按空格唤出）"
+        );
         assert!(st.set_pin_band(1, false));
         assert!(!st.pins[0].band_open);
         assert!(!st.set_pin_band(77, true));
