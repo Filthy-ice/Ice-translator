@@ -102,6 +102,9 @@ def main() -> None:
     version = package(args.bin, args.out)
     print(f"{args.out / (APP_NAME + '.app')}  CFBundleShortVersionString={version}  CFBundleVersion=1")
     print("起它：open 它，别放 /tmp（那里 LaunchServices 反查不到地址，权限面板列不出这一行）")
+    # 顺序坑（2026-11-26 真机两次踩实）：重签换了 cdhash，旧记录锁的是上一个签名，
+    # **先打开开关再清 = 白开**。这里只提示，执行只能用户自己在终端敲。
+    print(f"重签过就要先清旧记录再勾：tccutil reset ScreenCapture {BUNDLE_ID}")
 
 
 if __name__ == "__main__":

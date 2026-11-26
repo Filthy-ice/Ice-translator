@@ -383,13 +383,17 @@ impl IceApp {
         mode::reveal(ctx, &mut self.state, &mut self.pending_geometry, tray);
     }
 
-    /// 一句"说完就走"的话走哪条路：主窗看得见就进 toasts（画在主窗里），收着就进浮空窗
+    /// 一句"说完就走"的话走哪条路：**画得见的地方**才画。主窗真的在屏幕上时进 toasts（画在
+    /// 主窗里）；主窗看不见——不管是收进托盘，还是**停靠在边缘只露 6 个点**——就进浮空窗
     /// （独立一扇，后台也看得见，用户 2026-11-16）。两条不叠加，唤回时浮空那条收掉。
     ///
-    /// F2 那两句与截图失败那句共用这一处。**截图失败以前只把句子写进 `capture_stage`，
-    /// 而没有任何界面读它**——话算出来了却没人说，2026-11-26 真机走 W-20.2 才抓到这条。
+    /// 两笔账都在这一处：截图失败那句以前只写进没人读的 `capture_stage`（D-48，真机 W-20.2
+    /// 抓到）；修好之后仍然"没反应"，是因为这里只认 `hidden` 一条，而用户日常那扇窗是
+    /// **贴边收起**的（`hidden=false`、`dock_shown=false`），toasts 画在屏幕外等于没说（D-50）。
     fn notice(&mut self, tone: Tone, text: &str) {
-        if self.state.hidden {
+        let tucked = mode::is_docked(self.state.config.ui.docked_edge, self.state.mode())
+            && !self.dock_shown;
+        if self.state.hidden || tucked {
             self.state.set_float_hint(tone, text);
         } else {
             self.state.toast(tone, text);
@@ -5182,6 +5186,43 @@ mod tests {
             !app.state.pins[1].band_open,
             "工具开着再按空格＝收回到纯图片，这条开关逻辑本来就有，别改丢"
         );
+    }
+
+    /// 贴边收起也算"看不见"（D-50，真机追出来的第二条）：用户日常那扇窗 `hidden=false`、
+    /// `dock_shown=false`，整块在屏幕外只露 6 个点——toasts 画在上面等于没说。上一格只把
+    /// "收进托盘"那条接上了浮空窗，这一条补上"贴边收起"。
+    ///
+    /// 后半是反向断言：窗真的滑出来在屏幕上时仍走主窗 toasts，别把两种形态全推给浮窗。
+    #[test]
+    fn a_window_tucked_at_the_edge_sends_the_notice_to_the_float_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = ctx();
+        let mut app = docked_app(dir.path(), &c);
+        assert!(
+            !app.state.hidden && !app.dock_shown,
+            "这一条测的就是『没收进托盘、但贴边收起』那个形态"
+        );
+
+        app.notice(Tone::Error, "没给屏幕录制权限");
+        assert!(app.state.toasts.is_empty(), "画在屏幕外的主窗里等于没画");
+        assert_eq!(
+            app.state
+                .float_hint
+                .as_ref()
+                .map(|toast| toast.text.clone()),
+            Some("没给屏幕录制权限".to_string()),
+            "贴边收起时那句要走独立浮空窗"
+        );
+
+        app.dock_shown = true;
+        app.state.float_hint = None;
+        app.notice(Tone::Error, "滑出来之后的那句");
+        assert_eq!(
+            app.state.toasts.len(),
+            1,
+            "窗真的在屏幕上时要走主窗 toasts，这条修复不是把所有提示都赶进浮窗"
+        );
+        assert!(app.state.float_hint.is_none());
     }
 
     /// 托盘「清除历史截图」那一项落到的动作：当帧**不自己删、不自己弹新框**，而是唤回 +

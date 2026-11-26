@@ -755,10 +755,14 @@ mod tests {
             !script.contains("\"0.1.0\""),
             "版本写死就会和 Cargo.toml 漂"
         );
-        assert!(
-            !script.contains("tccutil"),
-            "清授权记录只能用户自己在终端敲"
-        );
+        // `tccutil` 可以**提示**、不许**执行**：清授权记录是改用户的隐私设置，只能他自己敲。
+        // 原先这条是"整份脚本不许出现这个词"，那会把最该有的一句话（先清再勾的顺序）也一起禁掉。
+        for line in script.lines().filter(|line| line.contains("tccutil")) {
+            assert!(
+                line.trim_start().starts_with("print("),
+                "脚本不许执行 tccutil，只许打印出来让他自己敲：{line}"
+            );
+        }
         assert!(
             script.contains("[workspace.package]"),
             "不先切段，正则抓到的第一个 version 是某个依赖的"
