@@ -29,7 +29,8 @@
       "status": "done",
       "title": "capture.rs 的 Outcome::explain() 只改 Failure::NoPermission 那一支文案：面板名改成这台系统真叫的「录屏与系统录音」、说清只有从打包产物启动才有那一行可勾、说清这项权限系统不弹框只能自己打开、保留要不要重开；三类失败共用一句的既有原则不动。补一条此前不存在的断言：新句必须含面板名与打包前提，且不许含'点一下/自动弹框/申请'这类做不到的承诺",
       "code_refs": [
-        "crates/ice-app/src/system/capture.rs"
+        "crates/ice-app/src/system/capture.rs",
+        "crates/ice-app/src/app.rs"
       ]
     },
     {

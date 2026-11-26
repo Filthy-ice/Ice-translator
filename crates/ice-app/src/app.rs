@@ -307,10 +307,10 @@ impl IceApp {
                     .map(|dir| capture::list(&dir))
                     .unwrap_or_default();
                 if shots.is_empty() {
-                    self.f2_notice("还没有截图记录");
+                    self.notice(Tone::Info, "还没有截图记录");
                 } else {
                     match self.state.next_browse(&shots) {
-                        None => self.f2_notice("没有更多截图了"),
+                        None => self.notice(Tone::Info, "没有更多截图了"),
                         Some(path) => {
                             self.state.pin_from_history(path, None);
                         }
@@ -383,13 +383,16 @@ impl IceApp {
         mode::reveal(ctx, &mut self.state, &mut self.pending_geometry, tray);
     }
 
-    /// F2 那两句"没得翻"的提示走哪条路：主窗看得见就进 toasts（画在主窗里），收着就进
-    /// 浮空窗（独立一扇，后台也看得见，用户 2026-11-16）。两条不叠加，唤回时浮空那条收掉。
-    fn f2_notice(&mut self, text: &str) {
+    /// 一句"说完就走"的话走哪条路：主窗看得见就进 toasts（画在主窗里），收着就进浮空窗
+    /// （独立一扇，后台也看得见，用户 2026-11-16）。两条不叠加，唤回时浮空那条收掉。
+    ///
+    /// F2 那两句与截图失败那句共用这一处。**截图失败以前只把句子写进 `capture_stage`，
+    /// 而没有任何界面读它**——话算出来了却没人说，2026-11-26 真机走 W-20.2 才抓到这条。
+    fn notice(&mut self, tone: Tone, text: &str) {
         if self.state.hidden {
-            self.state.set_float_hint(Tone::Info, text);
+            self.state.set_float_hint(tone, text);
         } else {
-            self.state.toast(Tone::Info, text);
+            self.state.toast(tone, text);
         }
     }
 
@@ -1843,8 +1846,14 @@ impl IceApp {
             }
         }
         // 回信那三件事的另外两件：跑一次历史老化（截图真的回来了才跑，不开定时器）
-        if self.state.capture_applied.take().is_some() {
+        if let Some(applied) = self.state.capture_applied.take() {
             self.age_shots();
+            // 第三件里最要紧的一条：**失败那句要说出口**。这一支以前只把句子存进
+            // `capture_stage`（那里没有读者），所以"没给权限"和"存不下"两种情况用户
+            // 看到的都是"按了没反应"。走 `notice` 那两条路，收着也看得见。
+            if let crate::state::CaptureApplied::Failed(text) = &applied {
+                self.notice(Tone::Error, text);
+            }
         }
         // 第三件：给"刚建好的每张贴图"派一次**只识别**。三种来源（截图回信、「固定」、
         // 「打开上一次」）都汇到这同一个出口，所以"钉上去之后做什么"只有一份代码
@@ -2717,20 +2726,20 @@ mod tests {
         assert_eq!(seen.lock().unwrap().len(), 1, "隐藏期两次续期一次都不许发");
     }
 
-    /// F2"没得翻"那两句的分流（用户 2026-11-16）：主窗看得见走 toasts，收着走浮空窗；
+    /// 那两句"没得翻"的分流（用户 2026-11-16）：主窗看得见走 toasts，收着走浮空窗；
     /// 唤回时浮空那条收掉，免得主窗 toasts 与浮窗两扇叠着说同一句。
     #[test]
-    fn f2_notices_route_by_visibility_and_reveal_drops_the_float() {
+    fn notices_route_by_visibility_and_reveal_drops_the_float() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = app(dir.path(), plain_state());
         let c = ctx();
 
-        app.f2_notice("还没有截图记录");
+        app.notice(Tone::Info, "还没有截图记录");
         assert_eq!(app.state.toasts.len(), 1, "可见时走主窗 toasts");
         assert!(app.state.float_hint.is_none());
 
         app.state.hidden = true;
-        app.f2_notice("没有更多截图了");
+        app.notice(Tone::Info, "没有更多截图了");
         assert_eq!(app.state.toasts.len(), 1, "收着时不再往主窗 toasts 里塞");
         assert_eq!(
             app.state.float_hint.as_ref().unwrap().text,
@@ -2739,6 +2748,42 @@ mod tests {
 
         app.reveal(&c);
         assert!(app.state.float_hint.is_none(), "唤回把浮空那条收掉");
+    }
+
+    /// 截图失败那句必须真的说出口——2026-11-26 真机走 W-20.2 抓到的缺陷就是这一条：
+    /// 句子由 `explain()` 算得好好的，却只写进没人读的 `capture_stage`，用户按了热键
+    /// 只见"没反应"。这一条从回信那一刻验到屏幕上真有东西可看，两种可见状态各一次。
+    #[test]
+    fn a_failed_capture_speaks_in_whichever_window_is_visible() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = app(dir.path(), plain_state());
+        let c = ctx();
+        let sentence = capture::Outcome::Failed(capture::Failure::NoPermission)
+            .explain()
+            .unwrap()
+            .to_string();
+
+        app.state.capture_applied = Some(crate::state::CaptureApplied::Failed(sentence.clone()));
+        app.run_effects(&c, Effects::default());
+        assert_eq!(
+            app.state.toasts.last().map(|toast| toast.text.clone()),
+            Some(sentence.clone()),
+            "主窗看得见时那句要进 toasts"
+        );
+
+        app.state.toasts.clear();
+        app.state.hidden = true;
+        app.state.capture_applied = Some(crate::state::CaptureApplied::Failed(sentence.clone()));
+        app.run_effects(&c, Effects::default());
+        assert!(app.state.toasts.is_empty(), "收着时不许往看不见的主窗里塞");
+        assert_eq!(
+            app.state
+                .float_hint
+                .as_ref()
+                .map(|toast| toast.text.clone()),
+            Some(sentence),
+            "收着时那句要走独立浮空窗"
+        );
     }
 
     /// 托盘装上以后，唤醒只剩"点那枚图标"一条路：`watch_visibility` 整条跳过，

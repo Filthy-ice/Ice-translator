@@ -143,6 +143,27 @@
         "verification": "V-002",
         "result": "passed"
       }
+    },
+    {
+      "at": "2026-11-26T02:50:01+00:00",
+      "action": "task-done",
+      "detail": "T-002"
+    },
+    {
+      "at": "2026-11-26T02:50:05+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-001",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-11-26T02:50:06+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-002",
+        "result": "passed"
+      }
     }
   ],
   "approval": {
