@@ -1,3 +1,61 @@
 {
-  "events": []
+  "events": [
+    {
+      "at": "2026-11-26T02:38:51+00:00",
+      "verification": "V-001",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-005",
+        "REQ-007",
+        "REQ-006"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "347fb39abfaa9018738818df0d5b30a6d7571937",
+        "tree_hash": "0f2ea65c573e69d1fa7e39d882c30db816004818dd26d371d80e013738cfccd4",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-020",
+        "version": "v0.1",
+        "spec_hash": "c74791c1967731332caeb4026280117dccdac2f0e06b9e45111a4f366fe49150"
+      },
+      "plan_hash": "4255ed1d0aa1859838cf91c8dff76026e5a3a4d5f54222559f714e8c00ff50cd",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"test\", \"--workspace\"] exit=0",
+      "artifact": "evidence/0001-V-001.txt",
+      "artifact_hash": "8ec69702d84360ba4f83cdaaa439de95eb0e69de6c365b378bb46ee8b779d192"
+    },
+    {
+      "at": "2026-11-26T02:38:51+00:00",
+      "verification": "V-002",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "347fb39abfaa9018738818df0d5b30a6d7571937",
+        "tree_hash": "0f2ea65c573e69d1fa7e39d882c30db816004818dd26d371d80e013738cfccd4",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-020",
+        "version": "v0.1",
+        "spec_hash": "c74791c1967731332caeb4026280117dccdac2f0e06b9e45111a4f366fe49150"
+      },
+      "plan_hash": "4255ed1d0aa1859838cf91c8dff76026e5a3a4d5f54222559f714e8c00ff50cd",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"python3 tools/package_app.py --out /tmp/ice-app-check && codesign --verify /tmp/ice-app-check/IceTranslator.app\"] exit=0",
+      "artifact": "evidence/0002-V-002.txt",
+      "artifact_hash": "922c5cb20b6cd926d0eed2762cab039465958987e424d7086653d7fbfd4ef822"
+    }
+  ]
 }

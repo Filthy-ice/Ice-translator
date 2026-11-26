@@ -1,21 +1,96 @@
 {
-  "baseline": null,
+  "baseline": {
+    "change": "CHG-020",
+    "version": "v0.1",
+    "spec_hash": "c74791c1967731332caeb4026280117dccdac2f0e06b9e45111a4f366fe49150"
+  },
   "design": [
     {
       "requirement": "REQ-001",
       "section": "## REQ-001 实现与验证"
+    },
+    {
+      "requirement": "REQ-002",
+      "section": "## REQ-002/003 实现与验证"
+    },
+    {
+      "requirement": "REQ-003",
+      "section": "## REQ-002/003 实现与验证"
+    },
+    {
+      "requirement": "REQ-004",
+      "section": "## REQ-004/007 验证层次"
+    },
+    {
+      "requirement": "REQ-005",
+      "section": "## REQ-005 文案与验证"
+    },
+    {
+      "requirement": "REQ-006",
+      "section": "## REQ-006 与 REQ-008 的落点"
+    },
+    {
+      "requirement": "REQ-007",
+      "section": "## REQ-004/007 验证层次"
+    },
+    {
+      "requirement": "REQ-008",
+      "section": "## REQ-006 与 REQ-008 的落点"
     }
   ],
   "verifications": [
     {
       "id": "V-001",
       "requirements": [
-        "REQ-001"
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-005",
+        "REQ-007",
+        "REQ-006"
       ],
       "repo": "ice-translator",
       "kind": "VERIFIED_CODE",
-      "environment": "static",
-      "required": true
+      "environment": "local",
+      "required": true,
+      "command": [
+        "cargo",
+        "test",
+        "--workspace"
+      ],
+      "note": "全量回归：本包产品代码只动一句文案，任何一条既有测试变红都说明动多了"
+    },
+    {
+      "id": "V-002",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "bash",
+        "-c",
+        "python3 tools/package_app.py --out /tmp/ice-app-check && codesign --verify /tmp/ice-app-check/IceTranslator.app"
+      ],
+      "note": "脚本干跑一发到 /tmp，再让 codesign 自己验签。**版本与 bundle id 对不对得上由脚本内部断言**（它自己读 Cargo.toml 再回读产物），命令里不许嵌嵌套引号去正则——那种命令本身就是一个坑，之前 SDD 的教训是同类的：期望为 0 用 grep -q 正负链，别用 grep -c"
+    },
+    {
+      "id": "V-003",
+      "requirements": [
+        "REQ-004",
+        "REQ-005",
+        "REQ-007",
+        "REQ-008"
+      ],
+      "repo": "ice-translator",
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "required": true,
+      "note": "三格只能用户手，无头全绿不等于观感对；没结论只记 observed。BUSINESS_CONFIRMED 按 tools/sdd.py:232 不许带 command——走查判据写在 spec 行为段与 docs/06 的 W-20.x，不塞进命令里"
     }
   ]
 }

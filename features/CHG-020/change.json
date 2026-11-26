@@ -3,7 +3,7 @@
   "id": "CHG-020",
   "title": "macOS 应用外壳：最小 .app 打包",
   "version": "v0.1",
-  "status": "SPEC_REVIEW",
+  "status": "IMPLEMENTING",
   "kind": "feature",
   "repos": [
     "ice-translator"
@@ -53,8 +53,110 @@
       "at": "2026-11-25T10:19:05+00:00",
       "action": "transition",
       "detail": "SPEC_REVIEW"
+    },
+    {
+      "at": "2026-11-26T02:22:49+00:00",
+      "action": "approve",
+      "detail": {
+        "hash": "c74791c1967731332caeb4026280117dccdac2f0e06b9e45111a4f366fe49150",
+        "version": "v0.1",
+        "by": "Filthy-ice",
+        "reference": "用户2026-11-25晚：列完四样开发与三格走查并问批不批后，答'继续吧'",
+        "at": "2026-11-26T02:22:49+00:00",
+        "snapshot": "approvals/v0.1-c74791c1967731332caeb4026280117dccdac2f0e06b9e45111a4f366fe49150.md",
+        "scope": "local-delivery",
+        "context_hash": "f1bf314e1e5a35d5b90b54e74c420fcaf88cc244e3e68a0784b869c571203bed",
+        "branches": {
+          "ice-translator": "main"
+        }
+      }
+    },
+    {
+      "at": "2026-11-26T02:24:24+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-020",
+        "version": "v0.1",
+        "spec_hash": "c74791c1967731332caeb4026280117dccdac2f0e06b9e45111a4f366fe49150"
+      }
+    },
+    {
+      "at": "2026-11-26T02:25:08+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-020",
+        "version": "v0.1",
+        "spec_hash": "c74791c1967731332caeb4026280117dccdac2f0e06b9e45111a4f366fe49150"
+      }
+    },
+    {
+      "at": "2026-11-26T02:26:09+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-020",
+        "version": "v0.1",
+        "spec_hash": "c74791c1967731332caeb4026280117dccdac2f0e06b9e45111a4f366fe49150"
+      }
+    },
+    {
+      "at": "2026-11-26T02:26:11+00:00",
+      "action": "seal-plan",
+      "detail": "4255ed1d0aa1859838cf91c8dff76026e5a3a4d5f54222559f714e8c00ff50cd"
+    },
+    {
+      "at": "2026-11-26T02:26:11+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-11-26T02:38:26+00:00",
+      "action": "task-done",
+      "detail": "T-001"
+    },
+    {
+      "at": "2026-11-26T02:38:26+00:00",
+      "action": "task-done",
+      "detail": "T-002"
+    },
+    {
+      "at": "2026-11-26T02:38:26+00:00",
+      "action": "task-done",
+      "detail": "T-003"
+    },
+    {
+      "at": "2026-11-26T02:38:26+00:00",
+      "action": "task-done",
+      "detail": "T-004"
+    },
+    {
+      "at": "2026-11-26T02:38:51+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-001",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-11-26T02:38:51+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-002",
+        "result": "passed"
+      }
     }
   ],
-  "approval": null,
-  "plan_hash": null
+  "approval": {
+    "hash": "c74791c1967731332caeb4026280117dccdac2f0e06b9e45111a4f366fe49150",
+    "version": "v0.1",
+    "by": "Filthy-ice",
+    "reference": "用户2026-11-25晚：列完四样开发与三格走查并问批不批后，答'继续吧'",
+    "at": "2026-11-26T02:22:49+00:00",
+    "snapshot": "approvals/v0.1-c74791c1967731332caeb4026280117dccdac2f0e06b9e45111a4f366fe49150.md",
+    "scope": "local-delivery",
+    "context_hash": "f1bf314e1e5a35d5b90b54e74c420fcaf88cc244e3e68a0784b869c571203bed",
+    "branches": {
+      "ice-translator": "main"
+    }
+  },
+  "plan_hash": "4255ed1d0aa1859838cf91c8dff76026e5a3a4d5f54222559f714e8c00ff50cd"
 }

@@ -109,9 +109,12 @@ impl Outcome {
             }
             Outcome::Failed(kind) => Some(match kind {
                 Failure::Unwritable => "截图存不下：那个目录建不起来或写不进去；先把历史清一次再试",
-                // 这一档给的是**去哪儿、做什么、之后要不要重开**：光说"截不出来"用户只能重按
+                // 这一档给的是**去哪儿、做什么、之后要不要重开**：光说"截不出来"用户只能重按。
+                // 2026-11-25 实测改的三处：面板在这台系统上叫「录屏与系统录音」（旧句写"屏幕录制"，
+                // 照着找的人找不到门）；这一项系统**不弹框**，所以不许出现"点一下/申请"那种承诺；
+                // 而"勾上本应用"只在打包产物下成立——命令行直接跑的那种在表里没有自己那一行。
                 Failure::NoPermission => {
-                    "没给屏幕录制权限：系统设置 → 隐私与安全性 → 屏幕录制，勾上本应用后重开一次"
+                    "没给屏幕录制权限：系统设置 → 隐私与安全性 → 录屏与系统录音，把 IceTranslator 打开后重开一次（命令行直接跑的那种在表里没有自己那一行）"
                 }
                 Failure::ToolMissing | Failure::NoPixels | Failure::Corrupt | Failure::Unknown => {
                     "这台机器上截不出来；可以先用系统截图（Cmd+Shift+4）再点「粘贴」"
@@ -717,6 +720,49 @@ mod tests {
         // 成功与取消没有话——取消不落提示条是 REQ-002 明写的
         assert_eq!(Outcome::Cancelled.explain(), None);
         assert_eq!(Outcome::Captured(PathBuf::from("/x")).explain(), None);
+    }
+
+    /// CHG-020 REQ-005：权限那一句要照着走得通。今晚实测出来的三处错全钉在这里——
+    /// 面板在这台系统上真叫「录屏与系统录音」；这一项**系统不弹框**（tccd 原文
+    /// `does not allow prompting`），所以句子里不许有"点一下/自动/申请"那种承诺；
+    /// 而"表里有自己那一行"只在打包产物下成立，裸跑那种必须一并说清，否则用户照着找不到的话找。
+    #[test]
+    fn the_permission_sentence_names_the_real_pane_and_makes_no_prompt_promise() {
+        let sentence = Outcome::Failed(Failure::NoPermission).explain().unwrap();
+        assert!(sentence.contains("录屏与系统录音"), "{sentence}");
+        assert!(sentence.contains("命令行直接跑"), "{sentence}");
+        assert!(sentence.contains("重开"), "{sentence}");
+        for promise in ["点一下", "自动", "申请"] {
+            assert!(
+                !sentence.contains(promise),
+                "这句承诺了我们做不到的事：{promise} → {sentence}"
+            );
+        }
+    }
+
+    /// CHG-020 REQ-002/003/006 的机器门禁：身份只许一处出处、版本不许写字面量、
+    /// 脚本不许碰 `tccutil`。最后这条如果不钉住，将来某个好心的"自动修复"就会把它
+    /// 加进脚本——那是替用户改隐私设置，spec 明令只能他自己敲。
+    #[test]
+    fn the_packaging_script_keeps_one_identity_and_never_touches_privacy_settings() {
+        let script = include_str!("../../../../tools/package_app.py");
+        assert_eq!(
+            script.matches("com.Filthy-ice.IceTranslator").count(),
+            1,
+            "bundle id 出现两处就意味着改一处会漂另一处，而它一漂所有人的授权作废"
+        );
+        assert!(
+            !script.contains("\"0.1.0\""),
+            "版本写死就会和 Cargo.toml 漂"
+        );
+        assert!(
+            !script.contains("tccutil"),
+            "清授权记录只能用户自己在终端敲"
+        );
+        assert!(
+            script.contains("[workspace.package]"),
+            "不先切段，正则抓到的第一个 version 是某个依赖的"
+        );
     }
 
     /// 非 mac 那一边界：这台机器连子进程都不该起，文案也不能是失败那一句

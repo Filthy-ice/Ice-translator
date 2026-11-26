@@ -53,3 +53,7 @@ __pycache__/
 # 取证产物（CSV）同理只落 /tmp，不进仓库。
 /assets/samples/
 
+
+# 打包产物（CHG-020）：外壳里只有一个从 target/ 拷来的二进制加一份 Info.plist，
+# 入库等于把 18MB 的编译结果塞进 git，而且每次重编都是一次无意义的二进制 diff。
+/dist/
