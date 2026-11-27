@@ -36,6 +36,14 @@
     {
       "requirement": "REQ-008",
       "section": "## REQ-006 与 REQ-008 的落点"
+    },
+    {
+      "requirement": "REQ-009",
+      "section": "## REQ-009/010 实现与验证（v0.2 新增）"
+    },
+    {
+      "requirement": "REQ-010",
+      "section": "## REQ-009/010 实现与验证（v0.2 新增）"
     }
   ],
   "verifications": [
@@ -47,7 +55,9 @@
         "REQ-003",
         "REQ-005",
         "REQ-007",
-        "REQ-006"
+        "REQ-006",
+        "REQ-009",
+        "REQ-010"
       ],
       "repo": "ice-translator",
       "kind": "VERIFIED_CODE",
@@ -91,6 +101,33 @@
       "environment": "business",
       "required": true,
       "note": "三格只能用户手，无头全绿不等于观感对；没结论只记 observed。BUSINESS_CONFIRMED 按 tools/sdd.py:232 不许带 command——走查判据写在 spec 行为段与 docs/06 的 W-20.x，不塞进命令里"
+    },
+    {
+      "id": "V-004",
+      "requirements": [
+        "REQ-009"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "bash",
+        "-c",
+        "set -e\nID=\"IceTranslator Local Code Signing\"\nsecurity find-identity -v -p codesigning | grep -q \"$ID\" || { echo \"本机没有那张自签身份，先跑 bash tools/setup_local_signing.sh\"; exit 1; }\nfor t in ls pwd; do\n  rm -rf /tmp/ice-dr-$t\n  mkdir -p /tmp/ice-dr-$t/probe.app/Contents/MacOS\n  cp /bin/$t /tmp/ice-dr-$t/probe.app/Contents/MacOS/probe\n  codesign --force --sign \"$ID\" --identifier com.Filthy-ice.DrProbe --timestamp=none /tmp/ice-dr-$t/probe.app/Contents/MacOS/probe\ndone\nA=$(codesign -d -r- /tmp/ice-dr-ls/probe.app/Contents/MacOS/probe 2>&1 | grep '^designated =>')\nB=$(codesign -d -r- /tmp/ice-dr-pwd/probe.app/Contents/MacOS/probe 2>&1 | grep '^designated =>')\necho \"A: $A\"\necho \"B: $B\"\necho \"$A\" | grep -q \"certificate leaf\" || { echo \"要求没锚在证书上，锚的是这份二进制本身，重打包就作废授权\"; exit 1; }\n[ \"$A\" = \"$B\" ] || { echo \"两个内容不同的二进制签出来的要求不一致，A 方案没治到本\"; exit 1; }\necho \"两个不同二进制的设计要求一致且锚在证书上：重打包不作废已勾授权\""
+      ],
+      "note": "spec 事实 11 的机器化：拿 /bin/ls 与 /bin/pwd 两个内容完全不同的二进制、同一个 identifier 各签一次，比 codesign -d -r- 读回的那条 designated requirement。一样＝要求跟二进制内容脱钩＝重打包不再作废授权；不一样或里面没有 certificate leaf＝还是锚在 cdhash 上，本包判定失败。只写 /tmp，不碰仓内文件"
+    },
+    {
+      "id": "V-005",
+      "requirements": [
+        "REQ-009"
+      ],
+      "repo": "ice-translator",
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "required": true,
+      "note": "真机两格 W-20.4（证书签的壳 open 起来截得到图，闭合假设 H4）与 W-20.5（再重打包一次、不 reset 也不重勾，仍截得到）——后者才是'A 方案治本'这句话的验收，无头全绿代替不了它"
     }
   ]
 }

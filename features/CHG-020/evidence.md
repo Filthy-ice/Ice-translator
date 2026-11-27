@@ -1,6 +1,6 @@
 Change: CHG-020
-Version: v0.1
-Spec-Hash: c74791c1967731332caeb4026280117dccdac2f0e06b9e45111a4f366fe49150
+Version: v0.2
+Spec-Hash: UNAPPROVED
 
 # Evidence（由 evidence.json 生成，勿直接修改）
 

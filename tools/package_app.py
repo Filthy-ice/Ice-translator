@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""把已编好的 ice-translator 二进制装进最小 .app 外壳并 adhoc 签名。
+"""把已编好的 ice-translator 二进制装进最小 .app 外壳并签名。
 
 存在的理由只有一条：裸 Mach-O 没有应用身份，系统按"谁把它启动出来的"记屏幕录制
 权限，「录屏与系统录音」里既看不到也关不掉本应用（CHG-020 spec 事实 1/2/3）。
-本包只解决身份：不签证书、不公证、不出 dmg、不放图标（`.icns` 由用户 2026-11-25
-判"往后面放"，等 Dock 图标留白口径定稿后一起做）。
+本包只管身份：不出 dmg、不公证、不放图标（`.icns` 由用户 2026-11-25 判"往后面放"，
+等 Dock 图标留白口径定稿后一起做）。签名优先用本机自签身份（`setup_local_signing.sh`
+建的），没有那张证书才退回 adhoc。
 """
 
 import argparse
@@ -20,6 +21,8 @@ from pathlib import Path
 BUNDLE_ID = "com.Filthy-ice.IceTranslator"
 APP_NAME = "IceTranslator"
 EXECUTABLE = "ice-translator"
+# 和 tools/setup_local_signing.sh 里的 CERT_NAME 是同一个字符串的两处写法，改一边要改两边。
+SIGN_IDENTITY = "IceTranslator Local Code Signing"
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -56,7 +59,33 @@ def build_plist(version: str) -> dict:
     }
 
 
-def package(binary: Path, out_dir: Path) -> str:
+def signing_identity() -> str:
+    """有本机自签身份就用它，没有才退回 adhoc（"-"）。
+
+    两者的区别不是"签没签"，而是系统拿什么认这个应用：证书签名锚的是证书，
+    adhoc 锚的是 cdhash——后者每重编一次就变，用户已经勾上的屏幕录制当场作废。
+    """
+    out = subprocess.run(
+        ["security", "find-identity", "-v", "-p", "codesigning"],
+        capture_output=True,
+        text=True,
+    )
+    return SIGN_IDENTITY if f'"{SIGN_IDENTITY}"' in out.stdout else "-"
+
+
+def designated_requirement(bundle: Path) -> str:
+    """回读系统将来匹配授权用的那条要求——授权能不能跨重编存活，只看这一行。
+
+    `-r-` 把要求打在 stdout，`-d` 那些打在 stderr，两边都扫一遍才不依赖这个分工。
+    """
+    out = subprocess.run(["codesign", "-d", "-r-", str(bundle)], capture_output=True, text=True)
+    for line in (out.stdout + out.stderr).splitlines():
+        if line.startswith("designated =>"):
+            return line
+    sys.exit(f"读不到 designated requirement：{(out.stdout + out.stderr).strip()}")
+
+
+def package(binary: Path, out_dir: Path) -> tuple[str, str]:
     version = cargo_version()
     bundle = out_dir / f"{APP_NAME}.app"
     if not binary.is_file():
@@ -69,28 +98,35 @@ def package(binary: Path, out_dir: Path) -> str:
     with open(bundle / "Contents" / "Info.plist", "wb") as handle:
         plistlib.dump(build_plist(version), handle)
 
+    identity = signing_identity()
+    cmd = ["codesign", "--force", "--sign", identity, "--identifier", BUNDLE_ID]
+    if identity != "-":
+        # 自签身份到苹果时间戳服务没有信任链，且这一步不该依赖网络。
+        cmd.append("--timestamp=none")
+    cmd.append(str(bundle))
     # 签名必须最后做：签完再动任何文件等于白签。
-    subprocess.run(
-        ["codesign", "--force", "--sign", "-", "--identifier", BUNDLE_ID, str(bundle)],
-        check=True,
-        capture_output=True,
-    )
-    verify(bundle, version)
-    return version
+    subprocess.run(cmd, check=True, capture_output=True)
+    verify(bundle, version, identity)
+    return version, identity
 
 
-def verify(bundle: Path, version: str) -> None:
+def verify(bundle: Path, version: str, identity: str) -> None:
     """自己回读产物：版本号与身份对不上就当场失败，不留到用户那边才发现。"""
     detail = subprocess.run(["codesign", "-dv", str(bundle)], capture_output=True, text=True)
-    identity = dict(
+    signed_as = dict(
         line.split("=", 1) for line in detail.stderr.splitlines() if "=" in line
     ).get("Identifier")
-    if identity != BUNDLE_ID:
-        sys.exit(f"签名里的身份是 {identity!r}，不是 {BUNDLE_ID!r}")
+    if signed_as != BUNDLE_ID:
+        sys.exit(f"签名里的身份是 {signed_as!r}，不是 {BUNDLE_ID!r}")
     with open(bundle / "Contents" / "Info.plist", "rb") as handle:
         plist = plistlib.load(handle)
     if plist["CFBundleShortVersionString"] != version:
         sys.exit("Info.plist 的版本与 Cargo.toml 对不上")
+    requirement = designated_requirement(bundle)
+    if identity != "-" and "certificate leaf" not in requirement:
+        sys.exit(
+            f"要拿证书签，读回来的却是 {requirement}——锚回 cdhash 就等于下次重打包作废用户一次授权"
+        )
 
 
 def main() -> None:
@@ -99,12 +135,20 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=ROOT / "dist", help="放壳的目录，壳名固定 IceTranslator.app")
     args = parser.parse_args()
 
-    version = package(args.bin, args.out)
-    print(f"{args.out / (APP_NAME + '.app')}  CFBundleShortVersionString={version}  CFBundleVersion=1")
+    bundle = args.out / (APP_NAME + ".app")
+    version, identity = package(args.bin, args.out)
+    print(f"{bundle}  CFBundleShortVersionString={version}  CFBundleVersion=1")
+    print(f"签名身份：{identity if identity != '-' else 'adhoc（没有可锚的证书）'}")
+    print(f"系统认的那条要求：{designated_requirement(bundle)}")
     print("起它：open 它，别放 /tmp（那里 LaunchServices 反查不到地址，权限面板列不出这一行）")
-    # 顺序坑（2026-11-26 真机两次踩实）：重签换了 cdhash，旧记录锁的是上一个签名，
+    # 顺序坑（2026-11-26 真机两次踩实）：adhoc 重签换了 cdhash，旧记录锁的是上一个签名，
     # **先打开开关再清 = 白开**。这里只提示，执行只能用户自己在终端敲。
-    print(f"重签过就要先清旧记录再勾：tccutil reset ScreenCapture {BUNDLE_ID}")
+    if identity == "-":
+        print("adhoc 每重打包一次就作废一次授权；建个本机身份免得反复勾：bash tools/setup_local_signing.sh")
+        print(f"重签过就要先清旧记录再勾：tccutil reset ScreenCapture {BUNDLE_ID}")
+    else:
+        print("证书签名：以后重打包不再作废授权，勾一次长期留着。")
+        print(f"只有第一次从 adhoc 换成证书那回要清旧记录（只能你自己敲）：tccutil reset ScreenCapture {BUNDLE_ID}")
 
 
 if __name__ == "__main__":

@@ -2,8 +2,8 @@
   "schema_version": 1,
   "id": "CHG-020",
   "title": "macOS 应用外壳：最小 .app 打包",
-  "version": "v0.1",
-  "status": "IMPLEMENTING",
+  "version": "v0.2",
+  "status": "SPEC_REVIEW",
   "kind": "feature",
   "repos": [
     "ice-translator"
@@ -36,6 +36,13 @@
       "question": "打包脚本落 tools/ 下用什么语言？",
       "resolution": "按仓内既有习惯用 Python（tools/ 现有 sdd.py、check_staged.py、check_traceability.py），自行处理。",
       "source": "ls tools/（2026-11-25）"
+    },
+    {
+      "id": "Q-005",
+      "blocking": false,
+      "question": "本机自签代码签名身份用什么口径：叫什么名、多长密钥、活多久、放哪个钥匙串、签名要不要带时间戳？",
+      "resolution": "定：名字 IceTranslator Local Code Signing、RSA 2048、有效期 10 年、只进登录钥匙串、私钥不进仓库也不留在临时目录以外、用证书签时加 --timestamp=none。这张只治'我这台开发机重打包作废授权'，发布物要的是真证书 + 公证，挂 P8。",
+      "source": "用户 2026-11-27 原话'A方案，直接治本'；实测 security find-identity 列出 1 valid identities，且 /bin/ls 与 /bin/pwd 两个内容不同的二进制同 identifier 各签一次，codesign -d -r- 读回的 designated => 完全一致（2026-11-27）"
     }
   ],
   "history": [
@@ -164,20 +171,13 @@
         "verification": "V-002",
         "result": "passed"
       }
+    },
+    {
+      "at": "2026-11-27T08:15:03+00:00",
+      "action": "revise",
+      "detail": "用户 2026-11-27 定'A方案，直接治本'：adhoc 的 designated requirement 锚 cdhash，每重打包一次就作废一次已勾授权（spec 事实 10，两天为它来回两轮）；改锚本机自签证书后要求里只剩 identifier + certificate leaf，与二进制内容脱钩（事实 11/12 实测两个不同二进制签出同一条要求）。新增 REQ-009（优先证书、回读 DR、锚不住就当场失败）与 REQ-010（建身份一次性、幂等、可撤销、密钥不进仓库），Q-005 定身份口径。"
     }
   ],
-  "approval": {
-    "hash": "c74791c1967731332caeb4026280117dccdac2f0e06b9e45111a4f366fe49150",
-    "version": "v0.1",
-    "by": "Filthy-ice",
-    "reference": "用户2026-11-25晚：列完四样开发与三格走查并问批不批后，答'继续吧'",
-    "at": "2026-11-26T02:22:49+00:00",
-    "snapshot": "approvals/v0.1-c74791c1967731332caeb4026280117dccdac2f0e06b9e45111a4f366fe49150.md",
-    "scope": "local-delivery",
-    "context_hash": "f1bf314e1e5a35d5b90b54e74c420fcaf88cc244e3e68a0784b869c571203bed",
-    "branches": {
-      "ice-translator": "main"
-    }
-  },
-  "plan_hash": "4255ed1d0aa1859838cf91c8dff76026e5a3a4d5f54222559f714e8c00ff50cd"
+  "approval": null,
+  "plan_hash": null
 }

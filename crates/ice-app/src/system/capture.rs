@@ -767,6 +767,24 @@ mod tests {
             script.contains("[workspace.package]"),
             "不先切段，正则抓到的第一个 version 是某个依赖的"
         );
+        // 出路 A（用户 2026-11-27 定"A方案，直接治本"）：优先用本机自签身份，签名身份锚证书
+        // 而不是 cdhash，重打包才不再作废授权。这两条断言钉的是"不许悄悄退回 adhoc"：
+        // 一旦有人把 verify 里那条 DR 检查删掉，用户就会在下一次重打包后莫名其妙又要重勾。
+        assert!(
+            script.contains("certificate leaf"),
+            "脚本必须回读 designated requirement 并确认它锚在证书上，锚回 cdhash 要当场失败"
+        );
+        assert!(
+            script.contains("setup_local_signing.sh"),
+            "没有身份时要指路怎么建，否则每次都静默走 adhoc"
+        );
+        // REQ-010：建身份那张脚本同样不碰隐私设置。打包脚本可以"打印一句让他自己敲"，
+        // 这个脚本连打印都不需要——它做完就该闭嘴，出现这个词说明有人打算在这儿顺手 reset。
+        let setup = include_str!("../../../../tools/setup_local_signing.sh");
+        assert!(
+            !setup.contains("tccutil"),
+            "建身份脚本里不许出现 tccutil，哪怕只是注释里的示例"
+        );
     }
 
     /// 非 mac 那一边界：这台机器连子进程都不该起，文案也不能是失败那一句
