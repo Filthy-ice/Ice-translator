@@ -105,7 +105,12 @@ def package(binary: Path, out_dir: Path) -> tuple[str, str]:
         cmd.append("--timestamp=none")
     cmd.append(str(bundle))
     # 签名必须最后做：签完再动任何文件等于白签。
-    subprocess.run(cmd, check=True, capture_output=True)
+    signed = subprocess.run(cmd, capture_output=True, text=True)
+    if signed.returncode != 0:
+        # codesign 把原因只写在 stderr。用 check=True 的话异常里只剩一句 exit status 1，
+        # 而"这二进制签不了"恰恰是要当场看到的那一行。
+        sys.exit(f"codesign 失败（退出码 {signed.returncode}）："
+                 f"{(signed.stdout + signed.stderr).strip()}")
     verify(bundle, version, identity)
     return version, identity
 

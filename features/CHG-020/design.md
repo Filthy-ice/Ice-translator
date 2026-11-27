@@ -24,7 +24,7 @@ Spec-Hash: c74791c1967731332caeb4026280117dccdac2f0e06b9e45111a4f366fe49150
 
 1. **读版本**：从仓库根 `Cargo.toml` 的 `[workspace.package]` 段取 `version`（现 `0.1.0`）。解析而不是正则全文搜——根文件里 `[workspace.dependencies]` 段同样有 `version = "…"` 字样，全文搜会抓到别人的版本。
 2. **铺结构**：`Contents/MacOS/ice-translator`（拷贝，保留可执行位）＋ `Contents/Info.plist`（`plutil` 不参与，直接写 XML，键固定十项）。
-3. **签**：`codesign --force --sign <身份> --identifier <BUNDLE_ID> <产物>`——v0.2 起 `<身份>` 优先取本机自签身份，查不到才是 `-`（adhoc）。签名必须是最后一步——先签后改文件等于白签。
+3. **签**：`codesign --force --sign <身份> --identifier <BUNDLE_ID> <产物>`——v0.2 起 `<身份>` 优先取本机自签身份，查不到才是 `-`（adhoc）。签名必须是最后一步——先签后改文件等于白签。失败时**把 codesign 自己的 stdout+stderr 打出来再退**：今晚拿一份非 Mach-O 的东西喂它，`check=True` 只剩一句 `returned non-zero exit status 1`，而"这二进制签不了"的原因（`object file format unrecognized`）全在 stderr 里。
 
 验证：`V-002` 本地跑一次脚本，核产物存在、`codesign -dv` 里 `Identifier` 等于那个串、`Info.plist` 的 `CFBundleShortVersionString` 等于 Cargo 的版本。`open` 起不起来的判定留给真机（`V-003`）。
 
@@ -56,7 +56,7 @@ REQ-008（停止条件）不是"做点什么"，是"什么情况下判定本包�
 
 **回读这条为什么不能省**：这一格坏掉的形式离故障有两层远（我重打包 → 他那条授权静默失效 → 他以为是代码写坏了），两天里真为它来回两轮、多花约 40 分钟。红在我这一侧比红在他那一侧便宜得多。
 
-**验证**：`V-004` 拿两个内容不同的二进制各签一次、比 `codesign -d -r-` 读回的那条要求，一模一样才算过；`V-001` 里新增的形状断言（脚本必须回读 DR、查不到身份时必须指路怎么建、建身份脚本里不许出现 `tccutil`）跟着 `cargo test` 跑。剩下两格只能用户手：`W-20.4` 证书签的壳 `open` 起来截得到图；`W-20.5` 再重打包一次、**不 reset 也不重勾**仍截得到——后面这一格才是"A 方案治本"这句话的验收。
+**验证**：`V-004` 拿两个内容不同的二进制各签一次、比 `codesign -d -r-` 读回的那条要求，一模一样才算过；`V-001` 里新增的形状断言（脚本必须回读 DR、查不到身份时必须指路怎么建、建身份脚本里不许出现 `tccutil`）跟着 `cargo test` 跑。剩下两格只能用户手——**2026-11-27 这两格各拿到了一发读数**（spec 事实 13）：证书壳起来是 `screens=2`，随后用**内容完全不同的另一份二进制**重打包一次、不清 `tccutil` 也不重勾，仍 `screens=2`；同一份代码 adhoc 签的那次是 `screens=0`。`W-20.5` 这一格才是"A 方案治本"这句话的验收，它过了；**读数不等于留档**——包在 `revise` 之后是 SPEC_REVIEW，`V-005` 的 `record` 与 `V-001`/`V-002`/`V-004` 的 `check` 都要等他批准、重新 seal 之后一次性跑完。
 
 ## REQ-004/007 验证层次
 
