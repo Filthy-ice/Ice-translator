@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "CHG-016",
   "title": "标注对象模型：可选中二次编辑、全控制点、跨重启持久化（对齐 某截图工具，取代 CHG-014/015 像素层）",
-  "version": "v0.2",
+  "version": "v0.3",
   "status": "IMPLEMENTING",
   "kind": "feature",
   "repos": [
@@ -198,20 +198,61 @@
       "at": "2026-11-19T03:11:39+00:00",
       "action": "task-done",
       "detail": "T-005"
+    },
+    {
+      "at": "2026-11-26T11:07:49+00:00",
+      "action": "revise",
+      "detail": "用户 2026-11-26 晚真机走查后改判贴图交互四条：①固定后默认只有图片，带子那三颗（翻译/复制/保存）不常驻；②空格唤出/收起的就是遮罩里那一条标注工具条（不是另一条），现有开关逻辑保留；③翻译做成图标，且只有固定后的工具条里有、截图遮罩那条没有；④右键不作为这些功能的入口"
+    },
+    {
+      "at": "2026-11-26T11:14:24+00:00",
+      "action": "approve",
+      "detail": {
+        "hash": "4f353edd09c215affb74e389c9b098a92ae11dc134e7bf4b99bab56ee175c4ae",
+        "version": "v0.3",
+        "by": "Filthy-ice",
+        "reference": "用户2026-11-26晚四条改判原话：固定后只有图片、空格唤出遮罩那条工具条、翻译做图标仅固定后有、右键不需要",
+        "at": "2026-11-26T11:14:24+00:00",
+        "snapshot": "approvals/v0.3-4f353edd09c215affb74e389c9b098a92ae11dc134e7bf4b99bab56ee175c4ae.md",
+        "scope": "local-delivery",
+        "context_hash": "f8d60ab6ede4e554bc8300c9b3737a039332aed414657e3561fda84973f04022",
+        "branches": {
+          "ice-translator": "main"
+        }
+      }
+    },
+    {
+      "at": "2026-11-26T11:15:39+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-016",
+        "version": "v0.3",
+        "spec_hash": "4f353edd09c215affb74e389c9b098a92ae11dc134e7bf4b99bab56ee175c4ae"
+      }
+    },
+    {
+      "at": "2026-11-26T11:15:52+00:00",
+      "action": "seal-plan",
+      "detail": "d7402846d54d3f64f507490330ddb289b2a7dc5a522d2563050332675eadc59e"
+    },
+    {
+      "at": "2026-11-26T11:15:52+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
     }
   ],
   "approval": {
-    "hash": "80b0479f8b401dc96a83af44c9f2d3d50fd9a65585bed6287e6f97ef24ebf346",
-    "version": "v0.2",
+    "hash": "4f353edd09c215affb74e389c9b098a92ae11dc134e7bf4b99bab56ee175c4ae",
+    "version": "v0.3",
     "by": "Filthy-ice",
-    "reference": "脱敏重锚",
-    "at": "2026-11-19T01:57:26+00:00",
-    "snapshot": "approvals/v0.2-80b0479f8b401dc96a83af44c9f2d3d50fd9a65585bed6287e6f97ef24ebf346.md",
+    "reference": "用户2026-11-26晚四条改判原话：固定后只有图片、空格唤出遮罩那条工具条、翻译做图标仅固定后有、右键不需要",
+    "at": "2026-11-26T11:14:24+00:00",
+    "snapshot": "approvals/v0.3-4f353edd09c215affb74e389c9b098a92ae11dc134e7bf4b99bab56ee175c4ae.md",
     "scope": "local-delivery",
     "context_hash": "f8d60ab6ede4e554bc8300c9b3737a039332aed414657e3561fda84973f04022",
     "branches": {
       "ice-translator": "main"
     }
   },
-  "plan_hash": "59ba9432cd64b0118aff80803839a8a63e6360fd8e30934c34b46e743f0d207f"
+  "plan_hash": "d7402846d54d3f64f507490330ddb289b2a7dc5a522d2563050332675eadc59e"
 }

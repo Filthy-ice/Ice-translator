@@ -1,8 +1,8 @@
 {
   "baseline": {
     "change": "CHG-016",
-    "version": "v0.2",
-    "spec_hash": "80b0479f8b401dc96a83af44c9f2d3d50fd9a65585bed6287e6f97ef24ebf346"
+    "version": "v0.3",
+    "spec_hash": "4f353edd09c215affb74e389c9b098a92ae11dc134e7bf4b99bab56ee175c4ae"
   },
   "design": [
     {
