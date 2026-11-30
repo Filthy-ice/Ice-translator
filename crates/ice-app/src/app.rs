@@ -2386,6 +2386,7 @@ impl eframe::App for IceApp {
         if self.state.take_restore_accessory() && !crate::system::tray::set_policy(false) {
             tracing::warn!("遮罩收尾：激活策略没切回 accessory，Dock 磁贴这次不会消失");
         }
+        crate::system::cover::restore_chrome();
         self.run_effects(ctx, effects);
         // 浮空提示活着且主窗收着：每帧补一次"隐藏也画"的请求，并按淡出步长续期。
         // RequestPaintWhileHidden 画完一帧就被 eframe 消费掉，所以必须每帧重发——

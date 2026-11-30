@@ -1421,6 +1421,8 @@ struct ToolState {
     /// 空白按下那一刻的时间戳（秒），抬手时用来算"这一是快速甩动还是真拖一块"。
     /// egui 0.37 的 `PointerState` 没有 `press_time` 可问，只能自己记；抬手即清。
     press_at: Option<f64>,
+    /// 按下那一刻鼠标底下**有悬停亮着的窗**：抬手时优先选那扇窗，不卡 24pt tap 阈值。
+    window_on_press: Option<Rect>,
 }
 
 /// 控制点抓取半径与画出的方块边长（点空间）：抓取比画的大一点，好按不准也抓得住。
@@ -1531,6 +1533,7 @@ impl Default for ToolState {
             size_focused: false,
             aspect_lock: None,
             press_at: None,
+            window_on_press: None,
         }
     }
 }
@@ -1860,6 +1863,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         // 头几帧幂等重下、收敛即收手。留着它是为了让抬层失败时退回"至少还置顶在普通窗之上"。
         .with_always_on_top()
         .with_position(egui::pos2(0.0, 0.0))
+        .with_resizable(false)
         .with_inner_size(screen.points);
 
     let texture = screen.texture;
@@ -1888,6 +1892,8 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                 "遮罩：第一帧已画"
             );
             ui.ctx().data_mut(|d| d.insert_temp(paint_key, frozen_id));
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Resizable(false));
+            crate::system::cover::suppress_chrome();
         }
         let child = ui.ctx().clone();
         let field = Field::new(Rect::from_min_size(Pos2::ZERO, points), points);
@@ -2290,6 +2296,19 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         if ts.tool.is_none() {
             // 选区态：既有手势逐字不变（REQ-006 的"默认与现状一致"就靠这一支原样保留）
             if pressed && !on_bar {
+                ts.window_on_press = if next.rect.is_none() && !any_selection(&root, frozen_id) {
+                    let c = windows.candidate(origin, here, field.bounds);
+                    if c.is_none() {
+                        tracing::debug!(
+                            "遮罩：按下认空 origin={origin:?} here={here:?} bounds={:?} entries={}",
+                            field.bounds,
+                            windows.entries.len(),
+                        );
+                    }
+                    c
+                } else {
+                    None
+                };
                 next.press(&field, here, HANDLE_RADIUS);
                 // 记下按下时刻：抬手时要拿它算"这一是不是快速甩动"（见 CLICK_TAP_MAX_SEC）
                 ts.press_at = Some(ui.input(|i| i.time));
@@ -2322,25 +2341,47 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                     999.0
                 };
                 ts.press_at = None;
-                // 判定前先抄一份尺寸：日志里要带这两个数，下次再报灵敏/迟钝就直接看事实，不靠猜
-                let side = next.rect.map_or(0.0, |r| r.width().max(r.height()));
-                let tap = next.settle_tap(held as f32);
-                tracing::debug!(
-                    "遮罩：抬手 块={side:.1}点 按住={held:.3}秒 → {}",
-                    if tap {
-                        "单击（去认窗）"
-                    } else {
-                        "框选"
-                    }
-                );
-                if tap && next.rect.is_none() && !any_selection(&root, frozen_id) {
-                    if let Some(rect) = windows.candidate(origin, here, field.bounds) {
+                let saved_window = ts.window_on_press.take();
+                let window_click =
+                    saved_window.is_some_and(|wr| held < 0.5 && wr.expand(48.0).contains(here));
+                if !window_click && saved_window.is_some() {
+                    tracing::debug!("遮罩：window_click=false held={held:.3} here={here:?} wr={:?}", saved_window.unwrap());
+                }
+                if window_click {
+                    next.rect = next.previous;
+                    next.moved = false;
+                    next.stage = match next.rect {
+                        Some(_) => Stage::Ready,
+                        None => Stage::Idle,
+                    };
+                    if let Some(rect) = saved_window {
                         next.take_window(&field, rect);
-                        tracing::info!("遮罩：单击认窗，整扇拿下 {rect:?}");
+                        tracing::info!("遮罩：按下时亮窗抬手直选 {rect:?}");
                         if let Ok(mut queue) = slot.lock() {
                             queue.push(MaskOut::Confirm { display, rect });
                         }
                         wake_root(&root);
+                    }
+                } else {
+                    let side = next.rect.map_or(0.0, |r| r.width().max(r.height()));
+                    let tap = next.settle_tap(held as f32);
+                    tracing::debug!(
+                        "遮罩：抬手 块={side:.1}点 按住={held:.3}秒 → {}",
+                        if tap {
+                            "单击（去认窗）"
+                        } else {
+                            "框选"
+                        }
+                    );
+                    if tap && next.rect.is_none() && !any_selection(&root, frozen_id) {
+                        if let Some(rect) = windows.candidate(origin, here, field.bounds) {
+                            next.take_window(&field, rect);
+                            tracing::info!("遮罩：单击认窗，整扇拿下 {rect:?}");
+                            if let Ok(mut queue) = slot.lock() {
+                                queue.push(MaskOut::Confirm { display, rect });
+                            }
+                            wake_root(&root);
+                        }
                     }
                 }
                 changed = true;
@@ -4284,8 +4325,8 @@ mod tests {
         let body = crate::system::implementation_lines(include_str!("selection.rs"));
         assert_eq!(
             body.matches("wake_root(&root)").count(),
-            3,
-            "esc/回车、单击认窗、药丸确认三颗——三个推意图的出口，一个不多一个不少；工具颗只改本地态，不推意图"
+            4,
+            "esc/回车、按下时亮窗直选、单击认窗、药丸确认四颗——推意图的出口一个不多一个不少；工具颗只改本地态，不推意图"
         );
         assert!(
             !body.contains("root.request_repaint()"),
@@ -4293,7 +4334,7 @@ mod tests {
         );
         assert_eq!(
             body.matches("queue.push").count() + body.matches("queue.extend").count(),
-            3,
+            4,
             "推意图的地方每处都得配一次 wake_root，加了新出口要先改这条断言"
         );
     }

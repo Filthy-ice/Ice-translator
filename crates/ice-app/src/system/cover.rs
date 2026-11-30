@@ -213,3 +213,38 @@ fn rect_of(r: egui::Rect) -> objc2_foundation::NSRect {
 const fn cover_level() -> objc2_app_kit::NSWindowLevel {
     25
 }
+
+/// 遮罩期间隐藏菜单栏，让鼠标在苹果图标区域也能画框。
+#[cfg(target_os = "macos")]
+pub fn suppress_chrome() {
+    use objc2_app_kit::{NSApplication, NSApplicationPresentationOptions};
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let app = NSApplication::sharedApplication(mtm);
+    app.setPresentationOptions(
+        NSApplicationPresentationOptions::AutoHideMenuBar,
+    );
+    SUPPRESSED.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn suppress_chrome() {}
+
+/// 遮罩结束恢复菜单栏（幂等：未隐藏时调用什么都不做）。
+#[cfg(target_os = "macos")]
+pub fn restore_chrome() {
+    use std::sync::atomic::Ordering;
+    if !SUPPRESSED.swap(false, Ordering::Relaxed) {
+        return;
+    }
+    use objc2_app_kit::{NSApplication, NSApplicationPresentationOptions};
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let app = NSApplication::sharedApplication(mtm);
+    app.setPresentationOptions(
+        NSApplicationPresentationOptions::Default,
+    );
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn restore_chrome() {}
+
+static SUPPRESSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
