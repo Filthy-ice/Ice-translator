@@ -1928,12 +1928,7 @@ impl IceApp {
             }
         }
         if let Some(id) = effects.copy_pin {
-            let written = self
-                .state
-                .pins
-                .iter()
-                .find(|pin| pin.id == id)
-                .and_then(crate::system::pin::displayed)
+            let written = pin_displayed(&self.state, id)
                 .map(|display| clipboard::write_image(display.image()));
             match written {
                 Some(Ok(())) => self.state.toast(Tone::Info, clipboard::COPY_IMAGE_DONE),
@@ -2301,11 +2296,20 @@ fn save_shot_copy(source: &std::path::Path, picked: &str) -> (Tone, String) {
     }
 }
 
+/// 这张贴图**此刻屏上那一份**像素。复制与保存两条出路只从这一个口子取（CHG-016 REQ-009）。
+///
+/// 抽成一个函数不是省事：两条出路各写一遍"找这张 → 取显示档"，哪天其中一条改成直接读
+/// 历史 PNG，屏上是标注版、交出去的却是没标注那一张——这种不一致在界面上看不出来。
+fn pin_displayed(state: &AppState, id: u64) -> Option<crate::system::pin::Display<'_>> {
+    state
+        .pins
+        .iter()
+        .find(|pin| pin.id == id)
+        .and_then(crate::system::pin::displayed)
+}
+
 fn save_pin_image(state: &AppState, id: u64, picked: &str) -> (Tone, String) {
-    let Some(pin) = state.pins.iter().find(|pin| pin.id == id) else {
-        return (Tone::Warn, PIN_GONE_TEXT.to_string());
-    };
-    let Some(display) = crate::system::pin::displayed(pin) else {
+    let Some(display) = pin_displayed(state, id) else {
         // 文件被老化删了或读不开：与"没有成品"同一档，别假装写成功了
         return (Tone::Warn, PIN_GONE_TEXT.to_string());
     };
@@ -5166,6 +5170,72 @@ mod tests {
         // 取消那一路必须归零
         app.pending_save = PendingSave::None;
         assert_eq!(app.pending_save, PendingSave::None);
+    }
+
+    /// 复制与保存交出去的必须就是**屏上那一份**（CHG-016 REQ-009：两条出路走 `displayed()` 同一个口子）。
+    ///
+    /// 三份判据故意两两不同：历史 PNG 是红的、未烧录底图是蓝的、蓝底上还压一道绿线。
+    /// 哪天其中一条出路改成直接读文件（红）或漏掉标注层（纯蓝），这一格就红。
+    #[test]
+    fn the_copy_and_save_outlets_hand_out_what_is_on_screen() {
+        let dir = tempfile::tempdir().unwrap();
+        let shot = dir.path().join("pin.png");
+        image::RgbaImage::from_pixel(20, 12, image::Rgba([200, 0, 0, 255]))
+            .save(&shot)
+            .unwrap();
+
+        let mut state = plain_state();
+        let id = state.push_pin(shot.clone(), None);
+        let mut objects = crate::system::annotate::ObjectList::new();
+        objects.push(crate::system::annotate::AnnoObject {
+            shape: crate::system::annotate::Shape::Line {
+                a: (2.0, 6.0),
+                b: (18.0, 6.0),
+                width: 3.0,
+                color: [0, 190, 90, 255],
+                style: crate::system::annotate::LineStyle::Solid,
+            },
+            erased: Vec::new(),
+        });
+        state.pins[0].anno = Some(crate::state::Anno {
+            base: image::RgbaImage::from_pixel(20, 12, image::Rgba([0, 0, 210, 255])),
+            objects,
+        });
+
+        let on_screen = pin_displayed(&state, id)
+            .expect("这张在屏上，显示档就该取得到")
+            .image()
+            .clone();
+        assert_ne!(
+            image::open(&shot).unwrap().to_rgba8().as_raw(),
+            on_screen.as_raw(),
+            "屏上这份若等于历史 PNG，就证明不了保存没走读文件那条路"
+        );
+        // 另一半：也别只交底图。字体读得出时，那道绿线必须在这份像素里
+        if ice_vision::paint::FileMetrics::open().is_ok() {
+            let inked = on_screen
+                .as_raw()
+                .chunks(4)
+                .any(|px| px != [0, 0, 210, 255]);
+            assert!(inked, "合成里看不到那道线：交出去的是纯底图，标注层漏了");
+        }
+
+        let out = dir.path().join("saved.png");
+        let (tone, _) = save_pin_image(&state, id, out.to_str().unwrap());
+        assert_eq!(tone, Tone::Info, "存盘本身要成：{tone:?}");
+        assert_eq!(
+            image::open(&out).unwrap().to_rgba8().as_raw(),
+            on_screen.as_raw(),
+            "存下来的必须就是屏上那一份"
+        );
+
+        // 关掉那张之后两条出路都得说"没处取"，而不是拿文件里那份红图顶上
+        state.close_pin(id);
+        assert!(pin_displayed(&state, id).is_none());
+        assert_eq!(
+            save_pin_image(&state, id, out.to_str().unwrap()).0,
+            Tone::Warn
+        );
     }
 
     /// esc 关这张贴图 = **只把它从"该被 show 的集合"里摘掉**，历史目录里那张原图

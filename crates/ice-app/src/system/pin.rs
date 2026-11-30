@@ -1094,6 +1094,72 @@ mod tests {
         assert!(take_intents(&ctx, 3).is_empty());
     }
 
+    /// 标注档的纹理缓存**认对象修订号**（CHG-016 REQ-009）：画一笔要重传，没画一笔不许重传。
+    ///
+    /// 两头都钉才有意义——只断言"变了会重建"，那种每帧都重建的写法也能过，而它在真机上
+    /// 等于每张贴图每帧重解码重传一次纹理。
+    #[test]
+    fn the_pinned_texture_follows_the_object_revision() {
+        let dir = tempfile::tempdir().unwrap();
+        let png = dir.path().join("rev.png");
+        image::RgbaImage::from_pixel(24, 18, image::Rgba([3, 4, 5, 255]))
+            .save(&png)
+            .unwrap();
+
+        let ctx = egui::Context::default();
+        ctx.set_embed_viewports(true);
+        let mut pin = crate::state::Pin::for_test(6, png.clone());
+        pin.anno = Some(crate::state::Anno {
+            base: image::RgbaImage::from_pixel(24, 18, image::Rgba([3, 4, 5, 255])),
+            objects: crate::system::annotate::ObjectList::new(),
+        });
+        let cached = || ctx.data(|d| d.get_temp::<Visual>(visual_key(6)));
+
+        pass(&ctx, egui::RawInput::default(), |ui| {
+            show(ui.ctx(), &pin, None);
+        });
+        let first = cached().expect("走过一帧就该有缓存");
+        assert_eq!(
+            (first.kind, first.revision),
+            (3, 0),
+            "挂着未烧录标注，就该是 3 那一档"
+        );
+
+        pass(&ctx, egui::RawInput::default(), |ui| {
+            show(ui.ctx(), &pin, None);
+        });
+        assert_eq!(
+            cached().unwrap().texture.id(),
+            first.texture.id(),
+            "什么都没画，不该重传纹理"
+        );
+
+        pin.anno
+            .as_mut()
+            .unwrap()
+            .objects
+            .push(crate::system::annotate::AnnoObject {
+                shape: crate::system::annotate::Shape::Line {
+                    a: (2.0, 9.0),
+                    b: (20.0, 9.0),
+                    width: 3.0,
+                    color: [220, 40, 40, 255],
+                    style: crate::system::annotate::LineStyle::Solid,
+                },
+                erased: Vec::new(),
+            });
+        pass(&ctx, egui::RawInput::default(), |ui| {
+            show(ui.ctx(), &pin, None);
+        });
+        let after = cached().unwrap();
+        assert_eq!((after.kind, after.revision), (3, 1), "修订号要跟着缓存走");
+        assert_ne!(
+            after.texture.id(),
+            first.texture.id(),
+            "画完这一笔屏上还停在上一层"
+        );
+    }
+
     /// 保存面板的默认名**不许用历史目录里那个内部编号**当样子（那是我们的存储结构），
     /// 也不能带用户可能截到的任何内容。
     #[test]
