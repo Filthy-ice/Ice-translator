@@ -1184,7 +1184,11 @@ impl AnnoObject {
     /// 这个必须含墨，否则**涂一条水平的马赛克，框是穿过带子正中的一根细线**（量过：笔迹压
     /// y=100、块度 24 时墨占 y 96..119，纯几何盒只有 y 100..100），用户看着像"点了没选中"。
     /// 每一档外扩都取自落墨那侧的同一支算法，别在这里另发明数字：线状件是 [`paint_segment`] 的
-    /// 圆头半径（半笔宽）；箭头再加半根头长（斜 30°，翼尖垂直方向最远出头 [`arrow_head_len`] 的一半）；
+    /// 圆头半径（半笔宽）；箭头是把两条头斜线的真实落点 [`arrow_head`] 和两端点一起取 AABB 再加半笔宽
+    /// ——三段都是圆头线段，上墨极值只可能在端点外半笔宽处。曾按"几何盒四周外扩半根头长"省事，
+    /// 那版只够住翼尖的**垂直**分量：杆一短，斜向的翼尖就从起笔那头探出盒子（量过：
+    /// 粗细 7·杆长 10·45° 有 **84 个有墨像素在盒外**；改完同档 0 个，长箭头尖端前方也不再白留
+    /// 半根头长的空档）。
     /// 马赛克走 [`mosaic_grid_box`]——方块对齐整幅网格且**整块**上墨，盒子直接停在最外一圈被涂到的
     /// 格边界上（量过：粗细 4·块度 24 横涂一条，盒 x 24..216 · y 96..120 对上实测墨
     /// x 24..215 · y 96..119，四边差不到 1 像素，而不是按"半宽＋一整格"上下各松出一格多）。
@@ -1198,7 +1202,18 @@ impl AnnoObject {
             Shape::Rect { width, .. } | Shape::Line { width, .. } | Shape::Pencil { width, .. } => {
                 grow(*width / 2.0)
             }
-            Shape::Arrow { width, .. } => grow(*width / 2.0 + arrow_head_len(*width) / 2.0),
+            Shape::Arrow {
+                from, to, width, ..
+            } => {
+                let cap = width / 2.0;
+                let [w1, w2] = arrow_head(*from, *to, *width);
+                (
+                    x0.min(w1.0).min(w2.0) - cap,
+                    y0.min(w1.1).min(w2.1) - cap,
+                    x1.max(w1.0).max(w2.0) + cap,
+                    y1.max(w1.1).max(w2.1) + cap,
+                )
+            }
             Shape::Mosaic { width, block, .. } => {
                 let (gx0, gy0, gx1, gy1) = mosaic_grid_box((x0, y0, x1, y1), *width, *block);
                 (x0.min(gx0), y0.min(gy0), x1.max(gx1), y1.max(gy1))
@@ -3395,6 +3410,80 @@ mod tests {
                     ab0 >= ai0 - block as f32 - 1.0 && ab1 <= ai1 + block as f32 + 2.0,
                     "粗细 {width}·块度 {block} {dir}：沿笔方向超出了一格——盒 {ab0}..{ab1} 对墨 {ai0}..{ai1}"
                 );
+            }
+        }
+    }
+
+    /// 箭头由三段圆头线段组成（杆 + 两条 [`arrow_head`] 斜线），落墨的最外沿只可能在**四个端点
+    /// 外半笔宽**处，所以盒子必须跟着翼点走。213 那版图省事按"几何盒四周外扩半根头长"，
+    /// 只够住翼尖的垂直分量：**杆比头短**时斜向的翼尖会从起笔那头探出盒子（量过：粗细 7·
+    /// 杆长 10·45°，盒 x 102.5..144.6 · y 82.5..124.6 对实测墨 x 96..130 · y 76..110，
+    /// **84 个有墨像素在盒外**）——选中框把箭头两个角削掉，看着像没框住。反方向它又太松：
+    /// 粗细 7·杆长 60 的横箭头墨到 x 183，盒却画到 197.5，尖端前方白留半根头长。
+    /// 这条两头都钉住：一个像素不许掉出去，盒子也不许多过墨两像素以上。
+    #[test]
+    fn arrow_ink_box_follows_the_head_it_paints() {
+        let Ok(m) = FileMetrics::open() else { return };
+        let bg = RgbaImage::from_fn(320, 320, |x, y| {
+            image::Rgba([(x % 251) as u8, (y % 241) as u8, 90, 255])
+        });
+        for width in [2.0f32, 4.0, 7.0, 14.0] {
+            for deg in [0, 45, 90, 135, 180, 270] {
+                for len in [8.0f32, 10.0, 20.0, 60.0] {
+                    let from = (160.0, 160.0);
+                    let rad = (deg as f32).to_radians();
+                    let to = (from.0 + len * rad.cos(), from.1 + len * rad.sin());
+                    let obj = AnnoObject {
+                        shape: Shape::Arrow {
+                            from,
+                            to,
+                            width,
+                            color: RED,
+                            style: LineStyle::Solid,
+                        },
+                        erased: vec![],
+                    };
+                    let layer = render(std::slice::from_ref(&obj), &bg, &m);
+                    let mut ix0 = f32::INFINITY;
+                    let mut iy0 = f32::INFINITY;
+                    let mut ix1 = f32::NEG_INFINITY;
+                    let mut iy1 = f32::NEG_INFINITY;
+                    for (x, y, px) in layer.enumerate_pixels() {
+                        if px[3] > 0 {
+                            ix0 = ix0.min(x as f32);
+                            iy0 = iy0.min(y as f32);
+                            ix1 = ix1.max(x as f32);
+                            iy1 = iy1.max(y as f32);
+                        }
+                    }
+                    assert!(
+                        ix1 >= ix0,
+                        "粗细 {width}·杆长 {len}·{deg}°：样本自己就没墨，这条什么也没锁"
+                    );
+                    let (bx0, by0, bx1, by1) = obj.ink_box();
+                    let outside = layer
+                        .enumerate_pixels()
+                        .filter(|(x, y, px)| {
+                            let (fx, fy) = (*x as f32, *y as f32);
+                            px[3] > 0
+                                && (fx < bx0 - 1.0
+                                    || fx > bx1 + 1.0
+                                    || fy < by0 - 1.0
+                                    || fy > by1 + 1.0)
+                        })
+                        .count();
+                    let both = format!(
+                        "粗细 {width}·杆长 {len}·{deg}°：盒 x {bx0:.1}..{bx1:.1} y {by0:.1}..{by1:.1} 对墨 x {ix0:.0}..{ix1:.0} y {iy0:.0}..{iy1:.0}"
+                    );
+                    assert_eq!(outside, 0, "{both} → {outside} 个有墨像素掉在落墨盒外");
+                    assert!(
+                        bx0 >= ix0 - 2.0
+                            && by0 >= iy0 - 2.0
+                            && bx1 <= ix1 + 2.0
+                            && by1 <= iy1 + 2.0,
+                        "{both} → 盒子比实际落墨松出一截"
+                    );
+                }
             }
         }
     }
