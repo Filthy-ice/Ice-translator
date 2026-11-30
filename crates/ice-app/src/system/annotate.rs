@@ -413,9 +413,32 @@ fn mosaic_paint(
     }
 }
 
+/// 涂抹式马赛克"这一格算被涂到"的半径：**唯一一处**定义。
+/// 落墨那侧（`mosaic_brush_paint`）拿它判格中心，盒子那侧（`ink_box`）拿它推最外一圈被整块上墨的格。
+pub fn mosaic_reach(width: f32, block: u32) -> f32 {
+    width / 2.0 + (block.max(1) as f32) / 2.0
+}
+
+/// 被涂到的方块是**整块**上墨，方块对齐图层原点起算的 `block` 网格 → 落墨沿两个轴都停在格边界上。
+/// 这里只按几何 AABB 推（格心离路径 ≤ reach 才上墨，故被涂到的格心必在 `[lo-reach, hi+reach]` 内），
+/// 所以是**上界**：拐弯的笔迹会略松几个像素，但绝不少算。少算等于把墨裁在框外，那是 213 修掉的那个病。
+fn mosaic_grid_box(bbox: (f32, f32, f32, f32), width: f32, block: u32) -> (f32, f32, f32, f32) {
+    let (x0, y0, x1, y1) = bbox;
+    let b = block.max(1) as f32;
+    let reach = mosaic_reach(width, block);
+    let span = |lo: f32, hi: f32| -> (f32, f32) {
+        let first = ((lo - reach) / b - 0.5).ceil().max(0.0);
+        let last = ((hi + reach) / b - 0.5).floor().max(first);
+        (first * b, (last + 1.0) * b)
+    };
+    let (gx0, gx1) = span(x0, x1);
+    let (gy0, gy1) = span(y0, y1);
+    (gx0, gy0, gx1, gy1)
+}
+
 /// 涂抹式马赛克（用户 2026-11-18 要的画笔模式，对齐 某截图工具 画笔马赛克）：画笔轨迹经过的
-/// block 网格方块，用背景的盒式平均填成不透明像素化块。判定"这格被涂到"＝格中心到笔刷折线
-/// 的距离 ≤ 半笔宽 + 半格。方块对齐整幅网格，涂到哪打到哪、可连续涂抹。
+/// block 网格方块，用背景的盒式平均填成不透明像素化块。判定"这格被涂到"＝格中心到笔刷折线的
+/// 距离 ≤ [`mosaic_reach`]。方块对齐整幅网格，涂到哪打到哪、可连续涂抹。
 fn mosaic_brush_paint(
     img: &mut RgbaImage,
     background: &RgbaImage,
@@ -429,7 +452,7 @@ fn mosaic_brush_paint(
     let b = block.max(1) as i64;
     let (w, h) = (img.width() as i64, img.height() as i64);
     let (bw, bh) = (background.width() as i64, background.height() as i64);
-    let reach = width / 2.0 + (b as f32) / 2.0;
+    let reach = mosaic_reach(width, block);
     let covered = |cx: f32, cy: f32| -> bool {
         if points.len() == 1 {
             dist((cx, cy), points[0]) <= reach
@@ -1156,26 +1179,32 @@ impl AnnoObject {
         (x0, y0, x1, y1)
     }
 
-    /// **落墨**包围盒：几何点列外扩这一件真正上墨的半径，选中框画它。
+    /// **落墨**包围盒：几何点列外扩到这一件真正上墨的范围，选中框画它。
     /// 与 [`bbox`](AnnoObject::bbox) 分成两个函数是有意的——那个是纯几何（撤销重映射吃它），
     /// 这个必须含墨，否则**涂一条水平的马赛克，框是穿过带子正中的一根细线**（量过：笔迹压
     /// y=100、块度 24 时墨占 y 96..119，纯几何盒只有 y 100..100），用户看着像"点了没选中"。
-    /// 每一档外扩都取自落墨那侧的同一支算法，别在这里另发明数字：
-    /// 线状件是 [`paint_segment`] 的圆头半径（半笔宽）；箭头再加半根头长（斜 30°，
-    /// 翼尖垂直方向最远出头 [`arrow_head_len`] 的一半）；马赛克是**半宽＋一整格**块度
-    /// （`mosaic_brush_paint` 里中心离路径 ≤ 半宽+半格的方块**整块**上墨，沿就外扩到半宽+一格）；
-    /// 序号盒已含半径（数字压在圆盘里）、文字盒已按行高算过（见 `text_hit_box_covers_every_inked_row`）。
+    /// 每一档外扩都取自落墨那侧的同一支算法，别在这里另发明数字：线状件是 [`paint_segment`] 的
+    /// 圆头半径（半笔宽）；箭头再加半根头长（斜 30°，翼尖垂直方向最远出头 [`arrow_head_len`] 的一半）；
+    /// 马赛克走 [`mosaic_grid_box`]——方块对齐整幅网格且**整块**上墨，盒子直接停在最外一圈被涂到的
+    /// 格边界上（量过：粗细 4·块度 24 横涂一条，盒 x 24..216 · y 96..120 对上实测墨
+    /// x 24..215 · y 96..119，四边差不到 1 像素，而不是按"半宽＋一整格"上下各松出一格多）。
+    /// 沿笔迹那一端个别档会多带一格（圆头够不到角上的方块，AABB 推不出这个角），
+    /// 见 `mosaic_ink_box_hugs_the_band_it_paints`；序号盒已含半径（数字压在圆盘里）、
+    /// 文字盒已按行高算过（见 `text_hit_box_covers_every_inked_row`）。
     pub fn ink_box(&self) -> (f32, f32, f32, f32) {
         let (x0, y0, x1, y1) = self.bbox();
-        let pad = match &self.shape {
+        let grow = |pad: f32| (x0 - pad, y0 - pad, x1 + pad, y1 + pad);
+        match &self.shape {
             Shape::Rect { width, .. } | Shape::Line { width, .. } | Shape::Pencil { width, .. } => {
-                *width / 2.0
+                grow(*width / 2.0)
             }
-            Shape::Arrow { width, .. } => *width / 2.0 + arrow_head_len(*width) / 2.0,
-            Shape::Mosaic { width, block, .. } => *width / 2.0 + (*block).max(1) as f32,
-            Shape::Serial { .. } | Shape::Text { .. } => 0.0,
-        };
-        (x0 - pad, y0 - pad, x1 + pad, y1 + pad)
+            Shape::Arrow { width, .. } => grow(*width / 2.0 + arrow_head_len(*width) / 2.0),
+            Shape::Mosaic { width, block, .. } => {
+                let (gx0, gy0, gx1, gy1) = mosaic_grid_box((x0, y0, x1, y1), *width, *block);
+                (x0.min(gx0), y0.min(gy0), x1.max(gx1), y1.max(gy1))
+            }
+            Shape::Serial { .. } | Shape::Text { .. } => grow(0.0),
+        }
     }
 
     /// 画笔橡皮这段轨迹是否压到本对象：任一轨迹点离落墨几何 ≤ 半笔宽。
@@ -3299,6 +3328,74 @@ mod tests {
                 outside.len(),
                 outside.first()
             );
+        }
+    }
+
+    /// 上一条只管"墨别出盒"，管不住盒子**松**。按"半宽＋一整格"外扩那种写法量出来是
+    /// 盒 y 74..126 对实测墨 y 96..119——上下各松出一格多，一条 24 像素高的带子套进 52 像素的框。
+    /// 这一条钉住贴边，分两个方向要：
+    /// - **垂直于笔迹**那一侧（带子的厚度方向）必须停在真正被涂到的那圈格边界上，容 1 像素；
+    /// - **沿笔迹**那一侧可以松到一格：方块按整幅网格切，笔迹两端的圆头半径 `reach` 够不到角上那格时，
+    ///   那一格不上墨，而 AABB 推不出这种角（量到：粗细 14·块度 24 横涂，盒 x 0..216 对墨 24..215）。
+    #[test]
+    fn mosaic_ink_box_hugs_the_band_it_paints() {
+        let Ok(m) = FileMetrics::open() else { return };
+        let bg = RgbaImage::from_fn(240, 200, |x, y| {
+            image::Rgba([(x % 251) as u8, (y % 241) as u8, 90, 255])
+        });
+        for (width, block) in [(4.0f32, 24u32), (8.0, 24), (14.0, 24), (7.0, 37), (4.0, 8)] {
+            for horizontal in [true, false] {
+                let pts = if horizontal {
+                    [(30.0, 100.0), (200.0, 100.0)]
+                } else {
+                    [(100.0, 30.0), (100.0, 200.0)]
+                };
+                let obj = AnnoObject {
+                    shape: Shape::Mosaic {
+                        points: pts.to_vec(),
+                        width,
+                        block,
+                    },
+                    erased: vec![],
+                };
+                let layer = render(std::slice::from_ref(&obj), &bg, &m);
+                let mut ink: Option<(f32, f32, f32, f32)> = None;
+                for y in 0..200u32 {
+                    for x in 0..240u32 {
+                        if layer.get_pixel(x, y)[3] == 0 {
+                            continue;
+                        }
+                        let (fx, fy) = (x as f32, y as f32);
+                        ink = match ink {
+                            None => Some((fx, fy, fx, fy)),
+                            Some((a, b, c, d)) => {
+                                Some((a.min(fx), b.min(fy), c.max(fx), d.max(fy)))
+                            }
+                        };
+                    }
+                }
+                let (ix0, iy0, ix1, iy1) = ink.expect("这一档马赛克一个字都没落，样本失效");
+                let (x0, y0, x1, y1) = obj.ink_box();
+                let (cb0, cb1, ci0, ci1) = if horizontal {
+                    (y0, y1, iy0, iy1)
+                } else {
+                    (x0, x1, ix0, ix1)
+                };
+                let (ab0, ab1, ai0, ai1) = if horizontal {
+                    (x0, x1, ix0, ix1)
+                } else {
+                    (y0, y1, iy0, iy1)
+                };
+                let dir = if horizontal { "横涂" } else { "竖涂" };
+                assert!(
+                    cb0 >= ci0 - 1.0 && cb1 <= ci1 + 2.0,
+                    "粗细 {width}·块度 {block} {dir}：带子厚度方向没贴住格边——盒 {cb0}..{cb1} 对墨 {ci0}..{ci1}"
+                );
+                assert!(
+                    ab0 >= ai0 - block as f32 - 1.0 && ab1 <= ai1 + block as f32 + 2.0,
+                    "粗细 {width}·块度 {block} {dir}：沿笔方向超出了一格——盒 {ab0}..{ab1} 对墨 {ai0}..{ai1}"
+                );
+            }
         }
     }
 }
