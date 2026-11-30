@@ -120,6 +120,22 @@
       "code_refs": [
         "crates/ice-app/src/system/bar.rs"
       ]
+    },
+    {
+      "id": "T-009",
+      "title": "第二颗归属改判（v0.4，D-52）：新增纯函数 pill_target(tool,selected)→Option<Pill{Object(idx)|Assign(tool)}>（有选中号＝那一件对象的档、任何工具都一样；没选中才看工具；鼠标与没选工具都不给第二颗）＋pill_content（Object→shape_props 那一件的形状、Assign→tool_props、None→空表）；面板初值由 object_style(shape,scale) 从对象读回——按形状取 TEXT_SIZE/BADGE_RADIUS/THICKNESS 里同一张表、nearest_index 取最近档，量不出屏幕比例或折不回档位一律回落默认档；写回按 target 分两支且只在 working!=seed 时动手（Object 走 restyle_selected＋child.request_repaint()，Assign 只写该工具那一格），选中对象改样式 SHALL NOT 回写赋予档；整条删除 pre_style/pre_selected 那条跨帧回写（切工具那一帧静默改上一件选中对象的来源）；style_dropdowns 改成吃一格 &mut ToolStyle 使绘制与判档同源；无头判据：pill_target/pill_content 逐组合表、a_selected_object_shows_its_own_slots（直线/序号/文字画完改档再读回＋读不回给默认档）、鼠标那一格零指名读写、源码不再出现 pre_style/pre_selected；反向探针把规则退回旧口径时这两条同时红",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-007"
+      ],
+      "repo": "ice-translator",
+      "status": "todo",
+      "code_refs": [
+        "crates/ice-app/src/system/selection.rs",
+        "crates/ice-app/src/system/mod.rs"
+      ]
     }
   ]
 }

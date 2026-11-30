@@ -67,3 +67,15 @@ pub(crate) fn implementation_lines(source: &str) -> String {
         .collect::<Vec<_>>()
         .join("\n")
 }
+
+/// [`implementation_lines`] 再压一道：**每行去缩进、空格全去掉、行与行直接拼起来**。
+/// 形状核查钉的是"这一支调用确实存在、参数是谁"，而 rustfmt 会把长调用折成多行——
+/// 按原文 `contains` 就会因为折行而假红（钉不住，还反过来罚人别换行）。
+#[cfg(test)]
+pub(crate) fn tight_lines(source: &str) -> String {
+    implementation_lines(source)
+        .lines()
+        .map(|line| line.trim().replace(' ', ""))
+        .collect::<Vec<_>>()
+        .join("")
+}

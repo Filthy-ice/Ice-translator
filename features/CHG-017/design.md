@@ -2,10 +2,7 @@ Change: CHG-017
 Version: v0.3
 Spec-Hash: 1fbfa63925491f9a61f5a82d6bee49de8a81016a531b61f43e1113ad1bbdc3a6
 
-Change: CHG-017
-Version: v0.3
-Spec-Hash: PENDING
-（v0.2 那颗 `9c090ac6…` 随 2026-11-23 的 revise 作废：`spec.md` 改了内容，新的 hash 等用户重新 `./sdd approve` 时才产生。批准之前不许 seal-plan。）
+（上面那颗 `1fbfa639…` 随 2026-11-30 的 revise 作废：`spec.md` 改了内容，v0.4 的新 hash 等用户重新 `./sdd approve` 时才产生，批准之前不许 seal-plan。）
 
 # CHG-017 · Design
 
@@ -43,16 +40,35 @@ Spec-Hash: PENDING
   V-006 形状核查（`the_size_readout_is_not_in_the_pill_and_blocks_canvas_gestures` 里把源码抹掉空白再比：
   `bars_of(` 只许三处＝定义＋两处调用，两处都吃同一份 `props`，`pill_props` 一帧只判一次——判据不能跟着 `cargo fmt` 的换行走）；
   V-007 真机 W-17.1 看每颗工具下面的第二颗项数对不对、位置与缝、整屏那种是否收进选框、点下拉会不会穿透起笔。
+- **v0.4 改判后（2026-11-30，D-52）**：第二颗归谁由一支纯函数定——`pill_target(tool, selected) -> Option<Pill>`，
+  `enum Pill { Object(usize), Assign(Tool) }`：**有选中号就是 `Object`（手上是哪件工具都一样）**；没选中才看工具（鼠标与"没选工具"都给 `None`）。
+  表由 `pill_content(objects, target)` 出：`Object` → `shape_props(那一件自己的形状)`、`Assign` → `tool_props(工具)`、`None` → 空表（空表＝不建 Area、不计宽、不计翻转高度，与 v0.3 同一条判据）。
+  这一帧的 `target` **只判一次**，同时喂给表、初值、写回三处（判两次就会出现"表是对象的、写回是工具的"）。
+  **初值**：`Assign` 读 `ts.styles[style_slot(tool)]`；`Object` 由 `object_style(shape, scale)` **从对象自己读回**——
+  按形状取**同一张档位表**（文字 `TEXT_SIZE`、序号 `BADGE_RADIUS`、其余 `THICKNESS`），物理像素÷scale 后取**最近档**（`nearest_index`），
+  颜色取 `PALETTE` 中精确相等那一项的下标；量不出屏幕比例或折不回档位 ⇒ 回落默认档（不猜）。
+  **写回**：`working != seed` 才动手，仍按 `target` 分两支——`Assign` 写那一格；`Object` 走既有 `restyle_selected`（一次＝一条撤销）
+  ＋ `child.request_repaint()`（只改对象列表时 `ts` 没变，"工具态变了才叫醒自己"那句不点亮，不补这一下要等下一次指针移动才看得见）。
+  **删除**：`pre_style`/`pre_selected` 那一整块跨帧回写（v0.3 用它把"选中对象的档"追平工具档，正是 D-52 两条现象的同源病灶）。
+  验证：判据表并进 `the_second_pill_holds_every_property_the_tool_actually_reads`（`pill_target`/`pill_content` 逐组合钉死），
+  另加 `a_selected_object_shows_its_own_slots`（直线/序号/文字三件"画完改档再读回"往返 ＋ 读不回时的默认档）；
+  反向探针：把 `pill_target` 退回"只有鼠标才有对象档"这一条旧规则，上述两条判据同时红。
 
 ## REQ-002 实现与验证
 
 - 实现：`struct ToolStyle { line_style: LineStyle, thickness_idx: usize, color_idx: usize }`，`ToolState.styles: [ToolStyle; 8]`（八件工具各一格，索引 `style_slot(tool)`）；把 35 处 `ts.thickness_idx`/`ts.color_idx` 读点改成读"当前工具那一格"；默认值仍是现在的全局默认（中档、红色），所以**默认画面逐像素不变**。写死的默认字面量清零。
 - 验证：V-001 无头（改 styles[Arrow] 后 styles[Line] 不变；切工具读到各自值；新一轮复位）；V-006 形状核查（不再有裸 `ts.thickness_idx` 全局读点）；V-007 真机：箭头改虚线粗 7 蓝，切直线仍是原来那套。
+- **v0.4 改判后**：这一格正式定名为**赋予档**（只影响之后画出的对象）。鼠标那一格（`style_slot(Tool::Select)`＝0）自此**既无读者也无写入者**——
+  形状断言 `!body.contains("style_of(Tool::Select)") && !body.contains("style_slot(Tool::Select)")` 钉住，数组仍按 `STYLE_SLOTS` 定长（工具枚举九支，索引不能空跳）；
+  跨帧回写删除后，"切工具那一帧把新工具档静默盖到上一件选中对象"这条路在源码里不存在（判据 `!body.contains("pre_selected") && !body.contains("pre_style")`）。
 
 ## REQ-003 实现与验证
 
 - 实现：`LineStyle` 四档；`dash_segments(a, b, style, width, scale) -> Vec<((f32,f32),(f32,f32))>` 纯函数把一条线切成实段子段（段长以粗细档为基数×scale，不写死像素），`paint_shape` 里四件线工具改走"切段→逐段 `paint_segment`"；框的四条边、箭头杆＋头、直线、铅笔折线同一条函数；预览侧 egui 用 `Stroke { style: PathStrokeStyle/Dashed }`（0.37 若只有 dash 模式则按 dash 画，与落墨同源读同一档）；`set_style` 增样式入参，选中对象改样式走既有 `restyle`（一次＝一条撤销）。
 - 验证：V-001 无头（Solid 与现状逐像素相等＝H1；Dashed 落墨出现"实-空-实"交替且周期与档匹配；Dotted 空段占比更大；改样式后 revision bump、undo 回退）；V-007 真机看虚线在 1×/2× 屏上的观感与烧录一致性。
+- **v0.4 改判后**：`restyle_line_style(props.contains(&Prop::LineStyle), working.line_style)` 里那份 `props` 取的是**那一件形状**的表（`shape_props`），不再是手上工具的表——
+  否则选中一件序号去改颜色时，序号表没有线样式这一项，就会把默认实线压回对象（与 v0.3 那条"按这一帧有没有这项判"同一个道理，只是判据换了主语）。
+  线样式与粗细/颜色三格同源：面板显示的初值来自对象本身，落墨与烧录读回的也是同一份，不许"面板实、画出来虚"。
 
 ## REQ-004 实现与验证
 
@@ -91,12 +107,13 @@ Spec-Hash: PENDING
 ## 影响与回滚
 
 - 影响面：遮罩工具条多一颗药丸（界面变长一截，选区靠下缘时两颗一起翻）；`Shape` 加字段（序列化面只在侧车里，侧车未实现⇒无迁移）；`ToolState` 结构变化（运行态，跨轮作废，无持久化影响）；引擎落墨多一层切段（性能：段数≈线长/段长，铅笔长笔画段数最多，需在 V-001 里带一条"长铅笔线渲染耗时不显著劣化"的观察，不做硬阈值）。
-- 回滚：按笔可逐笔 `git revert`（引擎样式 → 每工具样式 → 二级药丸(含返工成三颗下拉) → 把手优先＋滚轮 → 宽高输入 → 读数条挪到左上角 → 整屏收进框内 → **属性全部搬进第二颗(表驱动)**），每笔都只碰遮罩；遮罩活路径真机报缺陷按停止条件 4 单笔退回，不攒。
+- 回滚：按笔可逐笔 `git revert`（引擎样式 → 每工具样式 → 二级药丸(含返工成三颗下拉) → 把手优先＋滚轮 → 宽高输入 → 读数条挪到左上角 → 整屏收进框内 → **属性全部搬进第二颗(表驱动)** → **第二颗归属改判：选中即对象档、删跨帧回写、鼠标无赋予**），每笔都只碰遮罩；遮罩活路径真机报缺陷按停止条件 4 单笔退回，不攒。
+- v0.4 的影响面：只动 `selection.rs` 第二颗那一段（新增 `Pill`/`pill_target`/`pill_content`/`object_style`/`nearest_index`，删 `pre_style`/`pre_selected` 那一块跨帧回写，`style_dropdowns` 改成吃一格 `&mut ToolStyle`）；`annotate.rs` 引擎、`bar.rs` 版式、贴图侧、config 一字未动。
 - 不改的东西：贴图药丸、烧录语义、翻译链、config 结构、热键、CHG-016 的对象模型与撤销语义。
 
 ## 验证层次
 
 - 本地无头：V-001（ice-app 定向：线样式段图案与 Solid H1 逐像素、每工具样式独立、中心扩缩与夹取回填、比例锁反推、非法输入零副作用、二级药丸只在这四件出现）、V-002（workspace 全量回归）、V-003（clippy -D warnings）、V-004（cargo tree 零新增 crate 名＋config 键零新增）、V-005（./sdd scan）、V-006（形状 grep：样式读取单点、宽高换算只走 to_pixels 漏斗、第二颗出现条件、pill.rs 未被牵连）。
 - 本地无头新增：V-008（REQ-008 两条即时交互的判据：把手优先那扇门与滚轮一格 1 像素的算术，含"接线不许回到平滑累计量"这一条形状断言）。
-- 业务验收：V-007 / W-17.1–W-17.5 用户真机——① 选箭头/直线/框/铅笔才展开第二颗，位置与翻转不压选区；② 箭头改虚线不影响直线；③ 虚线/点线/长短划画出来与预览、烧录、贴图显示一致，实线与现在一样；④ 输入宽高以中心扩缩、贴边夹取、数字显示实际值；⑤ 比例锁定后拖角与输入都守比例；⑥ 色块/数字/示例线认得出、浅色块不发糊。观感与手感只有用户眼睛能判，不许拿日志或无头用例冒充。
+- 业务验收：V-007 / W-17.1–W-17.6 用户真机——① 选箭头/直线/框/铅笔才展开第二颗，位置与缝、整屏那种收进框内、点下拉不穿透起笔；② 箭头改虚线不影响直线；③ 虚线/点线/长短划画出来与预览、烧录、贴图显示一致，实线与现在一样；④ 输入宽高以中心扩缩、贴边夹取、数字显示实际值；⑤ 比例锁定后拖角与输入都守比例；⑥ 色块/数字/示例线认得出、浅色块不发糊；⑦ **v0.4 三下**：切工具后面板显示**该工具自己的**赋予档（不是上一件那格）、鼠标选中某件对象后面板显示**那一件**的档且改它只改那一件、鼠标没选中就没有第二颗（2026-11-30 用户真机已过）。观感与手感只有用户眼睛能判，不许拿日志或无头用例冒充。
 - 无沙箱/生产操作；不 push（待批队列纪律）。

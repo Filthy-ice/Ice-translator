@@ -1,6 +1,6 @@
 Change: CHG-017
-Version: v0.3
-Spec-Hash: 1fbfa63925491f9a61f5a82d6bee49de8a81016a531b61f43e1113ad1bbdc3a6
+Version: v0.4
+Spec-Hash: UNAPPROVED
 
 # Tasks（由 tasks.json 生成，勿直接修改）
 - [x] T-001 annotate.rs 线样式能力：新增 LineStyle{Solid,Dashed,Dotted,DashDot} 四档＋四件线工具 Shape 变体加 style 字段；dash_segments(a,b,style,width,scale) 纯函数把一条线切成实段子段（段长以粗细档为基数×scale，不写死物理像素），paint_shape 里框四边/箭头杆与头/直线/铅笔折线改走切段→逐段 paint_segment，其余光栅基元不动；set_style 增样式入参供选中改样式（走既有 restyle，一次=一条撤销）；无头断言 Solid 与现状逐像素相等（H1）、Dashed 出现实-空-实交替且周期随档与 scale 变、Dotted 空段占比更大、改样式 bump revision、undo 回退、马赛克/序号/文字/橡皮不受 style 语义影响 | ice-translator | REQ-003
@@ -19,3 +19,5 @@ Spec-Hash: 1fbfa63925491f9a61f5a82d6bee49de8a81016a531b61f43e1113ad1bbdc3a6
   Code/Test: docs/06-test-cases.md, docs/07-acceptance.md
 - [x] T-008 选框大小的两条即时交互：① 工具态按下先问八个把手（on_crop_handle，容差沿用 HANDLE_RADIUS），落在把手上整段交回选框状态机、复用同一扇 crop_moving 门，预览那一格加 !ts.crop_moving；② 滚轮数 Event::MouseWheel 事件（不用 smooth_scroll_delta），一格＝宽高各 ±1 像素、下限 20 像素，扩缩走 resize_keep_center（中心唯一固定点），方向取负＝向上放大；生效条件含不在拖框途中、文字输入未开、指针没压在药丸/浮层上；无头断言优先级与门、一格 1 像素、中心不漂、往返不积累误差、接线不许回到累计量 | ice-translator | REQ-008
   Code/Test: crates/ice-app/src/system/bar.rs
+- [ ] T-009 第二颗归属改判（v0.4，D-52）：新增纯函数 pill_target(tool,selected)→Option<Pill{Object(idx)|Assign(tool)}>（有选中号＝那一件对象的档、任何工具都一样；没选中才看工具；鼠标与没选工具都不给第二颗）＋pill_content（Object→shape_props 那一件的形状、Assign→tool_props、None→空表）；面板初值由 object_style(shape,scale) 从对象读回——按形状取 TEXT_SIZE/BADGE_RADIUS/THICKNESS 里同一张表、nearest_index 取最近档，量不出屏幕比例或折不回档位一律回落默认档；写回按 target 分两支且只在 working!=seed 时动手（Object 走 restyle_selected＋child.request_repaint()，Assign 只写该工具那一格），选中对象改样式 SHALL NOT 回写赋予档；整条删除 pre_style/pre_selected 那条跨帧回写（切工具那一帧静默改上一件选中对象的来源）；style_dropdowns 改成吃一格 &mut ToolStyle 使绘制与判档同源；无头判据：pill_target/pill_content 逐组合表、a_selected_object_shows_its_own_slots（直线/序号/文字画完改档再读回＋读不回给默认档）、鼠标那一格零指名读写、源码不再出现 pre_style/pre_selected；反向探针把规则退回旧口径时这两条同时红 | ice-translator | REQ-001, REQ-002, REQ-003, REQ-007
+  Code/Test: crates/ice-app/src/system/selection.rs, crates/ice-app/src/system/mod.rs

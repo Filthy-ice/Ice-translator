@@ -706,31 +706,42 @@ fn shape_props(shape: &Shape) -> &'static [Prop] {
     }
 }
 
-/// 这一帧第二颗该显示哪几项：
-/// - 没选工具（选区态）⇒ 没有属性可设；
-/// - 八件绘制工具 ⇒ 各自那张表；
-/// - 鼠标 ⇒ **跟着选中那一件走**，手上没选中东西就不出现这一颗
-///   （它自己不下笔，挂两项没人读的就是摆设）。
-fn pill_props(tool: Option<Tool>, selected: Option<&'static [Prop]>) -> &'static [Prop] {
-    match tool {
-        Some(Tool::Select) => selected.unwrap_or(NO_PROPS),
-        Some(tool) => tool_props(tool),
-        None => NO_PROPS,
+/// 第二颗这一帧**归谁**。用户 2026-11-30 定的口径（原话"工具本身无属性，工具选择的属性
+/// 在功能上是'赋予'……构建完成后，对象的属性是独立的""我选中之前那条已存在属性的对象时，
+/// 属性就应该是当前对象的属性""鼠标不应该具有赋予"）——只有两条分支：
+/// - **选中了一件对象** ⇒ 那颗说的是那一件自己的档（编辑已有属性），手上是哪件工具都一样；
+/// - 没选中 ⇒ 那是"下一笔的赋予档"，写该工具自己那一格；**鼠标不下笔，没有赋予档**，那颗不出现。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Pill {
+    Object(usize),
+    Assign(Tool),
+}
+
+fn pill_target(tool: Option<Tool>, selected: Option<usize>) -> Option<Pill> {
+    match selected {
+        Some(idx) => Some(Pill::Object(idx)),
+        None => match tool {
+            Some(Tool::Select) | None => None,
+            Some(tool) => Some(Pill::Assign(tool)),
+        },
     }
 }
 
-/// 读出鼠标选中那一件的属性表。下标越界或拿不到锁 ⇒ `None`（这一帧没有第二颗，下一帧再说）。
-fn selected_props(
-    objects: &std::sync::Arc<std::sync::Mutex<crate::system::annotate::ObjectList>>,
-    tool: Option<Tool>,
-    selected: Option<usize>,
-) -> Option<&'static [Prop]> {
-    if tool != Some(Tool::Select) {
-        return None;
+/// 那一颗显示哪几项：**与 [`pill_target`] 同一处判**，绘制、命中、写回读同一份。
+/// 对象那件有什么读者就给什么（[`shape_props`]），赋予档照那张工具表（[`tool_props`]）。
+fn pill_content(
+    objects: &std::sync::Arc<std::sync::Mutex<ObjectList>>,
+    target: Option<Pill>,
+) -> &'static [Prop] {
+    match target {
+        Some(Pill::Assign(tool)) => tool_props(tool),
+        Some(Pill::Object(idx)) => objects
+            .lock()
+            .ok()
+            .and_then(|ol| ol.objects.get(idx).map(|o| shape_props(&o.shape)))
+            .unwrap_or(NO_PROPS),
+        None => NO_PROPS,
     }
-    let idx = selected?;
-    let ol = objects.lock().ok()?;
-    Some(shape_props(&ol.objects.get(idx)?.shape))
 }
 
 /// 第二颗里的四档线样式，顺序就是显示顺序（与 `annotate::LineStyle` 同序）。
@@ -1625,6 +1636,74 @@ fn restyle_line_style(shows_line_style: bool, style: LineStyle) -> Option<LineSt
     shows_line_style.then_some(style)
 }
 
+/// 档表里离这个数值最近的一档（选中态要把对象存的物理像素折回档位）。
+fn nearest_index(table: &[f32], value: f32) -> usize {
+    let mut best = 0usize;
+    let mut best_gap = f32::MAX;
+    for (i, v) in table.iter().enumerate() {
+        let gap = (v - value).abs();
+        if gap < best_gap {
+            best = i;
+            best_gap = gap;
+        }
+    }
+    best
+}
+
+/// 读这一件对象**自己**的档（用户 2026-11-30 那句"构建完成后，对象的属性是独立的"）。
+/// 宽度存的是物理像素，按这一屏的 scale 折回档位，**折法与 [`restyle_selected`] 喂数值那张表
+/// 同一张**（文字字号／序号圆号半径／其余线宽）——两处各折迟早分岔成"显示中档、落墨粗档"。
+/// 拿不到 scale 或值不在任何档上就退回默认档：宁可显示默认，也不许显示一个不存在的档。
+fn object_style(shape: &Shape, scale: f32) -> ToolStyle {
+    let (value, color, line_style) = match shape {
+        Shape::Rect {
+            width,
+            color,
+            style,
+            ..
+        }
+        | Shape::Arrow {
+            width,
+            color,
+            style,
+            ..
+        }
+        | Shape::Line {
+            width,
+            color,
+            style,
+            ..
+        }
+        | Shape::Pencil {
+            width,
+            color,
+            style,
+            ..
+        } => (*width, Some(*color), Some(*style)),
+        Shape::Serial { radius, color, .. } => (*radius, Some(*color), None),
+        Shape::Text {
+            font_size, color, ..
+        } => (*font_size, Some(*color), None),
+        Shape::Mosaic { width, .. } => (*width, None, None),
+    };
+    let table: &[f32] = match shape {
+        Shape::Text { .. } => TEXT_SIZE.as_slice(),
+        Shape::Serial { .. } => BADGE_RADIUS.as_slice(),
+        _ => THICKNESS.as_slice(),
+    };
+    let mut style = ToolStyle::default();
+    if scale > 0.0 {
+        style.thickness_idx = nearest_index(table, value / scale);
+    }
+    if let Some(rgb) = color {
+        style.color_idx = PALETTE.iter().position(|c| *c == rgb).unwrap_or_default();
+    }
+    if let Some(s) = line_style {
+        style.line_style = s;
+    }
+    style
+}
+
 /// 序号标落一件：点换像素 → 建 Serial 对象（号取对象列表的 next_serial 并自增，默认 1 起）。
 fn stamp_number(
     ts: &ToolState,
@@ -2195,7 +2274,8 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         // 第二颗的内容同样**只在这里定一次**：绘制与命中读同一份 `props`。
         // 若让绘制那头的 `ts.selected` 自己再判一遍，"刚选中、这一帧第二颗才长出来"
         // 就会让按下落在药丸将来的位置上、却被当成画布起笔。
-        let props = pill_props(ts.tool, selected_props(&objects, ts.tool, ts.selected));
+        let pill = pill_target(ts.tool, ts.selected);
+        let props = pill_content(&objects, pill);
         let strip_now = next
             .size_px(&field)
             .map(|px| readout_sizes(ui, &ts.size_w_text, &ts.size_h_text, px).0);
@@ -2829,15 +2909,14 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         // 动作条：**圆角药丸，浮在选区下方，放不下翻上方**；不许铺满整幅图宽（REQ-103）。
         // 宽度按内容定（[`bar_width`]），版式照贴图那条已批准药丸（`pill.rs`）：两端让出
         // `SIDE_PAD`、颗间 `BTN_GAP`、整行在 `BAR_H` 里垂直居中——不再齐平顶格、右边空一大截。
-        // 样式改动的落点：主药丸的下拉与第二颗样式药丸**都只写 `ts.styles[工具]` 那一格**，
-        // 而"有选中时改样式＝改那一件（一次＝一条撤销）"统一在两颗都画完之后判一次。
-        // 各写各的迟早分岔成"下拉改了对象、第二颗只改了默认"。
+        // 样式改动的落点只有一处（用户 2026-11-30 定）：**选中了对象就改那一件，没选中才改
+        // 工具自己的赋予档**——两处都在下面那颗里判，判据是 `pill_target` 那一个值。
+        // 以前是"两颗都画完之后拿 pre_style 与 pre_selected 再对一次"，于是切工具那一帧
+        // 上一件的选中还在，新工具的默认档会被静默盖到刚选中的那件对象上（D-52）。
         // 宽高格的焦点门用的是**上一帧**的状态（上面那段键位已经拿它判过了）；这里先清掉，
         // 再由下面那两格按这一帧的实际焦点重新点亮——不清就会永远卡在「还在编辑」。
         ts.size_focused = false;
 
-        let pre_style = ts.cur();
-        let pre_selected = ts.selected;
         // 这一帧只量一次：底色矩形与两格的 desired_width 都从这三个数出
         let (strip_now, w_cell, h_cell) = next.size_px(&field).map_or((0.0, 0.0, 0.0), |px| {
             readout_sizes(ui, &ts.size_w_text, &ts.size_h_text, px)
@@ -2918,7 +2997,6 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                 });
             // 第二颗属性药丸（CHG-017 REQ-001 改判到 v0.3）：**这一帧 `props` 非空才建这个 Area**。
             // 空表时连矩形都不算——不许为不存在的第二颗留白（宽度、高度、翻转判据三处都不计它）。
-            // 每一项写的都是 `ts.style_of(tool)` 那一格，与落墨、选中改样式读的是同一处。
             if let Some(sb) = style_bar {
                 egui::Area::new(Id::NULL.with("ice-selection.style-bar"))
                     .fixed_pos(sb.min + egui::vec2(bar::SIDE_PAD, 0.0))
@@ -2932,8 +3010,52 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                             |ui| {
                                 // 每项一颗**下拉**（用户 2026-11-19："都做成下拉"），
                                 // 显示哪几项与上面算宽度、算命中读的是同一份 `props`。
-                                if let Some(tool) = ts.tool {
-                                    style_dropdowns(ui, &mut ts, tool, props);
+                                if let Some(target) = pill {
+                                    // 归属定完再画：**显示与写回同一个 struct**，落墨读工具那一格、
+                                    // 选中态读对象那一件（用户 2026-11-30 的口径）。上一版这里
+                                    // 画的是"工具那一格"，选中态改的却是对象，于是鼠标改了铅笔
+                                    // 的绿色、点直线后面板还绿着而线其实是红的（D-52）。
+                                    let seed = match target {
+                                        Pill::Assign(tool) => ts.styles[style_slot(tool)],
+                                        Pill::Object(idx) => objects
+                                            .lock()
+                                            .ok()
+                                            .and_then(|ol| {
+                                                ol.objects.get(idx).map(|o| {
+                                                    object_style(
+                                                        &o.shape,
+                                                        ann_field.scale().unwrap_or(0.0),
+                                                    )
+                                                })
+                                            })
+                                            .unwrap_or_default(),
+                                    };
+                                    let mut working = seed;
+                                    style_dropdowns(ui, &mut working, props);
+                                    if working != seed {
+                                        match target {
+                                            Pill::Assign(tool) => {
+                                                ts.styles[style_slot(tool)] = working
+                                            }
+                                            Pill::Object(idx) => {
+                                                restyle_selected(
+                                                    &objects,
+                                                    ann_field,
+                                                    idx,
+                                                    working.thickness_idx,
+                                                    working.color_idx,
+                                                    restyle_line_style(
+                                                        props.contains(&Prop::LineStyle),
+                                                        working.line_style,
+                                                    ),
+                                                );
+                                                // 改的是对象、`ts` 没变，下面那句"工具态变了才叫醒自己"
+                                                // 这一帧不会点亮——不补这一下，改完颜色要等下一次
+                                                // 指针移动才看得出。
+                                                child.request_repaint();
+                                            }
+                                        }
+                                    }
                                 }
                             },
                         );
@@ -3020,27 +3142,6 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                         }
                     }
                 }
-            }
-        }
-        // **选中态改样式只改选中那一件**（REQ-006/T-005，用户"已经画出来的选中还能调整粗细、
-        // 颜色"）：主药丸下拉与第二颗样式药丸都汇到这里判一次，一次＝一条撤销。
-        // 没选中时这几档只管下一笔的默认，与旧行为一致。线样式对文字/序号/马赛克这类
-        // 不吃线样式的对象由 `Shape::set_style` 自己忽略，这里不分岔。
-        if let Some(sel) = pre_selected {
-            let now = ts.cur();
-            if now.thickness_idx != pre_style.thickness_idx
-                || now.color_idx != pre_style.color_idx
-                || now.line_style != pre_style.line_style
-            {
-                restyle_selected(
-                    &objects,
-                    ann_field,
-                    sel,
-                    now.thickness_idx,
-                    now.color_idx,
-                    restyle_line_style(props.contains(&Prop::LineStyle), now.line_style),
-                );
-                child.request_repaint();
             }
         }
         // 工具态写回：与选区那格同形（带轮号），变了才写、才叫醒自己。
@@ -3357,15 +3458,15 @@ fn dropdown_visuals(ui: &egui::Ui) -> egui::Visuals {
 }
 
 /// 属性控件的**唯一出处**：第二颗按 `props` 那一张表逐项画出下拉，一项一颗，不多画也不漏画。
-/// 每颗写的都是 `ts.style_of(tool)` 那一格，与落墨、预览、二次编辑读的是同一格——
-/// 两处各写迟早分岔成"下拉改了对象、第二颗只改默认"。
+/// 显示与写回都只碰传进来这**一份档**（`&mut ToolStyle`）：调用方按 [`pill_target`] 决定它是
+/// 工具那一格还是选中那一件对象的档——两处各写迟早分岔成"下拉改了对象、第二颗只改默认"。
 ///
 /// 呈现按 REQ-004 ＋ 用户 2026-11-19 那句"都做成下拉"：**线样式收示例线、大小收数字、
 /// 颜色收色块**，收起与弹出都是这一样，一律不是"细/中/粗""红/黄/…"这种档名。
 /// 槽宽与 [`style_bar`] 算总宽读的是同一处 [`Prop::slot_width`]（宽度算式与版式同源）。
-fn style_dropdowns(ui: &mut egui::Ui, ts: &mut ToolState, tool: Tool, props: &[Prop]) {
+fn style_dropdowns(ui: &mut egui::Ui, slot: &mut ToolStyle, props: &[Prop]) {
     let dark = dropdown_visuals(ui);
-    let cur = ts.cur();
+    let cur = *slot;
     let sample_w = THICKNESS[cur.thickness_idx];
     let sample_ink = egui::Color32::from_rgb(
         PALETTE[cur.color_idx][0],
@@ -3384,18 +3485,14 @@ fn style_dropdowns(ui: &mut egui::Ui, ts: &mut ToolState, tool: Tool, props: &[P
                         .width(STYLE_OPT_W)
                         .show_ui(ui, |ui| {
                             for style in LINE_STYLES {
-                                let item = ui.selectable_value(
-                                    &mut ts.style_of(tool).line_style,
-                                    style,
-                                    " ",
-                                );
+                                let item = ui.selectable_value(&mut slot.line_style, style, " ");
                                 sample_line(ui.painter(), item.rect, style, sample_w, sample_ink);
                             }
                         });
                     sample_line(
                         ui.painter(),
                         button.response.rect,
-                        ts.cur().line_style,
+                        cur.line_style,
                         sample_w,
                         sample_ink,
                     );
@@ -3403,15 +3500,11 @@ fn style_dropdowns(ui: &mut egui::Ui, ts: &mut ToolState, tool: Tool, props: &[P
                 // ② 大小：数字（REQ-004 改的就是"细/中/粗"那三个档名）
                 Prop::Thickness => {
                     egui::ComboBox::from_id_salt("ice-selection.thickness")
-                        .selected_text(thickness_label(ts.cur().thickness_idx))
+                        .selected_text(thickness_label(cur.thickness_idx))
                         .width(OPT_W)
                         .show_ui(ui, |ui| {
                             for i in 0..THICKNESS.len() {
-                                ui.selectable_value(
-                                    &mut ts.style_of(tool).thickness_idx,
-                                    i,
-                                    thickness_label(i),
-                                );
+                                ui.selectable_value(&mut slot.thickness_idx, i, thickness_label(i));
                             }
                         });
                 }
@@ -3423,11 +3516,7 @@ fn style_dropdowns(ui: &mut egui::Ui, ts: &mut ToolState, tool: Tool, props: &[P
                         .width(OPT_W)
                         .show_ui(ui, |ui| {
                             for i in 0..PALETTE.len() {
-                                let item = ui.selectable_value(
-                                    &mut ts.style_of(tool).color_idx,
-                                    i,
-                                    "    ",
-                                );
+                                let item = ui.selectable_value(&mut slot.color_idx, i, "    ");
                                 color_swatch(
                                     ui.painter(),
                                     swatch_at(item.rect),
@@ -3441,7 +3530,7 @@ fn style_dropdowns(ui: &mut egui::Ui, ts: &mut ToolState, tool: Tool, props: &[P
                         ui.painter(),
                         swatch_at(button.response.rect),
                         SWATCH_R,
-                        ts.cur().color_idx,
+                        cur.color_idx,
                         false,
                     );
                 }
@@ -4394,9 +4483,8 @@ mod tests {
         // REQ-004（本包改判）：读数从中文档名换成**数字 + 色块**。档位值的出处仍只有
         // annotate 那一份常量，但遮罩里不许再拿档名当呈现——那正是用户要换掉的东西。
         assert!(
-            body.contains("thickness_label(ts.cur().thickness_idx)")
-                && body.contains("color_swatch("),
-            "粗细给数字、颜色给色块（下拉与第二颗都是）"
+            body.contains("thickness_label(cur.thickness_idx)") && body.contains("color_swatch("),
+            "粗细给数字、颜色给色块；两处都读同一份 `cur`（第二颗显示的就是它写回的那份）"
         );
         for name in ["THICKNESS_NAMES", "PALETTE_NAMES"] {
             assert!(
@@ -4455,21 +4543,69 @@ mod tests {
                 "{tool:?} 没有线样式这个读者，不许挂示例线"
             );
         }
-        // 鼠标：属性说的是**选中那一件**；手上没选中东西就没有这一颗
+        // D-52 改判（用户 2026-11-30）：第二颗归谁只看"有没有选中那一件"，与手上是哪件工具无关。
+        // 原话三条：工具本身无属性（选中的属性是"赋予"下一笔）、构建完成后对象的属性是独立的、
+        // 选中已存在那件时属性就应该是当前对象的属性。
         assert_eq!(
-            pill_props(Some(Tool::Select), None),
-            NO_PROPS,
+            pill_target(Some(Tool::Pencil), Some(3)),
+            Some(Pill::Object(3)),
+            "选中了就跟着那一件走"
+        );
+        assert_eq!(
+            pill_target(Some(Tool::Select), Some(0)),
+            Some(Pill::Object(0)),
+            "鼠标选中同一样：说的是那一件对象"
+        );
+        assert_eq!(
+            pill_target(Some(Tool::Line), None),
+            Some(Pill::Assign(Tool::Line)),
+            "没选中时才是下一笔的赋予档"
+        );
+        // 鼠标不下笔 ⇒ 没有赋予档；选区态也没有
+        assert_eq!(
+            pill_target(Some(Tool::Select), None),
+            None,
             "鼠标没选中对象时不许出现一颗没人读的属性药丸"
         );
         assert_eq!(
-            pill_props(Some(Tool::Select), Some(LINE_PROPS)),
+            pill_target(None, None),
+            None,
+            "选区态没有工具、也没有选中，就没有属性可设"
+        );
+
+        // 内容跟着那一件对象自己的读者走：选中一件序号 ⇒ 只给"大小＋颜色"，不给示例线
+        let serials = objects_with(Shape::Serial {
+            center: (1.0, 1.0),
+            radius: BADGE_RADIUS[1],
+            number: 1,
+            color: PALETTE[2],
+        });
+        assert_eq!(
+            pill_content(&serials, pill_target(Some(Tool::Select), Some(0))),
+            INK_PROPS,
+            "选中序号不给示例线——它没有这个读者"
+        );
+        assert_eq!(
+            pill_content(&serials, pill_target(Some(Tool::Line), Some(0))),
+            INK_PROPS,
+            "手上是直线也一样：那颗说的是选中的那一件序号"
+        );
+        let lines = objects_with(Shape::Line {
+            a: (0.0, 0.0),
+            b: (9.0, 0.0),
+            width: THICKNESS[2],
+            color: PALETTE[3],
+            style: LineStyle::Dashed,
+        });
+        assert_eq!(
+            pill_content(&lines, pill_target(Some(Tool::Select), Some(0))),
             LINE_PROPS,
             "选中一件线类，第二颗就给线类那三项"
         );
+        // 下标越界（对象被撤销掉了）⇒ 不给项，那颗不出现，不许 panic
         assert_eq!(
-            pill_props(None, Some(LINE_PROPS)),
-            NO_PROPS,
-            "选区态没有工具、也没有选中，就没有属性可设"
+            pill_content(&lines, pill_target(Some(Tool::Select), Some(7))),
+            NO_PROPS
         );
 
         // 表内不许有重复项：同一颗下拉画两遍会撞同一个 id，两处弹层互相盖
@@ -4619,8 +4755,10 @@ mod tests {
             "选中态改样式走 CHG-016 那条一次＝一条撤销的路，线样式由上游决定给不给"
         );
         assert!(
-            body.contains("restyle_line_style(props.contains(&Prop::LineStyle), now.line_style)"),
-            "上游必须过这道判定：这一帧没有线样式控件的工具不许顺手把对象改回实线"
+            crate::system::tight_lines(include_str!("selection.rs")).contains(
+                "restyle_line_style(props.contains(&Prop::LineStyle),working.line_style,"
+            ),
+            "上游必须过这道判定：这一帧没有线样式控件的那一件不许被顺手改回实线"
         );
         // 下拉与第二颗**汇到一处判**：restyle_selected 只允许一个调用点（加定义本身两处出现）
         assert_eq!(
@@ -4933,11 +5071,11 @@ mod tests {
         );
         assert!(
             !tight.contains("bars_of(&next,&field,tstool"),
-            "几何函数不再自己认工具：属性内容由 `pill_props` 一处给"
+            "几何函数不再自己认工具：属性内容由 `pill_target`/`pill_content` 一处给"
         );
         assert_eq!(
             tight
-                .matches("letprops=pill_props(ts.tool,selected_props(")
+                .matches("letpill=pill_target(ts.tool,ts.selected);letprops=pill_content(")
                 .count(),
             1,
             "第二颗的内容一帧只判一次：两处各判会出现\"刚长出来的那一帧被当成画布起笔\""
@@ -5459,19 +5597,103 @@ mod tests {
                 "{tool:?} 的表里没有线样式：改大小/颜色可以，动线样式不行"
             );
         }
-        // 鼠标那一帧给什么，看的是选中那一件
+        // 选中那一件的表说了算（D-52 改判后不再分"鼠标/绘制工具"）：线类有线样式那项，
+        // 序号/文字没有，没选中就压根没有第二颗。
         assert!(
-            pill_props(Some(Tool::Select), Some(LINE_PROPS)).contains(&Prop::LineStyle),
-            "选中一件线类，鼠标这一帧才有线样式那项"
+            pill_content(&line_objects(), pill_target(Some(Tool::Line), Some(0)))
+                .contains(&Prop::LineStyle),
+            "选中一件线类，这一帧才有线样式那项"
         );
         assert!(
-            !pill_props(Some(Tool::Select), Some(INK_PROPS)).contains(&Prop::LineStyle),
+            !pill_content(&text_objects(), pill_target(Some(Tool::Line), Some(0)))
+                .contains(&Prop::LineStyle),
             "选中文字没有线样式这回事"
         );
         assert!(
-            !pill_props(Some(Tool::Select), None).contains(&Prop::LineStyle),
-            "手上没选中东西，第二颗根本不存在"
+            !pill_content(&line_objects(), pill_target(Some(Tool::Select), None))
+                .contains(&Prop::LineStyle),
+            "手上没选中东西，鼠标那一帧根本没有第二颗"
         );
+    }
+
+    /// D-52（用户 2026-11-30）：**对象建完，属性就归对象自己**。选中态的显示必须从那一件
+    /// 对象自己的落墨值折回档位——折法与 `restyle_selected` 喂数值那张表同一张。
+    #[test]
+    fn a_selected_object_shows_its_own_slots() {
+        // 线类：宽度按 scale 折回线宽档，颜色精确对色板，线样式照它自己那条
+        let line = Shape::Line {
+            a: (0.0, 0.0),
+            b: (10.0, 0.0),
+            width: THICKNESS[2] * 2.0,
+            color: PALETTE[3],
+            style: LineStyle::Dashed,
+        };
+        let s = object_style(&line, 2.0);
+        assert_eq!(
+            (s.thickness_idx, s.color_idx, s.line_style),
+            (2, 3, LineStyle::Dashed)
+        );
+        // 序号走圆号半径那张表：按线宽折会把 14 点的号认成第 0 档（上一版在这栽过）
+        let serial = Shape::Serial {
+            center: (0.0, 0.0),
+            radius: BADGE_RADIUS[1] * 2.0,
+            number: 2,
+            color: PALETTE[0],
+        };
+        assert_eq!(object_style(&serial, 2.0).thickness_idx, 1);
+        // 文字走字号那张表
+        let text = Shape::Text {
+            at: (0.0, 0.0),
+            text: "字".into(),
+            font_size: TEXT_SIZE[2] * 2.0,
+            color: PALETTE[4],
+        };
+        assert_eq!(object_style(&text, 2.0).thickness_idx, 2);
+        // 折不回来（拿不到 scale / 值不在任何档上）退回默认档：宁可显示默认，
+        // 也不许显示一个不存在的档
+        assert_eq!(
+            object_style(&line, 0.0).thickness_idx,
+            ToolStyle::default().thickness_idx
+        );
+        let odd = Shape::Rect {
+            a: (0.0, 0.0),
+            b: (1.0, 1.0),
+            width: THICKNESS[0],
+            color: [1, 2, 3, 4],
+            style: LineStyle::Solid,
+        };
+        assert_eq!(object_style(&odd, 1.0).color_idx, 0);
+    }
+
+    /// 一件线类对象组成的列表（第二颗归属那张表要用）。
+    fn line_objects() -> std::sync::Arc<std::sync::Mutex<ObjectList>> {
+        objects_with(Shape::Line {
+            a: (0.0, 0.0),
+            b: (4.0, 0.0),
+            width: THICKNESS[1],
+            color: PALETTE[0],
+            style: LineStyle::Solid,
+        })
+    }
+
+    /// 一件文字对象组成的列表。
+    fn text_objects() -> std::sync::Arc<std::sync::Mutex<ObjectList>> {
+        objects_with(Shape::Text {
+            at: (0.0, 0.0),
+            text: "字".into(),
+            font_size: TEXT_SIZE[1],
+            color: PALETTE[0],
+        })
+    }
+
+    /// 只放一件对象的列表。
+    fn objects_with(shape: Shape) -> std::sync::Arc<std::sync::Mutex<ObjectList>> {
+        let list = std::sync::Arc::new(std::sync::Mutex::new(ObjectList::new()));
+        list.lock().unwrap().objects.push(AnnoObject {
+            shape,
+            erased: Vec::new(),
+        });
+        list
     }
 
     /// REQ-002（用户 2026-11-19 点名）：**样式每工具各存一格**——改箭头的三样，
@@ -5542,9 +5764,25 @@ mod tests {
             "样式必须是按工具分格的数组"
         );
         assert!(
-            body.contains("&mut ts.style_of(tool).thickness_idx")
-                && body.contains("&mut ts.style_of(tool).color_idx"),
-            "控件写回要指名工具那一格，不许写「当前」这种模糊概念"
+            body.contains("&mut slot.thickness_idx") && body.contains("&mut slot.color_idx"),
+            "下拉写的是传进来那一份档（`&mut ToolStyle`），不许再摸 `ts` 里的「当前」"
+        );
+        // D-52（用户 2026-11-30 定）：这一份档归谁由 `pill_target` 一处判，
+        // 归对象就只改那一件、归工具才写工具那格。两条都不许有第二条路。
+        assert!(
+            body.contains("ts.styles[style_slot(tool)] = working")
+                && body.contains("Pill::Object(idx) =>"),
+            "两条写回各一处：赋予档写格、选中态改对象"
+        );
+        // 鼠标没有赋予档：任何路径都不许把档写回 Select 那一格
+        assert!(
+            !body.contains("style_of(Tool::Select)") && !body.contains("style_slot(Tool::Select)"),
+            "鼠标不下笔，它那一格永远不该被写"
+        );
+        // 上一版那条跨帧对比是切工具那帧静默改对象的来源（D-52）
+        assert!(
+            !body.contains("pre_selected") && !body.contains("pre_style"),
+            "选中态与赋予档不许再拿跨帧的旧值对比来判"
         );
     }
 

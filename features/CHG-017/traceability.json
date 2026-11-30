@@ -60,7 +60,7 @@
         "-p",
         "ice-app"
       ],
-      "note": "本包定向无头：Solid 与现状逐像素相等（H1）、dash_segments 段图案随档与 scale 变、改样式 bump revision 且 undo 回退、每工具样式互不串（改箭头不动直线）、切工具读到各自样式、新一轮复位、样式药丸只在框/箭头/直线/铅笔出现其余零占位、resize_keep_center 中心不动与屏内夹取回填、非法输入零副作用、2× 屏宽高换算与 to_pixels 一致、比例锁下拖角与输入反推都守比例且解锁恢复自由"
+      "note": "本包定向无头：Solid 与现状逐像素相等（H1）、dash_segments 段图案随档与 scale 变、改样式 bump revision 且 undo 回退、每工具样式互不串（改箭头不动直线）、切工具读到各自样式、新一轮复位、样式药丸只在框/箭头/直线/铅笔出现其余零占位、resize_keep_center 中心不动与屏内夹取回填、非法输入零副作用、2× 屏宽高换算与 to_pixels 一致、比例锁下拖角与输入反推都守比例且解锁恢复自由；v0.4 起再加两张表：第二颗归谁（pill_target：选中号优先、鼠标没选中就没有这一颗）与那一帧给哪几项（pill_content），以及选中对象的档读回往返（a_selected_object_shows_its_own_slots：直线/序号/文字三件改档再读回＋读不回时回落默认档）"
     },
     {
       "id": "V-002",
@@ -170,9 +170,9 @@
       "command": [
         "bash",
         "-c",
-        "grep -q 'fn pill_props' crates/ice-app/src/system/selection.rs && grep -q 'fn style_dropdowns' crates/ice-app/src/system/selection.rs && grep -q 'bar::props_width' crates/ice-app/src/system/selection.rs && grep -q 'fn readout_rect' crates/ice-app/src/system/bar.rs && grep -q 'fn resize_keep_center' crates/ice-app/src/system/selection.rs && ! grep -q 'fn opts_in_bar' crates/ice-app/src/system/selection.rs && ! grep -q 'fn size_label' crates/ice-app/src/system/selection.rs"
+        "grep -q 'fn pill_content' crates/ice-app/src/system/selection.rs && grep -q 'fn style_dropdowns' crates/ice-app/src/system/selection.rs && grep -q 'bar::props_width' crates/ice-app/src/system/selection.rs && grep -q 'fn readout_rect' crates/ice-app/src/system/bar.rs && grep -q 'fn resize_keep_center' crates/ice-app/src/system/selection.rs && ! grep -q 'fn opts_in_bar' crates/ice-app/src/system/selection.rs && ! grep -q 'fn size_label' crates/ice-app/src/system/selection.rs && grep -q 'fn pill_target' crates/ice-app/src/system/selection.rs && grep -q 'fn object_style' crates/ice-app/src/system/selection.rs && ! grep -q 'let pre_style = ts.cur' crates/ice-app/src/system/selection.rs && ! grep -q 'pre_selected = ts.selected' crates/ice-app/src/system/selection.rs"
       ],
-      "note": "形状核查：样式读取单点（不再裸读全局 thickness_idx/color_idx）、宽高换算只走 to_pixels/px_to_point＋resize_keep_center 一条漏斗（不许第二套几何）、第二颗只在四件线样式工具分支建 Area、读数条与药丸分家（size_label 已删，grep 计数须为 0）、护栏 is_pointer_over_egui 仍在、pill.rs 未被牵连改动"
+      "note": "形状核查：样式读取单点（不再裸读全局 thickness_idx/color_idx）、宽高换算只走 to_pixels/px_to_point＋resize_keep_center 一条漏斗（不许第二套几何）、第二颗只在四件线样式工具分支建 Area、读数条与药丸分家（size_label 已删，grep 计数须为 0）、护栏 is_pointer_over_egui 仍在、pill.rs 未被牵连改动；v0.4 再加两条：第二颗归谁只有一支函数（pill_target）且对象档初值只有一处（object_style），跨帧回写那两个变量的定义处 SHALL NOT 再出现在源码里"
     },
     {
       "id": "V-007",
@@ -190,7 +190,7 @@
       "kind": "BUSINESS_CONFIRMED",
       "environment": "business",
       "required": true,
-      "note": "W-17.1..W-17.4 用户真机：①选箭头/直线/框/铅笔才展开第二颗，两颗位置/缝/翻转不压选区、点色块不穿透起笔；②箭头改虚线粗细颜色不影响直线，切回各是各的；③虚线/点线/长短划在遮罩预览、烧录、贴图显示三处一致，实线与现在逐像素一样；④输入宽高以中心扩缩、贴屏边夹取且数字显示实际尺寸、乱输不改动选框；⑤锁比例后拖角与输入都守比例、解锁恢复自由、锁定态看得出来；⑥数字粗细/色块/示例线认得出、浅色块不发糊。观感与手感只有用户眼睛能判，不许拿日志或无头用例冒充。停止条件：虚线要动公共光栅基元=1、出现第二套像素换算=2、实线默认档漂移=3、遮罩活路径真机报缺陷=4，都回来报"
+      "note": "W-17.1..W-17.4 用户真机：①选箭头/直线/框/铅笔才展开第二颗，两颗位置/缝/翻转不压选区、点色块不穿透起笔；②箭头改虚线粗细颜色不影响直线，切回各是各的；③虚线/点线/长短划在遮罩预览、烧录、贴图显示三处一致，实线与现在逐像素一样；④输入宽高以中心扩缩、贴屏边夹取且数字显示实际尺寸、乱输不改动选框；⑤锁比例后拖角与输入都守比例、解锁恢复自由、锁定态看得出来；⑥数字粗细/色块/示例线认得出、浅色块不发糊；⑦W-17.6 第二颗归属三下：切工具后面板显示该工具自己的赋予档、鼠标选中某件后面板显示那一件的档且改它只改那一件、鼠标没选中就没有第二颗（2026-11-30 用户真机已过；整格仍差 W-17.5 滚轮方向那一句）。观感与手感只有用户眼睛能判，不许拿日志或无头用例冒充。停止条件：虚线要动公共光栅基元=1、出现第二套像素换算=2、实线默认档漂移=3、遮罩活路径真机报缺陷=4，都回来报"
     },
     {
       "id": "V-008",

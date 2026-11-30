@@ -2,8 +2,8 @@
   "schema_version": 1,
   "id": "CHG-017",
   "title": "截图标注：二级样式药丸（线样式/数字粗细/色块，每工具各存不共用）＋选框宽高像素输入与比例锁定",
-  "version": "v0.3",
-  "status": "IMPLEMENTING",
+  "version": "v0.4",
+  "status": "SPEC_REVIEW",
   "kind": "feature",
   "repos": [
     "ice-translator"
@@ -299,20 +299,13 @@
       "at": "2026-11-24T06:14:01+00:00",
       "action": "task-done",
       "detail": "T-007"
+    },
+    {
+      "at": "2026-11-30T08:20:46+00:00",
+      "action": "revise",
+      "detail": "用户 2026-11-30 报 D-52（面板与落墨不一致）并给出产品级口径：工具那一格是\"赋予\"档、对象建成后属性独立、选中哪件第二颗就显示并只改那一件、鼠标不应该具有赋予（先说箭头后改口鼠标）。四条改判进 REQ-001/002/003 正文，新增 T-009 与 W-17.6 走查格，v0.3 批准哈希作废待重批。"
     }
   ],
-  "approval": {
-    "hash": "1fbfa63925491f9a61f5a82d6bee49de8a81016a531b61f43e1113ad1bbdc3a6",
-    "version": "v0.3",
-    "by": "Filthy-ice",
-    "reference": "用户2026-11-23真机看过180/181后说没问题了",
-    "at": "2026-11-23T10:59:03+00:00",
-    "snapshot": "approvals/v0.3-1fbfa63925491f9a61f5a82d6bee49de8a81016a531b61f43e1113ad1bbdc3a6.md",
-    "scope": "local-delivery",
-    "context_hash": "0ad6b79e341171651daf72ad0e45727aefe12c6e360fa542a5219aecd58eb554",
-    "branches": {
-      "ice-translator": "main"
-    }
-  },
-  "plan_hash": "e6e8da24b62b138c5c1536889bd699f76b2a852db8233b6938ef9897716914a5"
+  "approval": null,
+  "plan_hash": null
 }
