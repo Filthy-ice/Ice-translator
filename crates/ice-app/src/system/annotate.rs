@@ -508,6 +508,12 @@ fn stamp_line(
     draw_text(img, &plan, metrics)
 }
 
+/// 箭头头长：**唯一一处**定义（`arrow_head` 用它定翼尖，`ink_box` 用它算翼尖伸出杆外侧多远）。
+/// 随线宽走、有个下限——细线也得看得见箭头。
+pub fn arrow_head_len(width: f32) -> f32 {
+    (width * 4.0).max(12.0)
+}
+
 /// 箭头两条头斜线的落点（相对尖端 to）。杆方向的反向偏转 ±30°，头长随线宽走、
 /// 有个下限——细线也得看得见箭头。预览与落层共用这一份几何。
 pub fn arrow_head(from: (f32, f32), to: (f32, f32), width: f32) -> [(f32, f32); 2] {
@@ -518,7 +524,7 @@ pub fn arrow_head(from: (f32, f32), to: (f32, f32), width: f32) -> [(f32, f32); 
         return [to, to];
     }
     let (ux, uy) = (dx / len, dy / len);
-    let head = (width * 4.0).max(12.0);
+    let head = arrow_head_len(width);
     let cos = 0.866_f32; // cos(30°)
     let sin = 0.5_f32;
     [
@@ -1113,7 +1119,9 @@ impl AnnoObject {
         }
     }
 
-    /// 对象包围盒（AABB），矩形擦除区是否压到用它粗判。
+    /// 对象**纯几何**包围盒（AABB，不含笔宽）。撤销重映射 `remap_erased` 靠新旧两份它算缩放，
+    /// 所以这里刻意不掺样式尺寸：改一档粗细只该让线变粗，不该把擦除缺口一起吹大（REQ-005／事实 18）。
+    /// 要"看得见的那一圈墨"用 [`AnnoObject::ink_box`]，两者不是一回事，别混用。
     pub fn bbox(&self) -> (f32, f32, f32, f32) {
         let pts = match &self.shape {
             Shape::Rect { a, b, .. } | Shape::Line { a, b, .. } => vec![*a, *b],
@@ -1148,15 +1156,38 @@ impl AnnoObject {
         (x0, y0, x1, y1)
     }
 
+    /// **落墨**包围盒：几何点列外扩这一件真正上墨的半径，选中框画它。
+    /// 与 [`bbox`](AnnoObject::bbox) 分成两个函数是有意的——那个是纯几何（撤销重映射吃它），
+    /// 这个必须含墨，否则**涂一条水平的马赛克，框是穿过带子正中的一根细线**（量过：笔迹压
+    /// y=100、块度 24 时墨占 y 96..119，纯几何盒只有 y 100..100），用户看着像"点了没选中"。
+    /// 每一档外扩都取自落墨那侧的同一支算法，别在这里另发明数字：
+    /// 线状件是 [`paint_segment`] 的圆头半径（半笔宽）；箭头再加半根头长（斜 30°，
+    /// 翼尖垂直方向最远出头 [`arrow_head_len`] 的一半）；马赛克是**半宽＋一整格**块度
+    /// （`mosaic_brush_paint` 里中心离路径 ≤ 半宽+半格的方块**整块**上墨，沿就外扩到半宽+一格）；
+    /// 序号盒已含半径（数字压在圆盘里）、文字盒已按行高算过（见 `text_hit_box_covers_every_inked_row`）。
+    pub fn ink_box(&self) -> (f32, f32, f32, f32) {
+        let (x0, y0, x1, y1) = self.bbox();
+        let pad = match &self.shape {
+            Shape::Rect { width, .. } | Shape::Line { width, .. } | Shape::Pencil { width, .. } => {
+                *width / 2.0
+            }
+            Shape::Arrow { width, .. } => *width / 2.0 + arrow_head_len(*width) / 2.0,
+            Shape::Mosaic { width, block, .. } => *width / 2.0 + (*block).max(1) as f32,
+            Shape::Serial { .. } | Shape::Text { .. } => 0.0,
+        };
+        (x0 - pad, y0 - pad, x1 + pad, y1 + pad)
+    }
+
     /// 画笔橡皮这段轨迹是否压到本对象：任一轨迹点离落墨几何 ≤ 半笔宽。
     pub fn crossed_by_pen(&self, points: &[(f32, f32)], width: f32) -> bool {
         let r = width / 2.0;
         points.iter().any(|&p| self.hit_dist(p) <= r)
     }
 
-    /// 矩形橡皮区是否压到本对象：AABB 相交。
+    /// 矩形橡皮区是否压到本对象：AABB 相交。比的是**落墨盒**——矩形框在带子上却没碰到
+    /// 中线，用户看到的那一格马赛克就该被擦到（几何盒只到中心线，会漏掉整条带的外半截）。
     pub fn crossed_by_rect(&self, a: (f32, f32), b: (f32, f32)) -> bool {
-        let (ox0, oy0, ox1, oy1) = self.bbox();
+        let (ox0, oy0, ox1, oy1) = self.ink_box();
         let (rx0, rx1) = (a.0.min(b.0), a.0.max(b.0));
         let (ry0, ry1) = (a.1.min(b.1), a.1.max(b.1));
         rx0 <= ox1 && rx1 >= ox0 && ry0 <= oy1 && ry1 >= oy0
@@ -3167,5 +3198,107 @@ mod tests {
         // 空列表仍然全透明：没画标注时不许有任何变化（REQ-006 的"与现状逐像素同"）
         let none = render(&[], &bg, &m);
         assert!(none.pixels().all(|p| p[3] == 0), "空对象列表必须全透明");
+    }
+
+    /// 把「有墨必在盒内」这条判据（`text_hit_box_covers_every_inked_row`）推广到二维、推广到
+    /// 其余落墨形状：**六件（文字除外）的有墨像素一个不许掉在 `ink_box` 外**。文字只核纵向
+    /// ——横向是码位估算，[`text_advance`] 的注释里声明过允许差几个像素，那条行测试单独盯它。
+    /// 抓的是"几何比墨窄"这一族，把外扩取零逐件跑一遍量过：涂一条 y=100 的水平马赛克（块度 24）墨占
+    /// x 24..215 · y 96..119，而纯几何盒是 x 30..200 · y 100..100，**4089 个有墨像素在盒外**；
+    /// 箭头的翼占 y 42..77，盒是 y 60..60。选中框画几何盒＝一根压在带子正中的细线，看着像没选中；
+    /// 矩形橡皮（REQ-005 那一半）框在带子上却没碰到中线也会漏。
+    #[test]
+    fn ink_box_contains_every_inked_pixel() {
+        let Ok(m) = FileMetrics::open() else { return };
+        let bg = RgbaImage::from_fn(240, 200, |x, y| {
+            image::Rgba([(x % 251) as u8, (y % 241) as u8, 90, 255])
+        });
+        let cases = [
+            (
+                "框",
+                Shape::Rect {
+                    a: (30.0, 30.0),
+                    b: (150.0, 90.0),
+                    width: 7.0,
+                    color: RED,
+                    style: LineStyle::Solid,
+                },
+            ),
+            (
+                "直线",
+                Shape::Line {
+                    a: (20.0, 120.0),
+                    b: (200.0, 124.0),
+                    width: 7.0,
+                    color: RED,
+                    style: LineStyle::Solid,
+                },
+            ),
+            (
+                "箭头",
+                Shape::Arrow {
+                    from: (30.0, 60.0),
+                    to: (180.0, 60.0),
+                    width: 7.0,
+                    color: RED,
+                    style: LineStyle::Solid,
+                },
+            ),
+            (
+                "铅笔",
+                Shape::Pencil {
+                    points: vec![(40.0, 160.0), (120.0, 150.0), (190.0, 170.0)],
+                    width: 7.0,
+                    color: RED,
+                    style: LineStyle::Solid,
+                },
+            ),
+            (
+                "序号",
+                Shape::Serial {
+                    center: (60.0, 100.0),
+                    radius: 14.0,
+                    number: 12,
+                    color: RED,
+                },
+            ),
+            (
+                "马赛克",
+                Shape::Mosaic {
+                    points: vec![(30.0, 100.0), (200.0, 100.0)],
+                    width: 4.0,
+                    block: 24,
+                },
+            ),
+        ];
+        for (name, shape) in cases {
+            let obj = AnnoObject {
+                shape,
+                erased: vec![],
+            };
+            let layer = render(std::slice::from_ref(&obj), &bg, &m);
+            let (x0, y0, x1, y1) = obj.ink_box();
+            let mut outside: Vec<(u32, u32)> = Vec::new();
+            for y in 0..200u32 {
+                for x in 0..240u32 {
+                    if layer.get_pixel(x, y)[3] == 0 {
+                        continue;
+                    }
+                    if (x as f32) < x0 - 1.0
+                        || (x as f32) > x1 + 1.0
+                        || (y as f32) < y0 - 1.0
+                        || (y as f32) > y1 + 1.0
+                    {
+                        outside.push((x, y));
+                    }
+                }
+            }
+            assert!(
+                outside.is_empty(),
+                "{name}：{} 个有墨像素掉在落墨盒外（盒 x {x0}..{x1} · y {y0}..{y1}），第一个在 {:?}",
+                outside.len(),
+                outside.first()
+            );
+        }
     }
 }

@@ -2901,10 +2901,12 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         // 选中框，有可拖控制点的（框 4 角、直线/箭头 2 端点）在角上画小白方块——拖它们即改形。
         // 铅笔/马赛克/序号/文字无角点，只描框示意"选中可整体移动/改样式/删除"。控制点是物理
         // 像素坐标，换算回点空间（px_to_point）才画在对的位置。
+        // 框读 `ink_box`（含笔宽／块度／箭头翼）不是 `bbox`（纯几何中心线）：后者给撤销重映射用，
+        // 拿它画框会让涂一条水平马赛克时框成正好压在带子中间的一根细线——看着像没选中。
         if let Some(sel) = ts.selected {
             if let Ok(ol) = objects.lock() {
                 if let Some(obj) = ol.objects.get(sel) {
-                    let (bx0, by0, bx1, by1) = obj.bbox();
+                    let (bx0, by0, bx1, by1) = obj.ink_box();
                     if let (Some(tl), Some(br)) = (
                         px_to_point(ann_field, (bx0, by0)),
                         px_to_point(ann_field, (bx1, by1)),
@@ -4381,6 +4383,24 @@ mod tests {
         assert!(
             body.contains("data(|d| load_selection(d, display, frozen_id))"),
             "帧里的读法必须走那一个函数"
+        );
+    }
+
+    /// 形状核查：选中框那一圈必须读**落墨盒** `ink_box`，不许退回纯几何 `bbox`。
+    /// 涂抹式马赛克的几何只剩笔迹中线（量过：240×200 层里涂一条，墨占 x 24..215 · y 96..119，
+    /// 纯几何盒是 x 30..200 · y 100..100），画 `bbox` 就是那根压在带子正中的细线——用户以为没选中。
+    /// 撤销重映射仍吃 `bbox`（那个是纯几何，掺笔宽会让改一档粗细把擦除缺口吹大），两套各有读者，
+    /// 所以这一格钉的是"框这边只许有一个读者"。
+    #[test]
+    fn the_selection_frame_is_drawn_around_the_ink_not_the_centerline() {
+        let body = crate::system::implementation_lines(include_str!("selection.rs"));
+        assert!(
+            body.contains("let (bx0, by0, bx1, by1) = obj.ink_box();"),
+            "选中框必须画落墨盒"
+        );
+        assert!(
+            !body.contains("obj.bbox()"),
+            "选中框里再出现 obj.bbox() 就是把纯几何盒当墨盒用（第二套几何）"
         );
     }
 
