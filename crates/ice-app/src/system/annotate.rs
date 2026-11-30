@@ -778,7 +778,8 @@ pub struct AnnoObject {
 }
 
 /// 对象列表＝标注唯一事实源。undo/redo 存对象快照（廉价：一组对象不是像素），
-/// 取代像素层那套脏矩形前像（REQ-003）。next_serial 序号自增计数，跟着对象走。
+/// 取代像素层那套脏矩形前像（REQ-003）。next_serial 是"下一颗序号"的读数，
+/// 落一颗时按画面上现存最大号归位，撤销/删掉某颗不会留下断号。
 ///
 /// 侧车落盘只写前三样（REQ-006 口径：撤销栈是**这一轮**的编辑史，重启后接着撤销
 /// 到上一轮并不存在，所以 `skip`）；读回来的列表撤销栈是空的。
@@ -826,9 +827,24 @@ impl ObjectList {
         self.touch();
     }
 
-    /// 序号标：用 next_serial 建 Serial 并自增（默认从 1 起，CHG-014 行为）。
+    /// 画面上现存序号的最大值往后一位：一件没有则回到 1。
+    /// 撤销/删除会把某颗 Serial 从列表里拿走，计数器必须按**列表现状**归位，
+    /// 否则撤销掉 ② 再落一颗就成了 ③——一串标号中间留个断号。
+    fn serial_frontier(&self) -> u32 {
+        self.objects
+            .iter()
+            .filter_map(|o| match &o.shape {
+                Shape::Serial { number, .. } => Some(*number),
+                _ => None,
+            })
+            .max()
+            .map_or(1, |max| max + 1)
+    }
+
+    /// 序号标：建 Serial 并把 next_serial 跟着画面上最大号归位（默认从 1 起，CHG-014 行为）。
     pub fn push_serial(&mut self, center: (f32, f32), radius: f32, color: [u8; 4]) {
-        let number = self.next_serial;
+        let number = self.serial_frontier();
+        self.next_serial = number + 1;
         self.push(AnnoObject {
             shape: Shape::Serial {
                 center,
@@ -838,7 +854,6 @@ impl ObjectList {
             },
             erased: Vec::new(),
         });
-        self.next_serial += 1;
     }
 
     /// 橡皮画笔：把这段轨迹作为擦除痕迹追加到**笔刷压到的每个对象**上（一次调用＝一条快照）。
@@ -2092,6 +2107,46 @@ mod tests {
             Shape::Serial { number, .. } => assert_eq!(*number, 2),
             _ => panic!("应是 Serial"),
         }
+    }
+
+    /// REQ-003：撤销或删掉一颗序号标之后，下一颗接回断口，不留跳号。
+    /// （计数器若只往前走：落 ①② → 撤销 → 再落＝③，一串标号中间空出 ②。）
+    #[test]
+    fn serial_number_realigns_after_undo_and_delete() {
+        let serials = |ol: &ObjectList| -> Vec<u32> {
+            ol.objects
+                .iter()
+                .map(|o| match &o.shape {
+                    Shape::Serial { number, .. } => *number,
+                    _ => panic!("应全是 Serial"),
+                })
+                .collect()
+        };
+        let mut ol = ObjectList::new();
+        ol.push_serial((10.0, 10.0), 14.0, RED);
+        ol.push_serial((30.0, 30.0), 14.0, RED);
+        assert_eq!(serials(&ol), vec![1, 2]);
+
+        // 撤销掉 ② → 画面上只剩 ① → 再落一颗还是 ②
+        assert!(ol.undo());
+        ol.push_serial((50.0, 50.0), 14.0, RED);
+        assert_eq!(serials(&ol), vec![1, 2], "撤销后重落的序号接回断口");
+        assert_eq!(ol.next_serial, 3);
+
+        // 删除键删掉最大那颗，同样不留断号
+        assert!(ol.remove(1));
+        ol.push_serial((70.0, 70.0), 14.0, RED);
+        assert_eq!(serials(&ol), vec![1, 2], "删掉最大件后重落仍是 ②");
+
+        // 全撤光重新来：从 1 起，不吃上一轮的号
+        let mut ol2 = ObjectList::new();
+        ol2.push_serial((10.0, 10.0), 14.0, RED);
+        ol2.push_serial((20.0, 20.0), 14.0, RED);
+        ol2.push_serial((30.0, 30.0), 14.0, RED);
+        while ol2.undo() {}
+        assert_eq!(ol2.objects.len(), 0);
+        ol2.push_serial((40.0, 40.0), 14.0, RED);
+        assert_eq!(serials(&ol2), vec![1], "撤到空画布后从 1 重新起");
     }
 
     /// REQ-005：擦除痕迹渲染后，被擦段变透明、没擦段还在（端到端 render 验证 erase_pen 生效）。
