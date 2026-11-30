@@ -1270,10 +1270,18 @@ impl AppState {
         self.capture = None;
         let id = self.pin_from_history(path, at);
         // 画过标注才留这一格（层非空由调用方判）；空层不建 Anno，回到只持 path 的现状。
-        if let Some(pin) = self.pins.iter_mut().find(|p| p.id == id) {
-            pin.anno = anno;
+        if let Some(anno) = anno {
+            self.attach_anno(id, anno);
         }
         id
+    }
+
+    /// 给刚钉出来的那张挂上可编辑标注（CHG-016 REQ-006）。挂载只有这一个动作：
+    /// 遮罩确认（内存里那份）与 F2 历史（侧车读回来的）共用，不写第二条路。
+    pub fn attach_anno(&mut self, id: RequestId, anno: Anno) {
+        if let Some(pin) = self.pins.iter_mut().find(|p| p.id == id) {
+            pin.anno = Some(anno);
+        }
     }
 
     /// 用掉一帧原生重下的配额。成为键盘窗之后提前收手，不再骚扰窗口服务器。
@@ -2816,6 +2824,26 @@ mod tests {
         let empty = crate::system::annotate::ObjectList::new();
         assert_eq!(empty.revision, 0);
         assert!(st.anno_from_capture(&empty).is_none());
+    }
+
+    /// 挂载只认 id（REQ-006 的 F2 那一支）：给后钉的那张挂侧车读回来的标注，
+    /// 前一张该仍是纯图——挂错张等于把别人的标注盖到这张上。
+    #[test]
+    fn attaching_an_anno_lands_only_on_the_pin_it_names() {
+        let (st, objects) = annotated_capture();
+        let anno = st.anno_from_capture(&objects).expect("该建得出");
+        let mut st = st;
+        let first = st.pin_from_history(PathBuf::from("/tmp/history/a.png"), None);
+        let second = st.pin_from_history(PathBuf::from("/tmp/history/b.png"), None);
+        st.attach_anno(second, anno);
+        let mounted = |id| {
+            st.pins
+                .iter()
+                .find(|p| p.id == id)
+                .map(|p| p.anno.is_some())
+        };
+        assert_eq!(mounted(second), Some(true), "点名的那张该挂上");
+        assert_eq!(mounted(first), Some(false), "另一张不该被牵连");
     }
 
     /// 显示优先级：anno > 成品 > 底图。三格都在时屏上必须是 anno 合成那一份。

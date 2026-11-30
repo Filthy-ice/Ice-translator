@@ -24,6 +24,7 @@ use crate::jobs::{self, JobRunner, OutcomeReceiver};
 use crate::mode;
 use crate::state::{self, AppState, KeyState, Tab, Tone, TrayState};
 use crate::system::alpha;
+use crate::system::anno_store;
 use crate::system::background;
 use crate::system::capture::{self, HISTORY_DAYS, HISTORY_MAX};
 use crate::system::clipboard::{self, CopyKind};
@@ -312,7 +313,14 @@ impl IceApp {
                     match self.state.next_browse(&shots) {
                         None => self.notice(Tone::Info, "没有更多截图了"),
                         Some(path) => {
-                            self.state.pin_from_history(path, None);
+                            // 这张历史旁挂着侧车就接着能编辑（CHG-016 REQ-006）；读不成——
+                            // 包括压根没标过注——就按纯烧录图钉出来（REQ-009 的优雅退回）。
+                            let id = self.state.pin_from_history(path.clone(), None);
+                            if let Some(dir) = self.shots_dir.as_ref() {
+                                if let Some(anno) = anno_store::load_sidecar(dir, &path) {
+                                    self.state.attach_anno(id, anno);
+                                }
+                            }
                         }
                     }
                 }
@@ -1384,6 +1392,10 @@ impl IceApp {
             if let Err(error) = std::fs::remove_file(&path) {
                 // 只记错误类别：io::Error 的 Display 可能带路径，而那个路径就是用户内容
                 tracing::warn!(kind = ?error.kind(), "截图历史有一条没删掉");
+            } else {
+                // PNG 真走了才动侧车（REQ-006「不留孤儿」）：没删掉的那张下一轮还会再来，
+                // 这时先把侧车删了会让那张图变成"有成品、无标注"的半吊子状态
+                anno_store::remove_sidecar(&dir, &path);
             }
         }
     }
@@ -1660,6 +1672,11 @@ impl IceApp {
         match capture::save_shot(&dir, &image, seq) {
             Ok(path) => {
                 self.state.capture_seq += 1;
+                // 成品落盘了才挂侧车（REQ-006）：这一张以后能不能接着编辑，全看这对文件在不在。
+                // 存不上不报错也不退回——图已经在历史里，比"整张没存下来"轻得多。
+                if let Some(anno) = anno.as_ref() {
+                    anno_store::save_sidecar(&dir, &path, anno);
+                }
                 // 确认即收尾：像素从状态里撤掉、遮罩那几扇窗跟着关，再走 CHG-009 那条钉图链
                 // （REQ-104）。**「对勾」与「固定」是同一件事**（用户 2026-11-09 晚原话），
                 // 确认这一刻就钉上，不留"已确认还没钉"那一格（上限已去掉，钉图必成）

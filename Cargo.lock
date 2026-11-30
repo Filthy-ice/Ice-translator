@@ -1829,6 +1829,7 @@ dependencies = [
  "objc2-screen-capture-kit",
  "raw-window-handle",
  "serde",
+ "serde_json",
  "tempfile",
  "tokio",
  "tracing",

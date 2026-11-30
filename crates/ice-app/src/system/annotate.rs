@@ -659,7 +659,7 @@ fn points_bounds(points: &[(f32, f32)], half: f32) -> (f32, f32, f32, f32) {
 /// 线样式四档（CHG-017 REQ-003）。段长不写死物理像素：以**粗细（已含屏幕 scale）**为基数生成，
 /// 所以 2× 屏上段长自动翻倍，1× 与 2× 的视觉密度一致（design HYPOTHESIS 那条，W-17.1 真机复核）。
 #[allow(dead_code)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum LineStyle {
     /// 实线：默认档，落墨必须与 CHG-016 现状逐像素相同（H1 回归，停止条件 3）
     Solid,
@@ -712,7 +712,7 @@ pub fn dash_segments(
 
 /// 一件标注对象的几何＋样式（坐标物理像素，样式存具体值不是档索引）。
 #[allow(dead_code)]
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Shape {
     Rect {
         a: (f32, f32),
@@ -763,7 +763,7 @@ pub enum Shape {
 /// 橡皮对某件对象划过的擦除痕迹：画笔轨迹 / 矩形区两模式（对应 某截图工具 PathMode）。
 /// 与所属对象一起平移，故擦除跟着对象走（事实 18）。
 #[allow(dead_code)]
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum EraseStamp {
     Pen { points: Vec<(f32, f32)>, width: f32 },
     Rect { a: (f32, f32), b: (f32, f32) },
@@ -771,7 +771,7 @@ pub enum EraseStamp {
 
 /// 一个标注对象：几何＋样式＋自身擦除痕迹。
 #[allow(dead_code)]
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AnnoObject {
     pub shape: Shape,
     pub erased: Vec<EraseStamp>,
@@ -779,18 +779,22 @@ pub struct AnnoObject {
 
 /// 对象列表＝标注唯一事实源。undo/redo 存对象快照（廉价：一组对象不是像素），
 /// 取代像素层那套脏矩形前像（REQ-003）。next_serial 序号自增计数，跟着对象走。
-#[derive(Clone, Debug)]
+///
+/// 侧车落盘只写前三样（REQ-006 口径：撤销栈是**这一轮**的编辑史，重启后接着撤销
+/// 到上一轮并不存在，所以 `skip`）；读回来的列表撤销栈是空的。
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct ObjectList {
     pub objects: Vec<AnnoObject>,
     pub revision: u64,
     pub next_serial: u32,
+    #[serde(skip, default)]
     undo: Vec<Vec<AnnoObject>>,
+    #[serde(skip, default)]
     redo: Vec<Vec<AnnoObject>>,
 }
 
-// 引擎已备齐但遮罩尚未接线（T-002 接线后移除本 allow）：现网仍走像素 Layer，
-// 这套对象列表的 undo/erase/render 仅由无头测试驱动，非测试构建里暂视为 dead。
-#[allow(dead_code)]
+// 引擎已在遮罩接上线，所以不再整块标 dead：谁真没人调，让编译器点名（个别
+// 等档口的件自己带 allow，见 `erase_rect`）。
 impl ObjectList {
     pub fn new() -> Self {
         Self {
@@ -855,6 +859,10 @@ impl ObjectList {
     }
 
     /// 橡皮矩形：把矩形区作为擦除痕迹追加到压到的每个对象上。
+    ///
+    /// 现网遮罩只给画笔那一种擦法（`selection.rs` 松手那一下走 `erase_pen`），矩形区还在
+    /// 等它的工具档——引擎先备着，别拿"能用"当已交付。
+    #[allow(dead_code)]
     pub fn erase_rect(&mut self, a: (f32, f32), b: (f32, f32)) {
         let idxs = self.crossed(|o| o.crossed_by_rect(a, b));
         if idxs.is_empty() {
@@ -899,15 +907,10 @@ impl ObjectList {
         }
     }
 
-    /// 命中测试：从顶（列表尾）往下找第一个"点到落墨几何距离 ≤ tol"的对象，返回下标。
-    /// 只看几何不看 erased（被擦处仍可选中，事实 18）。
-    pub fn hit(&self, pt: (f32, f32), tol: f32) -> Option<usize> {
-        self.hit_matching(pt, tol, |_| true)
-    }
-
     /// 带类型过滤的命中（CHG-017 用户裁定"自己的工具才能拖自己的"）：
     /// 从顶往下找**第一个"allow 放行且压到"**的对象——不是"先找顶件再判类型"，
     /// 否则压在箭头上的铅笔线会挡住箭头，箭头工具就选不中自己那件了。
+    /// 只看落墨几何不看 erased：被擦过一个洞的对象仍然选中（事实 18）。
     pub fn hit_matching(
         &self,
         pt: (f32, f32),

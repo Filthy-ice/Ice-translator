@@ -405,6 +405,9 @@ pub fn clear_all(dir: &Path) -> usize {
             removed += 1;
         }
     }
+    // 侧车（`anno/`，CHG-016 REQ-006）跟着历史一起清：上面的循环只删文件，子目录得整格收掉，
+    // 否则"清了 37 张"之后那些底图还留在盘上。返回的张数只数历史 PNG——那是用户理解的"一张"。
+    crate::system::anno_store::clear_sidecars(dir);
     removed
 }
 
@@ -418,6 +421,12 @@ pub fn list(dir: &Path) -> Vec<Shot> {
         .flatten()
         .filter_map(|entry| {
             let path = entry.path();
+            // **只认文件**（CHG-016 REQ-006 的硬前置）：标注侧车住在同一格的 `anno/` 子目录里。
+            // 少了这道过滤，F2 会"打开一个目录"、老化会对目录调 `remove_file`——
+            // 那不是"多一条空记录"，是拿错东西当截图。
+            if !path.is_file() {
+                return None;
+            }
             let mtime = entry
                 .metadata()
                 .and_then(|m| m.modified())

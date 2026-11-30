@@ -21,6 +21,9 @@ anyhow.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 serde.workspace = true
+# CHG-016 REQ-006 标注侧车的对象列表要落成 JSON。锁文件里 serde_json 已在（eframe 那条链
+# 传递引入，1.0.154），提到直接依赖只是把它变成显式使用——`cargo tree` 的名字数不变（REQ-010 判据）。
+serde_json.workspace = true
 image.workspace = true
 arboard.workspace = true
 # 应用是装配根：Key 从钥匙串读出后直接交给 AiEngine，引擎层自己不碰钥匙串（ADR-005）

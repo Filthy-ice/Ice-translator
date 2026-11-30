@@ -85,8 +85,14 @@
         "REQ-006"
       ],
       "repo": "ice-translator",
-      "status": "todo",
-      "code_refs": []
+      "status": "done",
+      "code_refs": [
+        "crates/ice-app/src/system/anno_store.rs",
+        "crates/ice-app/src/system/capture.rs",
+        "crates/ice-app/src/app.rs",
+        "crates/ice-app/src/state.rs",
+        "crates/ice-app/src/system/annotate.rs"
+      ]
     },
     {
       "id": "T-008",
