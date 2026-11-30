@@ -899,8 +899,8 @@ mod tests {
             key_intent(
                 Key::Z,
                 Modifiers {
-                    command: if cfg!(target_os = "macos") { true } else { false },
-                    ctrl: if cfg!(target_os = "macos") { false } else { true },
+                    command: cfg!(target_os = "macos"),
+                    ctrl: !cfg!(target_os = "macos"),
                     shift: true,
                     ..Modifiers::NONE
                 }
@@ -911,12 +911,12 @@ mod tests {
         assert_eq!(key_intent(Key::Y, ctrl), Some(PinIntent::Redo));
         // Delete/Backspace → DeleteAnno
         assert_eq!(key_intent(Key::Delete, none), Some(PinIntent::DeleteAnno));
-        assert_eq!(key_intent(Key::Backspace, none), Some(PinIntent::DeleteAnno));
-        // 带修饰的 Delete 不抢
         assert_eq!(
-            key_intent(Key::Delete, cmd),
-            None
+            key_intent(Key::Backspace, none),
+            Some(PinIntent::DeleteAnno)
         );
+        // 带修饰的 Delete 不抢
+        assert_eq!(key_intent(Key::Delete, cmd), None);
         assert_eq!(key_intent(Key::A, none), None);
     }
 

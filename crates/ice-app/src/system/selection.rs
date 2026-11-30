@@ -1892,7 +1892,8 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                 "遮罩：第一帧已画"
             );
             ui.ctx().data_mut(|d| d.insert_temp(paint_key, frozen_id));
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Resizable(false));
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::Resizable(false));
             crate::system::cover::suppress_chrome();
         }
         let child = ui.ctx().clone();
@@ -2344,8 +2345,10 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                 let saved_window = ts.window_on_press.take();
                 let window_click =
                     saved_window.is_some_and(|wr| held < 0.5 && wr.expand(48.0).contains(here));
-                if !window_click && saved_window.is_some() {
-                    tracing::debug!("遮罩：window_click=false held={held:.3} here={here:?} wr={:?}", saved_window.unwrap());
+                if let Some(wr) = saved_window.filter(|_| !window_click) {
+                    tracing::debug!(
+                        "遮罩：window_click=false held={held:.3} here={here:?} wr={wr:?}"
+                    );
                 }
                 if window_click {
                     next.rect = next.previous;

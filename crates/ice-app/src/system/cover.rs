@@ -218,11 +218,11 @@ const fn cover_level() -> objc2_app_kit::NSWindowLevel {
 #[cfg(target_os = "macos")]
 pub fn suppress_chrome() {
     use objc2_app_kit::{NSApplication, NSApplicationPresentationOptions};
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
     let app = NSApplication::sharedApplication(mtm);
-    app.setPresentationOptions(
-        NSApplicationPresentationOptions::AutoHideMenuBar,
-    );
+    app.setPresentationOptions(NSApplicationPresentationOptions::AutoHideMenuBar);
     SUPPRESSED.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
@@ -237,11 +237,11 @@ pub fn restore_chrome() {
         return;
     }
     use objc2_app_kit::{NSApplication, NSApplicationPresentationOptions};
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
     let app = NSApplication::sharedApplication(mtm);
-    app.setPresentationOptions(
-        NSApplicationPresentationOptions::Default,
-    );
+    app.setPresentationOptions(NSApplicationPresentationOptions::Default);
 }
 
 #[cfg(not(target_os = "macos"))]

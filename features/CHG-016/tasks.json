@@ -36,7 +36,7 @@
         "REQ-003"
       ],
       "repo": "ice-translator",
-      "status": "todo",
+      "status": "done",
       "code_refs": []
     },
     {
@@ -72,8 +72,11 @@
         "REQ-005"
       ],
       "repo": "ice-translator",
-      "status": "todo",
-      "code_refs": []
+      "status": "done",
+      "code_refs": [
+        "crates/ice-app/src/system/annotate.rs",
+        "crates/ice-app/src/system/selection.rs"
+      ]
     },
     {
       "id": "T-007",

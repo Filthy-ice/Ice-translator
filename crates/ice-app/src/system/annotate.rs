@@ -2114,6 +2114,201 @@ mod tests {
         assert!(layer.get_pixel(45, 32)[3] > 200, "没擦段还在");
     }
 
+    /// REQ-005：擦半条箭头只留半条——擦口外的杆和箭头顶端都还在。
+    #[test]
+    fn erase_half_an_arrow_keeps_the_rest() {
+        let Ok(m) = FileMetrics::open() else { return };
+        let bg = RgbaImage::new(64, 64);
+        let mut ol = ObjectList::new();
+        ol.push(AnnoObject {
+            shape: Shape::Arrow {
+                from: (10.0, 32.0),
+                to: (58.0, 32.0),
+                width: 4.0,
+                color: RED,
+                style: LineStyle::Solid,
+            },
+            erased: vec![],
+        });
+        ol.erase_pen(vec![(10.0, 32.0), (26.0, 32.0)], 12.0);
+        let layer = render(&ol.objects, &bg, &m);
+        assert_eq!(layer.get_pixel(16, 32)[3], 0, "擦过的左段必须透明");
+        assert!(layer.get_pixel(38, 32)[3] > 200, "擦口外的杆必须还在");
+        assert!(layer.get_pixel(56, 32)[3] > 200, "箭头顶端必须还在");
+    }
+
+    /// H1：同一笔轨迹，对象 erased 的渲染与旧像素引擎逐段 erase 的结果一致——
+    /// 透明度逐像素相等，凡可见处（alpha>0）RGBA 完全相等。全透明像素不比 RGB：
+    /// 对象渲染把 tile 合成进空层时跳过 alpha=0 的像素，那里剩 [0,0,0,0]，
+    /// 像素引擎则把已擦墨水的原色留在原地——两者都看不见，不是行为差异。
+    #[test]
+    fn erase_matches_pixel_engine_erase() {
+        let Ok(m) = FileMetrics::open() else { return };
+        let bg = RgbaImage::new(64, 64);
+        let pts = vec![(12.0, 30.0), (26.0, 33.0), (40.0, 31.0)];
+        let mut ol = ObjectList::new();
+        ol.push(AnnoObject {
+            shape: Shape::Line {
+                a: (10.0, 32.0),
+                b: (54.0, 32.0),
+                width: 4.0,
+                color: RED,
+                style: LineStyle::Solid,
+            },
+            erased: vec![],
+        });
+        ol.erase_pen(pts.clone(), 10.0);
+        let obj_layer = render(&ol.objects, &bg, &m);
+
+        let mut l = Layer::new(64, 64);
+        l.line((10.0, 32.0), (54.0, 32.0), 4.0, RED);
+        for seg in pts.windows(2) {
+            l.erase(seg[0], seg[1], 5.0);
+        }
+        for y in 0..64u32 {
+            for x in 0..64u32 {
+                let a = obj_layer.get_pixel(x, y);
+                let b = l.image.get_pixel(x, y);
+                assert_eq!(a[3], b[3], "({x},{y}) 透明度必须一致");
+                if a[3] > 0 {
+                    assert_eq!(a, b, "({x},{y}) 可见像素必须完全一致");
+                }
+            }
+        }
+    }
+
+    /// REQ-005：一笔划过两件对象＝一次突变＝一条快照，撤一次两件同时复原。
+    #[test]
+    fn erase_stroke_across_two_objects_undoes_as_one() {
+        let Ok(m) = FileMetrics::open() else { return };
+        let bg = RgbaImage::new(64, 64);
+        let mut ol = ObjectList::new();
+        for y in [20.0, 24.0] {
+            ol.push(AnnoObject {
+                shape: Shape::Line {
+                    a: (8.0, y),
+                    b: (56.0, y),
+                    width: 4.0,
+                    color: RED,
+                    style: LineStyle::Solid,
+                },
+                erased: vec![],
+            });
+        }
+        let before = render(&ol.objects, &bg, &m);
+        let undo_len = ol.undo.len();
+
+        ol.erase_pen(vec![(20.0, 22.0), (34.0, 22.0)], 14.0);
+        assert_eq!(ol.undo.len(), undo_len + 1, "一次拖只压一条快照");
+        assert_eq!(ol.objects[0].erased.len(), 1);
+        assert_eq!(ol.objects[1].erased.len(), 1);
+        let erased = render(&ol.objects, &bg, &m);
+        assert_eq!(erased.get_pixel(26, 20)[3], 0);
+        assert_eq!(erased.get_pixel(26, 24)[3], 0);
+
+        assert!(ol.undo());
+        assert!(ol.objects.iter().all(|o| o.erased.is_empty()));
+        assert_eq!(render(&ol.objects, &bg, &m), before, "撤一次两件逐像素复原");
+        assert!(ol.redo());
+        assert_eq!(
+            render(&ol.objects, &bg, &m),
+            erased,
+            "重做把那一笔擦除整个复现"
+        );
+    }
+
+    /// REQ-005：橡皮矩形模式——只压到的对象加痕迹，区内擦穿、区外还在，撤一次整块复原。
+    #[test]
+    fn erase_rect_punches_a_hole_only_on_crossed_objects() {
+        let Ok(m) = FileMetrics::open() else { return };
+        let bg = RgbaImage::new(64, 64);
+        let mut ol = ObjectList::new();
+        ol.push(AnnoObject {
+            shape: Shape::Line {
+                a: (8.0, 32.0),
+                b: (56.0, 32.0),
+                width: 4.0,
+                color: RED,
+                style: LineStyle::Solid,
+            },
+            erased: vec![],
+        });
+        ol.push(AnnoObject {
+            shape: Shape::Rect {
+                a: (44.0, 4.0),
+                b: (60.0, 16.0),
+                width: 3.0,
+                color: RED,
+                style: LineStyle::Solid,
+            },
+            erased: vec![],
+        });
+        let before = render(&ol.objects, &bg, &m);
+        let undo_len = ol.undo.len();
+
+        ol.erase_rect((14.0, 26.0), (30.0, 40.0));
+        assert_eq!(ol.undo.len(), undo_len + 1, "一次矩形擦＝一条快照");
+        assert_eq!(ol.objects[0].erased.len(), 1, "压到的线加痕迹");
+        assert_eq!(ol.objects[1].erased.len(), 0, "没压到的框不加痕迹");
+        let hole = render(&ol.objects, &bg, &m);
+        assert_eq!(hole.get_pixel(20, 32)[3], 0, "区内被擦穿");
+        assert!(hole.get_pixel(40, 32)[3] > 200, "区外那段线还在");
+
+        assert!(ol.undo());
+        assert_eq!(render(&ol.objects, &bg, &m), before, "撤掉后逐像素复原");
+    }
+
+    /// REQ-005：划过空白什么都不做——不留痕迹、不压快照、不动 revision。
+    #[test]
+    fn erase_pen_on_blank_area_pushes_nothing() {
+        let mut ol = ObjectList::new();
+        ol.push(AnnoObject {
+            shape: Shape::Rect {
+                a: (5.0, 5.0),
+                b: (15.0, 15.0),
+                width: 3.0,
+                color: RED,
+                style: LineStyle::Solid,
+            },
+            erased: vec![],
+        });
+        let revision = ol.revision;
+        let undo_len = ol.undo.len();
+        ol.erase_pen(vec![(40.0, 40.0), (50.0, 40.0)], 8.0);
+        assert_eq!(ol.objects[0].erased.len(), 0, "没压到不许留痕迹");
+        assert_eq!(ol.undo.len(), undo_len, "空擦不许压快照");
+        assert_eq!(ol.revision, revision, "空擦不许动 revision");
+    }
+
+    /// REQ-005：橡皮只吃新画的对象层——图上已烧录的旧像素一个擦不掉。
+    #[test]
+    fn erase_never_touches_the_burned_base() {
+        let Ok(m) = FileMetrics::open() else { return };
+        let burnt = image::Rgba([7, 14, 21, 255]);
+        let mut base = RgbaImage::from_pixel(64, 64, image::Rgba([30, 60, 120, 255]));
+        for x in 8..24 {
+            base.put_pixel(x, 32, burnt);
+        }
+        let mut ol = ObjectList::new();
+        ol.push(AnnoObject {
+            shape: Shape::Line {
+                a: (6.0, 32.0),
+                b: (58.0, 32.0),
+                width: 4.0,
+                color: RED,
+                style: LineStyle::Solid,
+            },
+            erased: vec![],
+        });
+        ol.erase_pen(vec![(10.0, 32.0), (20.0, 32.0)], 16.0);
+        let layer = render(&ol.objects, &base, &m);
+        assert_eq!(layer.get_pixel(14, 32)[3], 0, "擦口处标注层必须透明");
+        composite_into(&mut base, &layer, 0, 0);
+        for x in 8..24 {
+            assert_eq!(*base.get_pixel(x, 32), burnt, "烧录在底图上的旧标注擦不掉");
+        }
+    }
+
     /// REQ-002：涂抹式马赛克——笔迹经过的方块被背景盒式平均填成不透明，笔迹外透明。
     #[test]
     fn brush_mosaic_pixelates_where_the_stroke_passes() {
