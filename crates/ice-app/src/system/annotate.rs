@@ -9,7 +9,7 @@
 
 use ice_core::document::PixelRect;
 use ice_vision::paint::{FileMetrics, draw_text};
-use ice_vision::typeset::{Align, BlockPlan, Metrics, PlanKind, PlannedLine};
+use ice_vision::typeset::{Align, BlockPlan, LINE_HEIGHT_RATIO, Metrics, PlanKind, PlannedLine};
 use image::RgbaImage;
 
 /// 粗细三档（点）：细 / 中 / 粗。落层时乘那块屏的真实 scale 换成物理像素。
@@ -1369,9 +1369,11 @@ pub fn text_lines(text: &str) -> Vec<&str> {
 }
 
 /// 多行文字的**几何估算——全仓唯一一处定义**：返回 (各行, 宽, 高)。命中与包围盒读它；
-/// 宽 = 最宽那一行（按 [`text_advance`] 的全角/半角累加），高 = 行数 × 字号。
-/// 估算与落墨允许差几个像素，但**行数必须算对**——否则点在第二行会被当成空白，
-/// 用户想改字却新建了一件（那是本包最容易被真机抓到的一种错）。
+/// 宽 = 最宽那一行（按 [`text_advance`] 的全角/半角累加），高 = **行数 × 行高**（CHG-018
+/// REQ-004 原话，落墨每行推进的也是行高）。行高取 `LINE_HEIGHT_RATIO`——那是
+/// [`Metrics::line_height`] 的默认算法，`paint_shape` 逐行推进用的就是它，两处必须同源。
+/// 估算与落墨允许差几个像素，但**行高不许换成字号**：字号比行高小 20%，行数一多，
+/// 最后一行底下那一截有墨却落在盒外，用户点它＝当成空白新建一件。
 pub fn text_layout(text: &str, font_size: f32) -> (Vec<&str>, f32, f32) {
     let lines = text_lines(text);
     let widest = lines
@@ -1379,7 +1381,7 @@ pub fn text_layout(text: &str, font_size: f32) -> (Vec<&str>, f32, f32) {
         .map(|line| text_advance(line))
         .fold(0.0f32, f32::max);
     let w = (widest * font_size).max(1.0);
-    let h = lines.len() as f32 * font_size;
+    let h = lines.len() as f32 * font_size * LINE_HEIGHT_RATIO;
     (lines, w, h)
 }
 
@@ -2996,16 +2998,20 @@ mod tests {
         assert_eq!(text_lines("abc"), vec!["abc"], "没有回车就还是一行");
     }
 
-    /// REQ-003/REQ-004：几何一处定义——宽取最宽行，高按行数长；
-    /// 而**单行时必须与 patch158 的算法完全相同**（不许因为支持多行就动了旧行为）。
+    /// REQ-003/REQ-004：几何一处定义——宽取最宽行，高 = **行数 × 行高**（spec.md:82 原话，
+    /// 行高 = 字号 × `LINE_HEIGHT_RATIO`，与逐行落墨推进的那个量同式）。
     #[test]
-    fn text_layout_grows_by_lines_and_keeps_single_line_math() {
-        // 单行：与旧写法 text_advance × 字号、高 = 字号 一致
+    fn text_layout_height_is_line_count_times_line_height() {
+        // 单行：宽还是全角 1 em／半角 0.6 em 的累加；高是一个行高，不是一个字号
         let (_, w1, h1) = text_layout("你好", 20.0);
-        assert_eq!((w1, h1), (2.0 * 20.0, 20.0), "单行几何不许变");
-        // 多行：两行（一个回车）⇒ 高 = 2 × 字号；宽取最宽那一行（第二行 2 全角 > 第一行 1 全角）
+        assert_eq!(
+            (w1, h1),
+            (2.0 * 20.0, 20.0 * LINE_HEIGHT_RATIO),
+            "单行高=行高"
+        );
+        // 多行：两行（一个回车）⇒ 高 = 2 × 行高；宽取最宽那一行（第二行 2 全角 > 第一行 1 全角）
         let (_, w2, h2) = text_layout("你\n好好", 20.0);
-        assert_eq!(h2, 2.0 * 20.0, "两行高");
+        assert_eq!(h2, 2.0 * 20.0 * LINE_HEIGHT_RATIO, "两行高");
         assert_eq!(w2, 2.0 * 20.0, "宽取最宽行");
     }
 
@@ -3045,6 +3051,53 @@ mod tests {
         assert!(!inked(b0, b1), "空行那一档不许有墨");
     }
 
+    /// REQ-004 的落地判据：**凡是有墨的那一行，都必须在盒内**。逐行渲染后量出真正落了墨的
+    /// 行号，再对包围盒——行高算成字号时（20pt 三行：墨到第 73 行、盒只到 64），最后一行
+    /// 底下那一截就是"看得见却点不中"，用户点它当成空白新建了一件。
+    /// 顺带钉住同源：估算用的行高必须等于落墨那侧的 `metrics.line_height`，两处一旦分岔先红。
+    /// 只核纵向：宽度是码位估算（[`text_advance`] 的注释已声明允许差几个像素），不混进这条。
+    #[test]
+    fn text_hit_box_covers_every_inked_row() {
+        let Ok(m) = FileMetrics::open() else { return };
+        assert_eq!(
+            m.line_height(20.0),
+            20.0 * LINE_HEIGHT_RATIO,
+            "落墨的行高与几何估算必须同一个算法"
+        );
+        let fs = 20.0;
+        for lines in 1..=3usize {
+            let text = (0..lines)
+                .map(|i| format!("第{i}行字"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let obj = AnnoObject {
+                shape: Shape::Text {
+                    at: (4.0, 4.0),
+                    text,
+                    font_size: fs,
+                    color: RED,
+                },
+                erased: vec![],
+            };
+            let bg = RgbaImage::new(200, 200);
+            let layer = render(std::slice::from_ref(&obj), &bg, &m);
+            let inked: Vec<u32> = (0..200u32)
+                .filter(|y| (0..200u32).any(|x| layer.get_pixel(x, *y)[3] > 0))
+                .collect();
+            assert!(
+                !inked.is_empty(),
+                "{lines} 行样本自己就得有墨，不然这条什么也没锁"
+            );
+            let (_, y0, _, y1) = obj.bbox();
+            for &y in &inked {
+                assert!(
+                    y as f32 >= y0 - 1.0 && y as f32 <= y1,
+                    "{lines} 行文字：第 {y} 行有墨却在盒外（盒 y {y0}..{y1}）"
+                );
+            }
+        }
+    }
+
     /// REQ-004：点在**第二行**上要算命中（旧的一行盒那里落在盒外，会被当成空白新建）。
     #[test]
     fn hit_test_reaches_the_second_line() {
@@ -3057,10 +3110,10 @@ mod tests {
             },
             erased: vec![],
         };
-        // 盒 = 宽 2em × 高 2 行 = (40, 40)：第二行中段 (20, 30) 必须在盒内
+        // 盒 = 宽 2 全角 = 40、高 = 2 行 × 行高(25) = 50 ⇒ (10,10)..(50,60)：第二行中段必须在盒内
         assert!(obj.hit_dist((20.0, 30.0)) <= 1.0, "点在第二行应命中");
-        // 盒外（第三行的位置，但没有第三行）不该命中
-        assert!(obj.hit_dist((20.0, 60.0)) > 1.0, "盒外不该命中");
+        // 盒底 60，再往下才是盒外（那里没有第三行）
+        assert!(obj.hit_dist((20.0, 68.0)) > 1.0, "盒外不该命中");
     }
     /// **形状核查（REQ-003/REQ-004）**：多行几何**只许有一处定义**。落墨、命中、包围盒
     /// 分头算的话，改一处忘一处就会出现"看得见却点不中"或"点第二行当成新建"——

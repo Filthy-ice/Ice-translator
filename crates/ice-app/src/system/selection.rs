@@ -1707,7 +1707,8 @@ fn object_style(shape: &Shape, scale: f32) -> ToolStyle {
     style
 }
 
-/// 序号标落一件：点换像素 → 建 Serial 对象（号取对象列表的 next_serial 并自增，默认 1 起）。
+/// 序号标落一件：点换像素 → 建 Serial 对象（号取画面上现存最大号 +1，一件没有则从 1 起，
+/// 见 `ObjectList::serial_frontier`；撤销/删掉某颗不留断号）。
 fn stamp_number(
     ts: &ToolState,
     objects: &std::sync::Arc<std::sync::Mutex<ObjectList>>,
