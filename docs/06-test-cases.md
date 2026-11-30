@@ -365,9 +365,9 @@ CHG-009（区域截图 + 钉屏贴图）那一包的停止条件与"只有真机
 
 ### 走查（CHG-016，W-16.1~W-16.8）
 
-标注从"直接涂像素"改判成"对象列表是唯一事实源、像素层只是派生渲染缓存"那一包。**这张表只列此刻真能上手做的格子**：贴图上的「空格唤出工具条、在图片窗里接着画」那一半（T-008/T-009）**还没实施**，所以这里没有任何一格要求你在贴图上画新东西；design 那几行还写着"点「标注」续画"的旧口径，以本表为准。
+标注从"直接涂像素"改判成"对象列表是唯一事实源、像素层只是派生渲染缓存"那一包。**这张表只列此刻真能上手做的格子**：贴图上的「空格唤出工具条、在图片窗里接着画」那一半（T-008/T-009）**还没实施**，所以这里没有任何一格要求你在贴图上画新东西；design 那几行还写着"点「标注」续画"的旧口径，以本表为准。**T-010 已交（patch 217）但不新增走查格**：那一格的落点接在既有的开合带子动作上（`state::set_pin_band`，由 `app.rs:1787` 的空格意图调用），按空格确实会在内存里为这张建一层，可工具条还没搬进来，你手上做不出任何看得见的差别——等有工具了，那一格的判据（在烧录图上画的新笔擦不掉也删不掉旧标注）并进 W-16.1 与 W-16.4 一起验。
 
-无头侧已经钉住的**不必再来一遍**（工作区 895 全绿：ice-app 670 / ice-core 66 / ice-providers 65 / ice-vision 94，另有 7 条 `#[ignore]` 是要真网络或真机读数的）：引擎 56 条在 `annotate.rs`（含 `erase_never_touches_the_burned_base`：橡皮擦不掉已烧录进底图的旧标注）；侧车 11 条在 `anno_store.rs`（`a_saved_sidecar_loads_back_identical` 逐像素逐字段往返、`the_undo_stack_is_not_persisted`、坏 JSON／版本不符／半对／无侧车四条各回 `None`、`saving_twice_replaces_the_pair_and_leaves_no_temp_file`、`deleting_a_shot_takes_its_sidecar_pair`、两条清理路、`the_sidecar_dir_never_appears_as_a_shot`）；显示档 7 条在 `state.rs`（`displayed_prefers_anno_over_product_and_source`、`a_landed_product_folds_the_anno`、`an_empty_object_list_builds_no_anno`、`anno_composite_equals_the_burned_crop_pixel_exact` 逐像素等于烧录那一张、`anno_keeps_the_unburned_base_and_transfers_revision`、`a_late_pin_reply_cannot_overwrite_the_newer_generation`、`attaching_an_anno_lands_only_on_the_pin_it_names`）；再加两格贴图源头的：`the_pinned_texture_follows_the_object_revision`（画一笔才重传纹理、没画一笔不许重传）与 `the_copy_and_save_outlets_hand_out_what_is_on_screen`（三份故意不同：历史 PNG 红、未烧录底图蓝、蓝上压一道绿线；复制与保存交出的必须等于屏上那份）。
+无头侧已经钉住的**不必再来一遍**（工作区 909 全绿：ice-app 684 / ice-core 66 / ice-providers 65 / ice-vision 94，另有 7 条 `#[ignore]` 是要真网络或真机读数的）：引擎 66 条在 `annotate.rs`（这一包的对象引擎，文件里也含 CHG-018 文字那几格；其中 `erase_never_touches_the_burned_base`：橡皮擦不掉已烧录进底图的旧标注）；侧车 11 条在 `anno_store.rs`（`a_saved_sidecar_loads_back_identical` 逐像素逐字段往返、`the_undo_stack_is_not_persisted`、坏 JSON／版本不符／半对／无侧车四条各回 `None`、`saving_twice_replaces_the_pair_and_leaves_no_temp_file`、`deleting_a_shot_takes_its_sidecar_pair`、两条清理路、`the_sidecar_dir_never_appears_as_a_shot`）；显示档 10 条在 `state.rs`（`displayed_prefers_anno_over_product_and_source`、`a_landed_product_folds_the_anno`、`an_empty_object_list_builds_no_anno`、`anno_composite_equals_the_burned_crop_pixel_exact` 逐像素等于烧录那一张、`anno_keeps_the_unburned_base_and_transfers_revision`、`a_late_pin_reply_cannot_overwrite_the_newer_generation`、`attaching_an_anno_lands_only_on_the_pin_it_names`，再加 T-010 那三条：`opening_the_band_builds_a_layer_from_what_is_on_screen` 开带子取的是**此刻屏上那一份**像素、`a_band_session_that_draws_nothing_leaves_no_base_copy` 一次没落笔就把底图副本还回去、`burned_pixels_survive_the_eraser_and_the_delete` 在烧录图上擦除与删除都动不到旧标注）；再加两格贴图源头的：`the_pinned_texture_follows_the_object_revision`（画一笔才重传纹理、没画一笔不许重传）与 `the_copy_and_save_outlets_hand_out_what_is_on_screen`（三份故意不同：历史 PNG 红、未烧录底图蓝、蓝上压一道绿线；复制与保存交出的必须等于屏上那份）。
 
 | ID | 走查项 | 怎么做 | 判据（人眼 / 手感） |
 |---|---|---|---|
@@ -380,7 +380,7 @@ CHG-009（区域截图 + 钉屏贴图）那一包的停止条件与"只有真机
 | W-16.7 | 清理不留孤儿 | 两条路各走一次：①托盘「清除历史截图」；②让老化真的删掉几张（超过 7 天或 200 张那两档） | 两条路之后 `shots/anno/` 里不许剩没人认领的文件，目录整体消失也算对；`anno/` 永远不出现在历史列表或 F2 的候选里 |
 | W-16.8 | 没画标注的一张逐手势一致（停止条件 1） | 什么标注都不画，直接框一块 → 钉住 → 拖动 / 滚轮 / esc / 右键四项 / `C` / 翻译链，与这一包改动之前对比 | 一模一样。**回退即停**：只要有一处行为变了就按停止条件 1 停车，不许当"小差异"放过 |
 
-**这一包里我这边已经量到 / 一次没量的**：上表无头那批断言每条都在本次工作区里跑绿过，两格"故意三份不同"的（W-16.3 对应的 `the_copy_and_save_outlets_hand_out_what_is_on_screen`）跑绿本身就证明那条路不是空转。一次没量的是**手感与观感**——控制点大小与吸附、擦半条箭头剩下的边缘好不好看、撤销一步画面跳不跳，这些只有眼睛能判；`the_undo_stack_is_not_persisted` 只锁住"撤销栈不跟着侧车活过重启"，锁不住"重启后接着画的手感"，那一格要等 T-009。
+**这一包里我这边已经量到 / 一次没量的**：上表无头那批断言每条都在本次工作区里跑绿过，两格"故意三份不同"的（W-16.3 对应的 `the_copy_and_save_outlets_hand_out_what_is_on_screen`）跑绿本身就证明那条路不是空转。一次没量的是**手感与观感**——控制点大小与吸附、擦半条箭头剩下的边缘好不好看、撤销一步画面跳不跳，这些只有眼睛能判；`the_undo_stack_is_not_persisted` 只锁住"撤销栈不跟着侧车活过重启"，锁不住"重启后接着画的手感"，那一格要等 T-009。烧录图上那一档同理：`burned_pixels_survive_the_eraser_and_the_delete` 只证得到"橡皮与删除在数据上碰不到底图像素"，证不到"在那张旧图上擦一下、旧标注还杵着"这件事看起来像不像缺陷——spec REQ-009 已经把这条定成物理边界而不是待修问题（不宣称"和截图时完全一样"、也不从烧录图抠回旧标注），真机那一格同样等 T-009 有工具了再验。
 
 ### 走查（CHG-018，W-18.1~W-18.4）
 
