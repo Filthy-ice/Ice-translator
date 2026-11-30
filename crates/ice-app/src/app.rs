@@ -21,7 +21,7 @@ use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
 
 use crate::jobs::{self, JobRunner, OutcomeReceiver};
-use crate::mode;
+use crate::mode::{self, SwitchSource};
 use crate::state::{self, AppState, KeyState, Tab, Tone, TrayState};
 use crate::system::alpha;
 use crate::system::anno_store;
@@ -264,10 +264,19 @@ impl IceApp {
     }
 
     /// 状态条与工具条用的可用性判定，与 `Translator::availability()` 语义一致
-    fn run(&mut self, action: Action, ctx: &egui::Context, effects: &mut Effects) {
+    ///
+    /// `source` 是**这一格动作从哪一颗按下来的**。今天只有 `ToggleMode` 那一格读它（形态切换
+    /// 的几何读数要落到同一行，见 `mode::SwitchSource`），其余动作传进来先忽略。
+    fn run(
+        &mut self,
+        action: Action,
+        source: mode::SwitchSource,
+        ctx: &egui::Context,
+        effects: &mut Effects,
+    ) {
         match action {
             Action::Translate => effects.request(self.state.submit()),
-            Action::ToggleMode => effects.toggle_mode = true,
+            Action::ToggleMode => effects.toggle_mode = Some(source),
             Action::CopyTranslation => {
                 views::full::copy(&mut self.state, effects, CopyKind::Translation)
             }
@@ -426,7 +435,10 @@ impl IceApp {
             }
         }
         if let Some(action) = crate::system::global_hotkeys::take_action() {
-            self.run(action, ctx, effects);
+            // 与托盘那条同形状的到达读数：窗口没焦点时按下的那一把，只有这里说得清。
+            // 少了它，几何读数上那条 `Shortcut` 就分不出是窗内键还是全局键。
+            tracing::info!(?action, "全局热键交来一件事");
+            self.run(action, SwitchSource::GlobalKey, ctx, effects);
         }
     }
 
@@ -471,7 +483,7 @@ impl IceApp {
             // D-21 的取证点：这一条打出来，说明"点击→意图→logic"整条管道是通的，
             // 问题只剩兑现那一层；打不出来，才是管道断了。真机上只有这一条能分辨两种病因。
             tracing::info!(?outcome, "托盘交来一件事");
-            self.run(tray::action_of(outcome), ctx, effects);
+            self.run(tray::action_of(outcome), SwitchSource::Tray, ctx, effects);
         }
     }
 
@@ -662,6 +674,7 @@ impl IceApp {
                 &mut self.state,
                 UiMode::Full,
                 &mut self.pending_geometry,
+                SwitchSource::Settings,
             );
         }
         self.state.tab = Tab::Settings;
@@ -911,11 +924,12 @@ impl IceApp {
     /// 帧首取走标题栏绿键的点击（用户 2026-10-28："悬浮窗更换全量的按钮可以不要，
     /// 将标题栏最大化功能替换为切换全量"）。
     ///
-    /// 这里只把"被点了"翻译成 `effects.toggle_mode = true`——与 `Action::ToggleMode`
-    /// （`Cmd+Shift+M`）落在同一个字段上，切换本身一个实现，不在原生路径上重做一遍判断。
+    /// 这里只把"被点了"翻译成一条带来源的切换意图——与 `Action::ToggleMode`
+    /// （`Cmd+Shift+M`）落在同一个字段、同一个实现上，切换本身不在原生路径上重做一遍判断；
+    /// 区别只有来源那一格，为的是日志能分清这一下是绿键还是快捷键（见 `mode::SwitchSource`）。
     fn poll_titlebar_click(&mut self, effects: &mut Effects) {
         if titlebar::take_click() {
-            effects.toggle_mode = true;
+            effects.toggle_mode = Some(SwitchSource::Titlebar);
         }
     }
 
@@ -1966,8 +1980,8 @@ impl IceApp {
         if effects.delete_key {
             self.delete_key();
         }
-        if effects.toggle_mode {
-            let mode = mode::toggle(ctx, &mut self.state, &mut self.pending_geometry);
+        if let Some(source) = effects.toggle_mode {
+            let mode = mode::toggle(ctx, &mut self.state, &mut self.pending_geometry, source);
             self.state.toast(
                 Tone::Info,
                 match mode {
@@ -2013,7 +2027,12 @@ impl IceApp {
         // 退出走 `Action::Quit` 那一条（`capture` → 强制落盘 → `mode::quit`），
         // 恢复尺寸是唯一一处"程序替用户改配置"，所以只按一次、且立即落盘。
         if effects.quit {
-            self.run(Action::Quit, ctx, &mut Effects::default());
+            self.run(
+                Action::Quit,
+                SwitchSource::Button,
+                ctx,
+                &mut Effects::default(),
+            );
         }
         if effects.reset_geometry {
             self.reset_window_sizes(ctx);
@@ -2463,7 +2482,7 @@ impl eframe::App for IceApp {
         self.poll_titlebar_click(&mut effects);
         self.poll_dblclick(&mut effects);
         for action in actions {
-            self.run(action, &ctx, &mut effects);
+            self.run(action, SwitchSource::Shortcut, &ctx, &mut effects);
         }
 
         if close_requested && !self.state.quitting {
@@ -2613,7 +2632,12 @@ mod tests {
         let mut app = app(dir.path(), state);
         let mut effects = Effects::default();
 
-        app.run(Action::Translate, &ctx(), &mut effects);
+        app.run(
+            Action::Translate,
+            SwitchSource::Shortcut,
+            &ctx(),
+            &mut effects,
+        );
 
         let job: Job = effects.job.expect("有源文就该派发");
         let Job::Translation {
@@ -2634,7 +2658,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut app = app(dir.path(), plain_state());
         let mut effects = Effects::default();
-        app.run(Action::Translate, &ctx(), &mut effects);
+        app.run(
+            Action::Translate,
+            SwitchSource::Shortcut,
+            &ctx(),
+            &mut effects,
+        );
         assert!(effects.job.is_none());
         assert!(app.state.in_flight.is_none());
     }
@@ -2658,7 +2687,7 @@ mod tests {
             let c = ctx();
             let mut effects = Effects::default();
 
-            app.run(Action::HideWindow, &c, &mut effects);
+            app.run(Action::HideWindow, SwitchSource::Shortcut, &c, &mut effects);
 
             let commands = c.viewport(|vp| vp.commands.clone());
             assert!(commands.contains(&egui::ViewportCommand::CancelClose));
@@ -2670,7 +2699,12 @@ mod tests {
             assert!(!app.state.quitting, "隐藏不是退出");
             assert_eq!(app.state.source, "别丢我", "收起来不许动内容一个字");
 
-            app.run(Action::RevealWindow, &c, &mut effects);
+            app.run(
+                Action::RevealWindow,
+                SwitchSource::Shortcut,
+                &c,
+                &mut effects,
+            );
             assert!(!app.state.hidden, "{tray:?} 这一档唤不回来");
             let commands = c.viewport(|vp| vp.commands.clone());
             assert!(
@@ -2681,7 +2715,12 @@ mod tests {
             // 已经可见时再来一次是空操作：那一下常常只是用户想确认软件还在，
             // 重发几何会把刚铺满的窗口缩回去
             let before = c.viewport(|vp| vp.commands.len());
-            app.run(Action::RevealWindow, &c, &mut effects);
+            app.run(
+                Action::RevealWindow,
+                SwitchSource::Shortcut,
+                &c,
+                &mut effects,
+            );
             assert_eq!(
                 c.viewport(|vp| vp.commands.len()),
                 before,
@@ -2710,7 +2749,7 @@ mod tests {
         let mut app = app(dir.path(), plain_state());
         let c = ctx();
         let mut effects = Effects::default();
-        app.run(Action::HideWindow, &c, &mut effects);
+        app.run(Action::HideWindow, SwitchSource::Shortcut, &c, &mut effects);
         assert!(app.state.hidden);
 
         // 最小化中：几何塌成 None、焦点也没了
@@ -2846,7 +2885,7 @@ mod tests {
         app.state.tray = TrayState::Available;
         let c = ctx();
         let mut effects = Effects::default();
-        app.run(Action::HideWindow, &c, &mut effects);
+        app.run(Action::HideWindow, SwitchSource::Shortcut, &c, &mut effects);
 
         // 喂进"窗口回来了"的证据，并让静默期真的过掉：降级档在这一步就会自己弹回来，
         // 少了这句等待，这条测试删掉早退也照样绿
@@ -2887,7 +2926,12 @@ mod tests {
         let mut app = app(dir.path(), plain_state());
         app.state.tray = TrayState::Available;
         let c = ctx();
-        app.run(Action::HideWindow, &c, &mut Effects::default());
+        app.run(
+            Action::HideWindow,
+            SwitchSource::Shortcut,
+            &c,
+            &mut Effects::default(),
+        );
         assert!(app.state.hidden, "先要真的收起来，这条测的才是收起期那一路");
 
         let mut effects = Effects::default();
@@ -2899,7 +2943,12 @@ mod tests {
         assert!(effects.open_settings, "菜单「设置」没把设置页开起来");
 
         // 左键那一支只唤回，不许顺手开设置页
-        app.run(Action::HideWindow, &c, &mut Effects::default());
+        app.run(
+            Action::HideWindow,
+            SwitchSource::Shortcut,
+            &c,
+            &mut Effects::default(),
+        );
         let mut effects = Effects::default();
         app.pump_tray(2.0, Some(tray::Outcome::Reveal), &c, &mut effects);
         assert!(!app.state.hidden, "左键唤回没兑现");
@@ -4049,6 +4098,7 @@ mod tests {
             &mut app.state,
             UiMode::Compact,
             &mut app.pending_geometry,
+            SwitchSource::Shortcut,
         );
         assert!(app.pending_geometry.is_pending());
 
@@ -4101,6 +4151,7 @@ mod tests {
             &mut app.state,
             UiMode::Compact,
             &mut app.pending_geometry,
+            SwitchSource::Shortcut,
         );
         assert!(app.pending_geometry.is_pending());
 
@@ -4152,6 +4203,7 @@ mod tests {
             &mut app.state,
             UiMode::Compact,
             &mut app.pending_geometry,
+            SwitchSource::Shortcut,
         );
         let after_switch = queued(&c);
         assert_eq!(
@@ -4236,7 +4288,7 @@ mod tests {
         app.state.hidden = true;
         let mut effects = Effects::default();
 
-        app.run(Action::ToggleMode, &c, &mut effects);
+        app.run(Action::ToggleMode, SwitchSource::Shortcut, &c, &mut effects);
         app.run_effects(&c, effects);
 
         assert_eq!(
@@ -4255,6 +4307,7 @@ mod tests {
 
     /// 变更 G（用户 2026-10-28："将标题栏最大化功能替换为切换全量"）：原生绿键的点击
     /// 必须落到与 `Cmd+Shift+M` **同一个** `effects` 字段上，而且一次点击只兑现一次。
+    /// 同一个字段、同一个实现，来源那一格各记各的——日志要分得清这一下是谁按的。
     ///
     /// 无头拿不到 `NSWindow`，所以这条测的是"点击 → 切换"这段接线（`poll_titlebar_click`），
     /// 不是 AppKit 那一头（`sync` 走没走到绿键只能看 `/tmp/ice.log` 的那行 debug）。
@@ -4266,20 +4319,30 @@ mod tests {
         titlebar::mark_click();
         let mut effects = Effects::default();
         app.poll_titlebar_click(&mut effects);
-        assert!(
+        assert_eq!(
             effects.toggle_mode,
+            Some(SwitchSource::Titlebar),
             "绿键的点击没接进 effects，标题栏那颗按钮点了没反应"
         );
 
         let mut second = Effects::default();
         app.poll_titlebar_click(&mut second);
-        assert!(!second.toggle_mode, "同一次点击被兑了两次，形态会被切回去");
+        assert!(
+            second.toggle_mode.is_none(),
+            "同一次点击被兑了两次，形态会被切回去"
+        );
 
         let mut via_key = Effects::default();
-        app.run(Action::ToggleMode, &ctx(), &mut via_key);
+        app.run(
+            Action::ToggleMode,
+            SwitchSource::Shortcut,
+            &ctx(),
+            &mut via_key,
+        );
         assert_eq!(
-            via_key.toggle_mode, effects.toggle_mode,
-            "快捷键与绿键不是同一条路径"
+            (via_key.toggle_mode, effects.toggle_mode),
+            (Some(SwitchSource::Shortcut), Some(SwitchSource::Titlebar),),
+            "两条入口要落在同一个字段上（同一条兑现路径），只在来源那一格分开"
         );
     }
 
@@ -4762,7 +4825,7 @@ mod tests {
         let c = ctx();
         let mut effects = Effects::default();
 
-        app.run(Action::ClearInput, &c, &mut effects);
+        app.run(Action::ClearInput, SwitchSource::Shortcut, &c, &mut effects);
 
         assert!(app.state.source.is_empty());
         assert!(app.state.translation.is_none(), "旧译文留着会误导");
@@ -4780,7 +4843,12 @@ mod tests {
         let mut app = app(dir.path(), plain_state());
         app.state.source = "别清我".into();
         let mut effects = Effects::default();
-        app.run(Action::ClearInput, &ctx(), &mut effects);
+        app.run(
+            Action::ClearInput,
+            SwitchSource::Shortcut,
+            &ctx(),
+            &mut effects,
+        );
         assert_eq!(app.state.source, "别清我", "全量窗里 Esc 不做任何事");
     }
 
@@ -4836,7 +4904,12 @@ mod tests {
         );
 
         let mut effects = Effects::default();
-        app.run(Action::ToggleTopmost, &c, &mut effects);
+        app.run(
+            Action::ToggleTopmost,
+            SwitchSource::Shortcut,
+            &c,
+            &mut effects,
+        );
         assert!(
             !app.state.config.ui.always_on_top,
             "快捷键那条路径同样能切回来"
@@ -5342,7 +5415,12 @@ mod tests {
 
         let mut app = app(dir.path(), plain_state());
         let mut effects = Effects::default();
-        app.run(Action::ClearShots, &ctx(), &mut effects);
+        app.run(
+            Action::ClearShots,
+            SwitchSource::Shortcut,
+            &ctx(),
+            &mut effects,
+        );
 
         assert_eq!(
             app.state.confirm,
@@ -5448,14 +5526,29 @@ mod tests {
         let mut app = app(dir.path(), plain_state());
         let c = ctx();
 
-        app.run(Action::ReopenLast, &c, &mut Effects::default());
+        app.run(
+            Action::ReopenLast,
+            SwitchSource::Shortcut,
+            &c,
+            &mut Effects::default(),
+        );
         assert_eq!(app.state.pins.len(), 1);
         assert_eq!(app.state.pins[0].path, shots.join("2.png"), "先补最新");
-        app.run(Action::ReopenLast, &c, &mut Effects::default());
+        app.run(
+            Action::ReopenLast,
+            SwitchSource::Shortcut,
+            &c,
+            &mut Effects::default(),
+        );
         assert_eq!(app.state.pins.len(), 2);
         assert_eq!(app.state.pins[1].path, shots.join("1.png"), "再补次新");
 
-        app.run(Action::ReopenLast, &c, &mut Effects::default());
+        app.run(
+            Action::ReopenLast,
+            SwitchSource::Shortcut,
+            &c,
+            &mut Effects::default(),
+        );
         assert_eq!(app.state.pins.len(), 2, "全在屏上不许钉出第二份");
         assert!(
             app.state
@@ -5475,7 +5568,12 @@ mod tests {
             .unwrap()
             .id;
         app.state.close_pin(closed);
-        app.run(Action::ReopenLast, &c, &mut Effects::default());
+        app.run(
+            Action::ReopenLast,
+            SwitchSource::Shortcut,
+            &c,
+            &mut Effects::default(),
+        );
         assert_eq!(app.state.pins.len(), 2, "关掉的要补回来");
         assert_eq!(
             app.state
@@ -5487,7 +5585,12 @@ mod tests {
             "每张历史图只能有一个实例"
         );
 
-        app.run(Action::ReopenLast, &c, &mut Effects::default());
+        app.run(
+            Action::ReopenLast,
+            SwitchSource::Shortcut,
+            &c,
+            &mut Effects::default(),
+        );
         assert_eq!(app.state.pins.len(), 2, "补回后又全在屏上＝没有更多");
     }
 

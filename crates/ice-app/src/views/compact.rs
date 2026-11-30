@@ -1176,7 +1176,10 @@ mod tests {
         let at = rect(&h.ctx, "btn_settings").center();
         h.click(&mut state, &mut effects, false, at);
         assert!(effects.open_settings);
-        assert!(!effects.toggle_mode, "设置走自己的通道，不是普通的形态切换");
+        assert!(
+            effects.toggle_mode.is_none(),
+            "设置走自己的通道，不是普通的形态切换"
+        );
     }
 
     /// 变更 I（用户 2026-10-28："置顶不应该是文字，应该和大部分软件一样，可以在标题栏最右侧

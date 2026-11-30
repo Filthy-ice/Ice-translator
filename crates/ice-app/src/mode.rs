@@ -614,20 +614,45 @@ pub fn restore_commands(cfg: &UiConfig) -> Vec<ViewportCommand> {
     resend_commands(cfg, UiMode::Full, target_size(cfg, UiMode::Full))
 }
 
+/// 这一格请求是从哪一颗按下来的。
+///
+/// 六条入口在兑现处汇成同一个动作（这是刻意的：切换只有一个实现，不在原生路径上重做一遍判断），
+/// 汇完就分不出是哪一条按的了。走查里那条"按了没反应 / 尺寸没跟上"（#109）要的从来不是
+/// "切了"，而是"哪一颗按下去切的"——所以来源跟着几何命令一起落进同一条读数。
+/// 今天只有形态切换那一格读它；`app::run` 一并收这个类型，其余动作传进来先忽略。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SwitchSource {
+    /// 键盘快捷键那条通道（有焦点时的 `Cmd+Shift+M`；托盘菜单映射的也是同一个动作）
+    Shortcut,
+    /// 全局热键那条通道（窗口没焦点、在别的软件里干活时也叫得回，`app::pump_hotkeys`）
+    GlobalKey,
+    /// 菜单栏托盘的菜单项
+    Tray,
+    /// 标题栏那颗绿键（原生改道，`app::poll_titlebar_click`）
+    Titlebar,
+    /// 界面上一颗按钮：全量窗工具条的「精简」、设置页的「退出程序」都算这一档
+    Button,
+    /// 简洁窗那颗「设置」：指定切回全量，不是来回切（REQ-005）
+    Settings,
+}
+
 /// 切到指定形态。源文、译文、语言对、页签一律保留，且不重发请求（FR-3.3）。
 ///
 /// 窗口收起时（`state.hidden`）只改配置里的目标形态，一条几何命令都不发，也不把窗口
 /// 叫回来（REQ-004 的边界）：全局热键 `Cmd+Shift+M` 在收起态照样按得到，按完弹回来的是
 /// 目标形态的几何——`reveal` 本来就会按当前 `config.ui.mode` 整套重发一次。
+/// 这一条**不发命令，所以也得留一行读数**：它正是"按了没反应"那格的现场。
 pub fn apply(
     ctx: &egui::Context,
     state: &mut AppState,
     mode: UiMode,
     pending: &mut PendingGeometry,
+    source: SwitchSource,
 ) {
     if state.hidden {
         state.set_mode(mode);
         state.fill = None;
+        tracing::info!(?mode, ?source, "收起态的形态切换只记配置，不发几何命令");
         return;
     }
     // 先把当前几何记回配置，否则切回来时会跳到上一次的旧位置。
@@ -639,7 +664,13 @@ pub fn apply(
     // 不写任何东西，实时的那个整屏尺寸因此从来没进过槽，切回来的几何还是"铺满之前"的。
     state.fill = None;
     let target = target_size(&state.config.ui, mode);
-    tracing::debug!(?mode, w = target.x, h = target.y, "下发形态切换的几何命令");
+    tracing::debug!(
+        ?mode,
+        ?source,
+        w = target.x,
+        h = target.y,
+        "下发形态切换的几何命令"
+    );
     for command in commands_for_mode(&state.config.ui, mode) {
         ctx.send_viewport_cmd(command);
     }
@@ -652,9 +683,14 @@ pub fn apply(
 ///
 /// 这里**不**先翻 `config.ui.mode`：`apply` 开头那次 `capture` 要按旧形态把实时几何记回源槽，
 /// 先翻了就把切换前的尺寸写进目标槽，`InnerSize` 随之变成空操作（缺陷 D-13）。
-pub fn toggle(ctx: &egui::Context, state: &mut AppState, pending: &mut PendingGeometry) -> UiMode {
+pub fn toggle(
+    ctx: &egui::Context,
+    state: &mut AppState,
+    pending: &mut PendingGeometry,
+    source: SwitchSource,
+) -> UiMode {
     let mode = state.next_mode();
-    apply(ctx, state, mode, pending);
+    apply(ctx, state, mode, pending, source);
     mode
 }
 
@@ -1121,7 +1157,12 @@ mod tests {
         let mut state = state();
         let before = (state.source.clone(), state.translation.clone(), state.tab);
 
-        let mode = toggle(&ctx, &mut state, &mut PendingGeometry::default());
+        let mode = toggle(
+            &ctx,
+            &mut state,
+            &mut PendingGeometry::default(),
+            SwitchSource::Shortcut,
+        );
 
         assert_eq!(mode, UiMode::Compact);
         assert_eq!(state.mode(), UiMode::Compact);
@@ -1193,7 +1234,12 @@ mod tests {
             let ctx = egui::Context::default();
             feed_live(&ctx, live);
 
-            let mode = toggle(&ctx, &mut state, &mut PendingGeometry::default());
+            let mode = toggle(
+                &ctx,
+                &mut state,
+                &mut PendingGeometry::default(),
+                SwitchSource::Shortcut,
+            );
 
             assert_eq!(mode, to);
             let commands = queued(&ctx);
@@ -2179,7 +2225,13 @@ mod tests {
         let mut state = state();
         let mut pending = PendingGeometry::default();
 
-        apply(&ctx, &mut state, UiMode::Compact, &mut pending);
+        apply(
+            &ctx,
+            &mut state,
+            UiMode::Compact,
+            &mut pending,
+            SwitchSource::Shortcut,
+        );
 
         assert_eq!(
             pending.stage.as_ref().map(|stage| stage.target),
@@ -2298,7 +2350,12 @@ mod tests {
             Rect::from_min_size(Pos2::ZERO, Vec2::new(1440.0, 780.0)),
         );
 
-        let mode = toggle(&ctx, &mut state, &mut PendingGeometry::default());
+        let mode = toggle(
+            &ctx,
+            &mut state,
+            &mut PendingGeometry::default(),
+            SwitchSource::Shortcut,
+        );
 
         assert_eq!(mode, UiMode::Compact);
         assert!(state.fill.is_none(), "换形态就是放弃铺满");

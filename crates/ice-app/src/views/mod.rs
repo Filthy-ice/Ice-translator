@@ -9,6 +9,7 @@ use egui::{self, Align, Align2, Layout, Order, RichText};
 use ice_core::history::HistoryStore;
 use ice_core::language::EngineKind;
 
+use crate::mode::SwitchSource;
 use crate::state::{AppState, Confirm, FailureAction, Job, Tab};
 use crate::theme;
 
@@ -109,8 +110,8 @@ pub struct Effects {
     pub rebuild_translator: bool,
     /// 术语增删改：把新表推给调度层（`Translator::set_glossary`），已缓存的结果也会重新后处理
     pub sync_glossary: bool,
-    /// 切到简洁模式（F-05）
-    pub toggle_mode: bool,
+    /// 切到另一形态（F-05），带上**是谁按的**：兑现只有一个实现，出问题时要分得清入口
+    pub toggle_mode: Option<SwitchSource>,
     /// 二次确认后清空历史
     /// 「清除所有截图」（CHG-009 REQ-008）。它与**第一颗能截图的入口同批**落地：
     /// 先落盘、过几天才补上清除，中间那段就是收不回的暴露期
@@ -219,7 +220,7 @@ fn toolbar(ui: &mut egui::Ui, state: &mut AppState, effects: &mut Effects, ai_av
                     .on_hover_text("切到精简窗口（Cmd+Shift+M）");
                 record_rect(ui.ctx(), "toolbar", "floating", floating.rect);
                 if floating.clicked() {
-                    effects.toggle_mode = true;
+                    effects.toggle_mode = Some(SwitchSource::Button);
                 }
                 // 用户 2026-10-29 指定"挪动到精简（悬浮窗）两个字左侧"。这条带子是
                 // `right_to_left`，所以后加的落在左边——顺序反过来就跑到窗口右边缘去了。
@@ -1347,7 +1348,7 @@ mod tests {
             "点了图钉没有置置顶意图——置顶那条通道断在这里"
         );
         assert!(
-            !effects.toggle_mode,
+            effects.toggle_mode.is_none(),
             "点图钉顺带把形态也切了，两块控件的响应区重叠了"
         );
     }
@@ -1368,7 +1369,7 @@ mod tests {
         assert!(effects.copy.is_none());
         assert!(effects.save_key.is_none());
         assert!(!effects.delete_key);
-        assert!(!effects.toggle_mode);
+        assert!(effects.toggle_mode.is_none());
         assert!(!effects.start_drag);
         assert!(!effects.open_settings);
         assert!(!effects.toggle_topmost);
