@@ -7,6 +7,10 @@
 //! 本模块**不碰 egui**：全是纯像素函数，无头测试直接断言落层形状。坐标一律是物理像素
 //! （与冻结帧 `frame.image` 同尺寸），手势的点坐标由调用方拿真实 scale 换进来。
 
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
+
 use ice_core::document::PixelRect;
 use ice_vision::paint::{FileMetrics, draw_text};
 use ice_vision::typeset::{Align, BlockPlan, LINE_HEIGHT_RATIO, Metrics, PlanKind, PlannedLine};
@@ -1425,15 +1429,66 @@ fn dist_to_rect(p: (f32, f32), x0: f32, y0: f32, x1: f32, y1: f32) -> f32 {
     (dx * dx + dy * dy).sqrt()
 }
 
-/// 文字宽度**估算**（只给命中与选中框用；落墨仍走真字体度量 `metrics.text_width`）。
-/// 老写法是 `字符数 × 字号 × 0.6`——0.6 是拉丁比例，中文/日文/全角标点实际占 **1.0 em**，
-/// 于是"你好啊，我谢谢你"这种串算出来的宽只有真实值的一半多，用户 2026-11-19 拍到
-/// "选中框比文本本身小太多"。按码位分全角/半角累加。
-/// CHG-018 多行排版会把落墨/命中/包围盒统一换成一个 `text_layout`，届时删掉本函数。
+/// 逐字推进比缓存（字符 → 占多少个 em）。选中框和命中判定在每次鼠标移动里逐件问一遍，
+/// 所以量宽不许每次都去解析一面字体（量过：`FileMetrics::open` 一次约 69 微秒，命中缓存查一次
+/// 约 0.13 微秒）。这里存**比例**而不是像素——推进宽度线性于字号
+/// （字号 20 与 36 逐字量过，比值一字不差），三档字号共用一张表，用户换字号也不会让它失效。
+static TEXT_EM: OnceLock<Mutex<HashMap<char, f32>>> = OnceLock::new();
+/// 这台机器打不开本机字体（跨平台退路）：登记一次，此后不再为每个新字重试一遍。
+static TEXT_EM_NO_FONT: AtomicBool = AtomicBool::new(false);
+
+fn text_em_cache() -> &'static Mutex<HashMap<char, f32>> {
+    TEXT_EM.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// 文字宽度（**em 倍数**，调用方乘字号换成像素）——只给命中与选中框用。
+/// 量的就是落墨那支字体的逐字推进：[`FileMetrics::text_width`] 与绘制挪笔同一条 `advance`
+/// （`ice_vision::paint` 模块注释第 4 条），所以框住的多宽就是画出来的多宽；两支本机字体
+/// 都画不出的字是 0 em（不占位），与落墨侧"跳过那个字符、不占推进宽度"同口径。
+///
+/// 老写法是全码位估算（全角 1.0、其余一律 0.6），两个方向都露馅：`MMMMWWWW` 字号 20 真实占
+/// 7.52 em、估算只有 4.8 em，**53 个像素的墨落在盒外**——点那半截字＝当成空白新建一件，
+/// 选中框把字切掉一截，矩形橡皮也擦不到；反方向 `iiiiil` 真实 1.2 em、估算 3.6 em，
+/// 选中框比字本身肥 50 像素。那条 0.6 如今只剩字体打不开时的退路（[`estimate_advance_em`]）。
 pub fn text_advance(text: &str) -> f32 {
-    text.chars()
-        .map(|c| if is_wide(c) { 1.0 } else { 0.6 })
-        .sum()
+    let mut cache = text_em_cache()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut font: Option<FileMetrics> = None;
+    let mut font_tried = TEXT_EM_NO_FONT.load(Ordering::Relaxed);
+    let mut total = 0.0f32;
+    for c in text.chars() {
+        let em = match cache.get(&c) {
+            Some(&em) => em,
+            None => {
+                if !font_tried {
+                    font = match FileMetrics::open() {
+                        Ok(metrics) => Some(metrics),
+                        Err(_) => {
+                            TEXT_EM_NO_FONT.store(true, Ordering::Relaxed);
+                            None
+                        }
+                    };
+                    font_tried = true;
+                }
+                let measured = match &font {
+                    Some(metrics) => metrics.text_width(c.encode_utf8(&mut [0u8; 4]), 1.0),
+                    None => estimate_advance_em(c),
+                };
+                cache.insert(c, measured);
+                measured
+            }
+        };
+        total += em;
+    }
+    total
+}
+
+/// 码位估算：全角（中日韩汉字、假名、韩文、CJK 与全角标点）占 1.0 em，其余 0.6 em。
+/// 只在 [`text_advance`] 打不开本机字体时用。用户 2026-11-19 拍到"选中框比文本本身小太多"，
+/// 根因就是中文也按拉丁的 0.6 量。
+fn estimate_advance_em(c: char) -> f32 {
+    if is_wide(c) { 1.0 } else { 0.6 }
 }
 
 /// 标注文字按行拆开（CHG-018 REQ-003）。用 `split('\n')` 而**不是** `lines()`：
@@ -1443,11 +1498,12 @@ pub fn text_lines(text: &str) -> Vec<&str> {
     text.split('\n').collect()
 }
 
-/// 多行文字的**几何估算——全仓唯一一处定义**：返回 (各行, 宽, 高)。命中与包围盒读它；
-/// 宽 = 最宽那一行（按 [`text_advance`] 的全角/半角累加），高 = **行数 × 行高**（CHG-018
+/// 多行文字的**几何——全仓唯一一处定义**：返回 (各行, 宽, 高)。命中与包围盒读它；
+/// 宽 = 最宽那一行（按 [`text_advance`] 的真实逐字推进累加），高 = **行数 × 行高**（CHG-018
 /// REQ-004 原话，落墨每行推进的也是行高）。行高取 `LINE_HEIGHT_RATIO`——那是
 /// [`Metrics::line_height`] 的默认算法，`paint_shape` 逐行推进用的就是它，两处必须同源。
-/// 估算与落墨允许差几个像素，但**行高不许换成字号**：字号比行高小 20%，行数一多，
+/// 横向与落墨同源（同一条 `advance`），纵向仍留有余量：栅格按行盒外扩了 `INK_PAD_RATIO`，
+/// 但**行高不许换成字号**——字号比行高小 20%，行数一多，
 /// 最后一行底下那一截有墨却落在盒外，用户点它＝当成空白新建一件。
 pub fn text_layout(text: &str, font_size: f32) -> (Vec<&str>, f32, f32) {
     let lines = text_lines(text);
@@ -2996,36 +3052,145 @@ mod tests {
         );
         assert_eq!(ol.undo.len(), entries, "同值不吃撤销条数");
     }
-    /// 文字选中框与命中宽度：**中文是全角（1.0 em），不是 0.6**。
-    /// 用户 2026-11-19 拍到"选中框比文本本身小太多"，根因就是那个 0.6 系数。
+    /// 那条 0.6 平估如今只剩"这台机器打不开本机字体"的退路还在用（宽度本身改走真字体，见
+    /// [`text_advance`]）。断言挂在退路上，与本机装了什么字体无关：用户 2026-11-19 拍到
+    /// "选中框比文本本身小太多"，根因就是中文也按拉丁的 0.6 量。
     #[test]
-    fn text_advance_treats_cjk_as_full_width() {
-        assert_eq!(
-            text_advance("你好啊，我谢谢你"),
-            8.0,
-            "8 个全角字符（含全角逗号）"
-        );
-        // 浮点累加有误差（0.6×3 = 1.8000001），断言按近似判
-        assert!((text_advance("abc") - 1.8).abs() < 1e-3, "拉丁仍按 0.6");
+    fn estimate_treats_cjk_as_full_width() {
+        assert_eq!(estimate_advance_em('你'), 1.0, "汉字占满一个 em");
+        assert_eq!(estimate_advance_em('，'), 1.0, "全角标点同档");
+        assert_eq!(estimate_advance_em('ｍ'), 1.0, "全角拉丁字母同档");
+        assert_eq!(estimate_advance_em('a'), 0.6);
+        // 0.6 与 1.0 的累加有浮点尾差，混排那条按近似判
         assert!(
-            (text_advance("hi你") - 2.2).abs() < 1e-3,
+            (estimate_advance_em('h') + estimate_advance_em('i') + estimate_advance_em('你') - 2.2)
+                .abs()
+                < 1e-3,
             "混排各自累加：0.6+0.6+1.0"
         );
-        let obj = AnnoObject {
+    }
+    /// **命中盒的宽＝落墨的宽**：`text_advance` 量的必须与 `paint_shape` 拿去建行盒的
+    /// `metrics.text_width` 是同一个数（同一条 `advance`）。差一丁点都会变成"看得见却点不中"
+    /// 或"选中框切掉半截字"，所以这里逐串对死，而不是像以前那样只声明"允许差几个像素"。
+    /// 字体打不开的机器上这条整体跳过——那条退路由 [`estimate_treats_cjk_as_full_width`] 盯。
+    #[test]
+    fn text_advance_matches_the_font_that_paints() {
+        let Ok(m) = FileMetrics::open() else { return };
+        for text in [
+            "你好啊，我谢谢你",
+            "MMMMWWWW",
+            "iiiiil",
+            "The quick brown fox",
+            "0123456789",
+            "!!!!..,,",
+            "ｍｍｍｗｗｗｗ",
+            "甲乙丙丁abcdefg",
+        ] {
+            for fs in TEXT_SIZE {
+                let got = text_advance(text) * fs;
+                let painted = m.text_width(text, fs);
+                assert!(
+                    (got - painted).abs() < 0.01,
+                    "「{text}」字号 {fs}：命中盒算出 {got:.3}，落墨按 {painted:.3} 挪笔"
+                );
+            }
+        }
+        // 真字体里全角也是整整一个 em（2026-11-19 那条教训在真度量下同样成立）
+        assert!((text_advance("你好啊，我谢谢你") - 8.0).abs() < 1e-3);
+    }
+    /// 文字选中框的两个方向都要：**有墨一列不许掉在盒外**（旧的 0.6 平估下 `MMMMWWWW` 字号 14
+    /// 真实占 7.52 em 却只估 4.8 em——量到墨 x 6..110 对盒 x 6..73.2，37 像素的墨落在盒右之外：
+    /// 点那半截字＝当成空白新建、选中框把字切掉、矩形橡皮也擦不到）；**盒也不许比字松出一大截**
+    /// （反方向 `iiiiil` 字号 14 真实 1.2 em 估成 3.6 em，量到盒 x 6..56.4 对墨 x 6..21——
+    /// 挨着字的那 35 像素空白成了它的命中区）。
+    /// 松紧上限取 `0.2 × 字号 + 1`：全角拉丁字母（ｍ/ｗ）本身在 em 盒里居中、两侧各留一成，
+    /// 是这批样本里最松的一档（字号 28 量到右松 5.0 像素＝0.18 em；最紧的一档 `The quick brown fox`
+    /// 字号 20 右松 0.1）。只核横向：纵向那两条是 [`text_hit_box_covers_every_inked_row`]
+    /// （有墨行都在盒内）与 [`multiline_geometry_has_a_single_source`]（行高同源）。
+    #[test]
+    fn text_box_hugs_the_glyphs_it_paints() {
+        let Ok(m) = FileMetrics::open() else { return };
+        let bg = RgbaImage::new(900, 120);
+        for text in [
+            "你好啊，我谢谢你",
+            "MMMMWWWW",
+            "iiiiil",
+            "The quick brown fox",
+            "0123456789",
+            "!!!!..,,",
+            "ｍｍｍｗｗｗｗ",
+            "甲乙丙丁abcdefg",
+        ] {
+            for fs in TEXT_SIZE {
+                let obj = AnnoObject {
+                    shape: Shape::Text {
+                        at: (6.0, 6.0),
+                        text: text.into(),
+                        font_size: fs,
+                        color: RED,
+                    },
+                    erased: vec![],
+                };
+                let layer = render(std::slice::from_ref(&obj), &bg, &m);
+                let mut ix0 = f32::INFINITY;
+                let mut ix1 = f32::NEG_INFINITY;
+                for (x, _, p) in layer.enumerate_pixels() {
+                    if p[3] > 0 {
+                        ix0 = ix0.min(x as f32);
+                        ix1 = ix1.max(x as f32);
+                    }
+                }
+                assert!(
+                    ix0 <= ix1,
+                    "「{text}」字号 {fs} 一个像素都没落，样本本身失效"
+                );
+                let (bx0, _, bx1, _) = obj.ink_box();
+                assert!(
+                    ix0 >= bx0 - 1.0 && ix1 <= bx1 + 1.0,
+                    "「{text}」字号 {fs}：墨 x {ix0}..{ix1} 掉出落墨盒 x {bx0}..{bx1}"
+                );
+                let slack = 0.2 * fs + 1.0;
+                assert!(
+                    ix0 <= bx0 + slack && ix1 >= bx1 - slack,
+                    "「{text}」字号 {fs}：盒 x {bx0}..{bx1} 对墨 x {ix0}..{ix1} 松出一截"
+                );
+            }
+        }
+    }
+    /// 用户 2026-11-19 那一下的**行为**版：点在字上必须命中这一件，不许当成空白新建。
+    /// 当时宽度按码位估，中文只有真宽的一半多；改走真字体后连宽字母的右半截也进了盒
+    /// （`MMMMWWWW` 起笔 x=10、字号 20：旧估算盒右只到 106，按真实推进盒右到 160）。
+    /// 盒右之外仍要判不中——这条钉的是"宽度改完不许把命中区也一起吹大"。
+    #[test]
+    fn points_on_glyphs_hit_the_object() {
+        let text_at = |text: &str| AnnoObject {
             shape: Shape::Text {
                 at: (10.0, 20.0),
-                text: "你好啊，我谢谢你".into(),
+                text: text.into(),
                 font_size: 20.0,
                 color: RED,
             },
             erased: vec![],
         };
-        let (x0, y0, x1, _y1) = obj.bbox();
+        let cjk = text_at("你好啊，我谢谢你");
+        let (x0, y0, x1, _y1) = cjk.bbox();
         assert_eq!((x0, y0), (10.0, 20.0));
-        assert_eq!(x1 - x0, 8.0 * 20.0, "宽 = 8 全角字 × 字号");
         assert!(x1 - x0 > 4.8 * 20.0, "必须明显宽于旧的 0.6 估算");
-        // 右半段也要算命中（旧宽度下那里落在盒外，点上去就成了"新建"）
-        assert!(obj.hit_dist((150.0, 28.0)) <= 1.0, "点在右半段应命中");
+        assert!(cjk.hit_dist((150.0, 28.0)) <= 1.0, "点在右半段应命中");
+        let wide = text_at("MMMMWWWW");
+        if FileMetrics::open().is_ok() {
+            // 字体打不开的机器走 [`estimate_advance_em`]，宽度仍是 0.6 平估，那一档不该判它
+            assert!(
+                wide.hit_dist((150.0, 28.0)) <= 1.0,
+                "点在宽字母右半截应命中（旧宽度下那里在盒外）"
+            );
+        }
+        let (wx0, _, wx1, _) = wide.bbox();
+        assert!(wx0 < wx1, "宽度不该塌成零");
+        assert!(
+            wide.hit_dist((wx1 + 30.0, 28.0)) > 1.0,
+            "盒右之外不该命中（盒随字宽走，不能顺带把命中区吹大）"
+        );
     }
 
     /// 消重影：`render_excluding` 只跳过指名的那一件；None 与越界都必须与 `render`
@@ -3130,7 +3295,7 @@ mod tests {
     /// 行号，再对包围盒——行高算成字号时（20pt 三行：墨到第 73 行、盒只到 64），最后一行
     /// 底下那一截就是"看得见却点不中"，用户点它当成空白新建了一件。
     /// 顺带钉住同源：估算用的行高必须等于落墨那侧的 `metrics.line_height`，两处一旦分岔先红。
-    /// 只核纵向：宽度是码位估算（[`text_advance`] 的注释已声明允许差几个像素），不混进这条。
+    /// 只核纵向：横向由 [`text_box_hugs_the_glyphs_it_paints`] 双向盯（含住墨＋贴住墨），两条各管一轴。
     #[test]
     fn text_hit_box_covers_every_inked_row() {
         let Ok(m) = FileMetrics::open() else { return };
@@ -3245,12 +3410,13 @@ mod tests {
     }
 
     /// 把「有墨必在盒内」这条判据（`text_hit_box_covers_every_inked_row`）推广到二维、推广到
-    /// 其余落墨形状：**六件（文字除外）的有墨像素一个不许掉在 `ink_box` 外**。文字只核纵向
-    /// ——横向是码位估算，[`text_advance`] 的注释里声明过允许差几个像素，那条行测试单独盯它。
-    /// 抓的是"几何比墨窄"这一族，把外扩取零逐件跑一遍量过：涂一条 y=100 的水平马赛克（块度 24）墨占
+    /// **七件落墨形状的有墨像素一个不许掉在 `ink_box` 外**。抓的是"几何比墨窄"这一族，把外扩取零
+    /// 逐件跑一遍量过：涂一条 y=100 的水平马赛克（块度 24）墨占
     /// x 24..215 · y 96..119，而纯几何盒是 x 30..200 · y 100..100，**4089 个有墨像素在盒外**；
     /// 箭头的翼占 y 42..77，盒是 y 60..60。选中框画几何盒＝一根压在带子正中的细线，看着像没选中；
     /// 矩形橡皮（REQ-005 那一半）框在带子上却没碰到中线也会漏。
+    /// 文字那一格是后补的：它以前横向按 0.6 平估，`MMMMWWWW` 字号 20 有 53 像素的墨落在盒右之外，
+    /// 当时只能"只核纵向"；横向换成落墨那支字体的真实推进之后，这一族的判据对七件一视同仁。
     #[test]
     fn ink_box_contains_every_inked_pixel() {
         let Ok(m) = FileMetrics::open() else { return };
@@ -3312,6 +3478,15 @@ mod tests {
                     points: vec![(30.0, 100.0), (200.0, 100.0)],
                     width: 4.0,
                     block: 24,
+                },
+            ),
+            (
+                "文字",
+                Shape::Text {
+                    at: (16.0, 40.0),
+                    text: "字宽MMMMWg".into(),
+                    font_size: 20.0,
+                    color: RED,
                 },
             ),
         ];
