@@ -1993,6 +1993,55 @@ mod tests {
         assert!(!ol.redo(), "新突变后 redo 应清空");
     }
 
+    /// REQ-003：undo 栈长封 MAX_UNDO_ENTRIES(30)——31 笔 push 后栈只保留最近 30。
+    #[test]
+    fn undo_stack_caps_at_max_entries() {
+        let mut ol = ObjectList::new();
+        for i in 0..31 {
+            ol.push(AnnoObject {
+                shape: Shape::Line {
+                    a: (0.0, i as f32),
+                    b: (10.0, i as f32),
+                    width: 2.0,
+                    color: RED,
+                    style: LineStyle::Solid,
+                },
+                erased: vec![],
+            });
+        }
+        assert_eq!(ol.undo.len(), MAX_UNDO_ENTRIES);
+        assert!(ol.undo());
+        assert_eq!(ol.objects.len(), 30);
+    }
+
+    /// REQ-003：空栈 undo/redo 不动不 bump revision。
+    #[test]
+    fn empty_stack_undo_redo_noop() {
+        let mut ol = ObjectList::new();
+        let rev = ol.revision;
+        assert!(!ol.undo());
+        assert!(!ol.redo());
+        assert_eq!(ol.revision, rev, "空栈不动 revision");
+    }
+
+    /// REQ-003：铅笔整段一次 push = 一条快照，undo 一次整段消失。
+    #[test]
+    fn pencil_stroke_single_undo() {
+        let mut ol = ObjectList::new();
+        ol.push(AnnoObject {
+            shape: Shape::Pencil {
+                points: vec![(1.0, 1.0), (5.0, 5.0), (9.0, 3.0)],
+                width: 2.0,
+                color: RED,
+                style: LineStyle::Solid,
+            },
+            erased: vec![],
+        });
+        assert_eq!(ol.objects.len(), 1);
+        assert!(ol.undo());
+        assert_eq!(ol.objects.len(), 0, "整段铅笔一笔撤销");
+    }
+
     /// REQ-005：橡皮画笔只给压到的对象加擦除痕迹，没压到的不动；序号自增走 push_serial。
     #[test]
     fn erase_pen_stamps_only_crossed_objects_and_serial_increments() {
