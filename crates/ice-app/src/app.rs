@@ -1796,6 +1796,23 @@ impl IceApp {
                     None => effects.copy_pin = Some(id),
                 }
             }
+            PinIntent::Undo => {
+                if let Some(pin) = self.state.pins.iter_mut().find(|p| p.id == id) {
+                    if let Some(anno) = pin.anno.as_mut() {
+                        anno.objects.undo();
+                    }
+                }
+            }
+            PinIntent::Redo => {
+                if let Some(pin) = self.state.pins.iter_mut().find(|p| p.id == id) {
+                    if let Some(anno) = pin.anno.as_mut() {
+                        anno.objects.redo();
+                    }
+                }
+            }
+            PinIntent::DeleteAnno => {
+                // 贴图编辑层暂未持有选中下标（T-009 公共工具条接线后补），先无声
+            }
         }
     }
 

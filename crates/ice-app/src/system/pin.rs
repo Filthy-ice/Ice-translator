@@ -133,6 +133,12 @@ pub enum PinIntent {
     /// 文字层一次拖选收尾：选中的块 id。**空表也算一次写入**——它就是"取消选中"，
     /// 当"这帧没新信息"忽略掉的话，用户松开一个空拖之后界面还写着有选中。
     Select(Vec<u32>),
+    /// Cmd/Ctrl+Z：撤销标注对象列表最近一笔突变
+    Undo,
+    /// Cmd/Ctrl+Shift+Z 或 Ctrl+Y：重做
+    Redo,
+    /// Delete/Backspace：删掉当前选中的标注对象
+    DeleteAnno,
 }
 
 impl PinIntent {
@@ -166,6 +172,12 @@ pub fn key_intent(key: Key, modifiers: Modifiers) -> Option<PinIntent> {
         Key::Space => Some(PinIntent::ToggleBand),
         Key::C if copy_chord => Some(PinIntent::CopyImage),
         Key::C if modifiers.is_none() => Some(PinIntent::Copy),
+        Key::Z if copy_chord && !modifiers.shift => Some(PinIntent::Undo),
+        Key::Z if copy_chord && modifiers.shift => Some(PinIntent::Redo),
+        Key::Y if modifiers.ctrl && !modifiers.command && !modifiers.alt && !modifiers.shift => {
+            Some(PinIntent::Redo)
+        }
+        Key::Delete | Key::Backspace if modifiers.is_none() => Some(PinIntent::DeleteAnno),
         _ => None,
     }
 }
@@ -875,6 +887,34 @@ mod tests {
                     ..Modifiers::NONE
                 }
             ),
+            None
+        );
+        // Cmd/Ctrl+Z → Undo（无 shift）
+        assert_eq!(
+            key_intent(Key::Z, if cfg!(target_os = "macos") { cmd } else { ctrl }),
+            Some(PinIntent::Undo)
+        );
+        // Cmd/Ctrl+Shift+Z → Redo
+        assert_eq!(
+            key_intent(
+                Key::Z,
+                Modifiers {
+                    command: if cfg!(target_os = "macos") { true } else { false },
+                    ctrl: if cfg!(target_os = "macos") { false } else { true },
+                    shift: true,
+                    ..Modifiers::NONE
+                }
+            ),
+            Some(PinIntent::Redo)
+        );
+        // Ctrl+Y → Redo
+        assert_eq!(key_intent(Key::Y, ctrl), Some(PinIntent::Redo));
+        // Delete/Backspace → DeleteAnno
+        assert_eq!(key_intent(Key::Delete, none), Some(PinIntent::DeleteAnno));
+        assert_eq!(key_intent(Key::Backspace, none), Some(PinIntent::DeleteAnno));
+        // 带修饰的 Delete 不抢
+        assert_eq!(
+            key_intent(Key::Delete, cmd),
             None
         );
         assert_eq!(key_intent(Key::A, none), None);
