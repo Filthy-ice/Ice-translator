@@ -384,7 +384,12 @@ pub enum PinHint {
 ///
 /// `x0/y0`：裁区在**整屏**冻结帧里的左上角（物理像素）。层是整屏尺寸、底图是选区那一小块，
 /// 合成必须按这个偏移取层像素（`composite_into` 的 x0/y0），否则标注会错位。
-/// 烧录图新建层（REQ-005）时底图与层同尺寸，偏移为 (0,0)。
+/// 烧录图新建层（REQ-009，见 `set_pin_band`）时底图与层同尺寸，偏移为 (0,0)。
+///
+/// **烧录的物理边界**（REQ-005 末句 + REQ-009 末句，这两句不是实现取舍而是事实）：
+/// 烧录图新建那一格的底图里，旧标注是**像素**、不是对象。橡皮只往它命中的对象上记擦除痕迹、
+/// 删除只从列表里摘对象，两者都不碰底图——所以那些旧标注**擦不掉也删不掉**，
+/// 这一档不许宣称"和截图时完全一样"，也不去烧录图里抠回旧标注（不可靠，非目标）。
 #[derive(Debug, Clone)]
 pub struct Anno {
     pub base: image::RgbaImage,
@@ -1567,10 +1572,40 @@ impl AppState {
     }
 
     /// 带子开合（REQ-003）。返回 `false` = 那个号不在，界面不该装作收起了。
+    ///
+    /// 开合这一格同时就是**编辑态的进出**（CHG-016 REQ-007/008：贴图平时只是那张图，按空格
+    /// 唤出与遮罩同一条工具条才算进编辑），所以它也是"烧录图上新建一层"唯一的落点（REQ-009 末段）：
+    /// - **开**：这张没有可编辑标注时，取**此刻屏上那一份像素**当底图、建一个空对象列表。
+    ///   于是三种来路都能在烧录图上接着画——F2 历史旁没侧车、翻译成品把那一格折叠掉之后
+    ///   （`apply_pin_composed`）、侧车坏了读不回（REQ-006 末句的优雅退回）。已有层原样留着。
+    /// - **收**：列表还是空的就把这格退回去。REQ-009 的回归边界写死了"对象列表空的贴图
+    ///   SHALL NOT 持底图副本"，一张 4K 裁图≈33MB，不许为一次没落笔的按空格留在内存里。
+    ///   画过东西就留着，下次按空格接着编辑。
+    ///
+    /// 两条合起来意味着：**光开一下再关掉，这张贴图什么都没变**——屏上、内存、盘上都不动
+    /// （空层合成出来就是底图本身，`displayed` 逐像素同）。
     pub fn set_pin_band(&mut self, pin: RequestId, open: bool) -> bool {
         match self.pins.iter_mut().find(|p| p.id == pin) {
             Some(p) => {
                 p.band_open = open;
+                if open {
+                    if p.anno.is_none() {
+                        let base =
+                            crate::system::pin::displayed(p).map(|display| display.image().clone());
+                        if let Some(base) = base {
+                            p.anno = Some(Anno {
+                                base,
+                                objects: crate::system::annotate::ObjectList::new(),
+                            });
+                        }
+                    }
+                } else if p
+                    .anno
+                    .as_ref()
+                    .is_some_and(|anno| anno.objects.objects.is_empty())
+                {
+                    p.anno = None;
+                }
                 true
             }
             None => false,
@@ -2877,6 +2912,185 @@ mod tests {
         assert!(st.apply_pin_composed(pin, 7, Ok(a_composed(1))));
         assert!(st.pins[0].anno.is_none(), "成品落位 anno 必须折叠");
         assert!(st.pins[0].product.is_some());
+    }
+
+    /// 一张冒充"旧标注已经烧进底图"的历史图：灰白底上横贯一道红条（第 45..55 行）。
+    /// 红条就是要冒充的东西——它是**像素**，不是对象。
+    fn a_burned_shot_with_old_ink() -> image::RgbaImage {
+        let mut img = image::RgbaImage::from_pixel(120, 100, image::Rgba([240, 240, 240, 255]));
+        for y in 45..55 {
+            for x in 0..120 {
+                img.put_pixel(x, y, image::Rgba([200, 0, 0, 255]));
+            }
+        }
+        img
+    }
+
+    /// 一道竖着穿过那道红条的新笔（x=60，y 从 20 到 80，线宽 6，绿）。
+    fn a_stroke_across_the_burned_band() -> crate::system::annotate::AnnoObject {
+        crate::system::annotate::AnnoObject {
+            shape: crate::system::annotate::Shape::Line {
+                a: (60.0, 20.0),
+                b: (60.0, 80.0),
+                width: 6.0,
+                color: [0, 190, 90, 255],
+                style: crate::system::annotate::LineStyle::Solid,
+            },
+            erased: Vec::new(),
+        }
+    }
+
+    /// REQ-009 末段「烧录图新建」：这张没有可编辑标注时，按空格唤出工具条要以**此刻屏上那一份
+    /// 像素**为底图建一个空对象列表。两条来路各验一次——F2 历史旁没挂侧车（屏上就是盘上那张）、
+    /// 翻译成品把那一格折叠掉之后（屏上就是成品）。第三条来路（侧车损坏读不回）与前者同格：
+    /// `anno_store::load_sidecar` 已经只会交回 `None`，之后就没有分支了。
+    #[test]
+    fn opening_the_band_builds_a_layer_from_what_is_on_screen() {
+        let dir = tempfile::tempdir().unwrap();
+        let burned = a_burned_shot_with_old_ink();
+        let shot = dir.path().join("burned.png");
+        burned.save(&shot).unwrap();
+        let mut st = capture_state();
+        let id = st.push_pin(shot.clone(), None);
+        assert!(st.set_pin_band(id, true));
+        let anno = st.pins[0].anno.as_ref().expect("烧录图上得新建出一层");
+        assert_eq!(
+            anno.base.as_raw(),
+            burned.as_raw(),
+            "底图就得是屏上那一份烧录图，不是别处来的"
+        );
+        assert!(
+            anno.objects.objects.is_empty(),
+            "新建的是空列表——旧标注抠不回来，也不许假装抠回来了"
+        );
+
+        // 成品折叠那一格：屏上换成了成品，新建的底图就得跟着换，不许还拿历史 PNG
+        let mut st = capture_state();
+        let id = st.pin_from_history(PathBuf::from("/tmp/history/folded.png"), None);
+        st.pins[0].product = Some(a_composed(1));
+        assert!(st.set_pin_band(id, true));
+        let anno = st.pins[0].anno.as_ref().expect("成品折叠后也建得出层");
+        assert_eq!(
+            anno.base.as_raw(),
+            st.pins[0].product.as_ref().unwrap().image.as_raw(),
+            "折叠后屏上是成品，底图就该是成品那一份"
+        );
+    }
+
+    /// 空层不许改屏上那一份；一次没落笔的编辑态不许留下底图副本（REQ-009 的回归边界：
+    /// "对象列表空的贴图 SHALL NOT 持底图副本"）。画过东西再收则必须留着，否则
+    /// "钉住后接着编辑"这条承诺会半路丢稿。
+    #[test]
+    fn a_band_session_that_draws_nothing_leaves_no_base_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let burned = a_burned_shot_with_old_ink();
+        let shot = dir.path().join("burned.png");
+        burned.save(&shot).unwrap();
+        let mut st = capture_state();
+        let id = st.push_pin(shot.clone(), None);
+        let before = crate::system::pin::displayed(&st.pins[0])
+            .expect("盘上有那张")
+            .image()
+            .clone();
+
+        st.set_pin_band(id, true);
+        let with_empty_layer = crate::system::pin::displayed(&st.pins[0])
+            .expect("开着工具条更得有图")
+            .image()
+            .clone();
+        assert_eq!(
+            with_empty_layer.as_raw(),
+            before.as_raw(),
+            "空对象列表合成出来必须就是烧录图本身"
+        );
+
+        st.set_pin_band(id, false);
+        assert!(
+            st.pins[0].anno.is_none(),
+            "没落笔就该把底图副本还回去：一张 4K 裁图≈33MB 的死重"
+        );
+
+        st.set_pin_band(id, true);
+        st.pins[0]
+            .anno
+            .as_mut()
+            .unwrap()
+            .objects
+            .push(a_stroke_across_the_burned_band());
+        st.set_pin_band(id, false);
+        assert!(st.pins[0].anno.is_some(), "画过东西收工具条不该把层丢了");
+    }
+
+    /// 烧录图新建那一层的**物理边界**（REQ-005 末句 + REQ-009 末句）：橡皮只往它命中的对象上记
+    /// 擦除痕迹、删除只从列表里摘对象，两条都不碰底图——所以那道烧进底图的旧标注**擦不掉也删不掉**，
+    /// 而压在它上面的新笔照常擦得掉、删得掉。这一格不宣称"和截图时完全一样"。
+    #[test]
+    fn burned_pixels_survive_the_eraser_and_the_delete() {
+        if ice_vision::paint::FileMetrics::open().is_err() {
+            return; // 字体读不出时 composite 只交底图，这里验不出墨
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let burned = a_burned_shot_with_old_ink();
+        let shot = dir.path().join("burned.png");
+        burned.save(&shot).unwrap();
+        let mut st = capture_state();
+        let id = st.push_pin(shot.clone(), None);
+        st.set_pin_band(id, true);
+        st.pins[0]
+            .anno
+            .as_mut()
+            .unwrap()
+            .objects
+            .push(a_stroke_across_the_burned_band());
+        let composite = st.pins[0].anno.as_ref().unwrap().composite();
+        let shown = crate::system::pin::displayed(&st.pins[0])
+            .expect("屏上得有图")
+            .image()
+            .clone();
+        assert_eq!(
+            shown.as_raw(),
+            composite.as_raw(),
+            "显示必须就是底图＋对象合成那一份（REQ-009 首句）"
+        );
+
+        let band = image::Rgba([200, 0, 0, 255]);
+        let paper = image::Rgba([240, 240, 240, 255]);
+        assert_ne!(
+            *composite.get_pixel(60, 49),
+            band,
+            "新笔没盖到那道烧录条上，后面两条判据都不成立"
+        );
+
+        // 橡皮沿这条新笔整段压过去（刷宽 14 盖住线宽 6），一路也压过了那道红条
+        st.pins[0]
+            .anno
+            .as_mut()
+            .unwrap()
+            .objects
+            .erase_pen(vec![(60.0, 20.0), (60.0, 80.0)], 14.0);
+        let erased = st.pins[0].anno.as_ref().unwrap().composite();
+        assert_eq!(
+            *erased.get_pixel(60, 30),
+            paper,
+            "新笔画要擦得掉：擦过之处露回灰白纸底"
+        );
+        assert_eq!(
+            *erased.get_pixel(60, 49),
+            band,
+            "同一处擦过，烧进底图的旧标注一个像素不动——它就是擦不掉"
+        );
+
+        // 删除这一路同样：把新对象摘光，剩下的是烧录那一张，旧标注还在
+        let deleted = {
+            let anno = st.pins[0].anno.as_mut().unwrap();
+            assert!(anno.objects.remove(0));
+            anno.composite()
+        };
+        assert_eq!(
+            deleted.as_raw(),
+            burned.as_raw(),
+            "删完新对象＝回到烧录图，旧标注删不掉"
+        );
     }
 
     /// 一块屏都没冻上：那是失败，**不是用户取消**（静默抓屏没有"取消"这一档）。
