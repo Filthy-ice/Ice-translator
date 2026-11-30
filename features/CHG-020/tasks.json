@@ -1,8 +1,8 @@
 {
   "baseline": {
     "change": "CHG-020",
-    "version": "v0.1",
-    "spec_hash": "c74791c1967731332caeb4026280117dccdac2f0e06b9e45111a4f366fe49150"
+    "version": "v0.2",
+    "spec_hash": "ab7af937d0bf205fc0634e58cd21a83f7bb21093d42226275e76db0ec469fa1c"
   },
   "tasks": [
     {
@@ -85,7 +85,7 @@
         "REQ-010"
       ],
       "repo": "ice-translator",
-      "status": "todo",
+      "status": "done",
       "title": "v0.2 治本：新增 tools/setup_local_signing.sh 建本机自签代码签名身份（openssl 现生成 CA:TRUE + codeSigning → 证书与私钥一起走 pkcs12 进登录钥匙串、-T 只放行 codesign、add-trusted-cert 只信代码签名域；已存在就退出不重复建、只有证书没私钥的半截状态先删证书重做、临时目录 trap 退出即删、口令是这次现编的随机值且 env 传递不落盘；撤销一句 security delete-identity 写在头部注释由用户自己敲）；package_app.py 的 signing_identity() 先查 find-identity，查不到才用 adhoc 并打印建身份的指路，用证书签时补 --timestamp=none，verify() 回读 codesign -d -r-，请求的是证书而读回没有 certificate leaf 就当场 sys.exit；capture.rs 的形状断言补三条：脚本必须回读 DR、查不到身份必须指路怎么建、setup_local_signing.sh 里整份不许出现 tccutil",
       "code_refs": [
         "tools/setup_local_signing.sh",

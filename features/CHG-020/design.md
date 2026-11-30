@@ -1,6 +1,6 @@
 Change: CHG-020
-Version: v0.1
-Spec-Hash: c74791c1967731332caeb4026280117dccdac2f0e06b9e45111a4f366fe49150
+Version: v0.2
+Spec-Hash: ab7af937d0bf205fc0634e58cd21a83f7bb21093d42226275e76db0ec469fa1c
 
 # CHG-020 · Design
 

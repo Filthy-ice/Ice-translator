@@ -1,0 +1,7 @@
+/tmp/ice-app-check/IceTranslator.app  CFBundleShortVersionString=0.1.0  CFBundleVersion=1
+签名身份：IceTranslator Local Code Signing
+系统认的那条要求：designated => identifier "com.Filthy-ice.IceTranslator" and certificate leaf = H"368f4482c490c8470c900bc7bac39969aed1d2d2"
+起它：open 它，别放 /tmp（那里 LaunchServices 反查不到地址，权限面板列不出这一行）
+证书签名：以后重打包不再作废授权，勾一次长期留着。
+只有第一次从 adhoc 换成证书那回要清旧记录（只能你自己敲）：tccutil reset ScreenCapture com.Filthy-ice.IceTranslator
+

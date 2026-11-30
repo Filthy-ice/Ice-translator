@@ -113,6 +113,143 @@
       "summary": "argv=[\"bash\", \"-c\", \"python3 tools/package_app.py --out /tmp/ice-app-check && codesign --verify /tmp/ice-app-check/IceTranslator.app\"] exit=0",
       "artifact": "evidence/0004-V-002.txt",
       "artifact_hash": "922c5cb20b6cd926d0eed2762cab039465958987e424d7086653d7fbfd4ef822"
+    },
+    {
+      "at": "2026-11-30T02:30:40+00:00",
+      "verification": "V-001",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-005",
+        "REQ-007",
+        "REQ-006",
+        "REQ-009",
+        "REQ-010"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "a4f1833accea988de641b5b4a0bc49974d89dad4",
+        "tree_hash": "9afdb5fa9050a0f6cd4a11144823d8e2d70b8c30e3c78bd2585da5abe29ac8a3",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-020",
+        "version": "v0.2",
+        "spec_hash": "ab7af937d0bf205fc0634e58cd21a83f7bb21093d42226275e76db0ec469fa1c"
+      },
+      "plan_hash": "b5ca9467c1e325ddef6ec8368b9b3e9864bbbc7aa2cfae4b1a2b7522099d98c8",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"test\", \"--workspace\"] exit=0",
+      "artifact": "evidence/0005-V-001.txt",
+      "artifact_hash": "eb5be5bef00f58145fa72b9aa14b43e1358f47d88df2d956dc321f88bb981251"
+    },
+    {
+      "at": "2026-11-30T02:30:41+00:00",
+      "verification": "V-002",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "a4f1833accea988de641b5b4a0bc49974d89dad4",
+        "tree_hash": "9afdb5fa9050a0f6cd4a11144823d8e2d70b8c30e3c78bd2585da5abe29ac8a3",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-020",
+        "version": "v0.2",
+        "spec_hash": "ab7af937d0bf205fc0634e58cd21a83f7bb21093d42226275e76db0ec469fa1c"
+      },
+      "plan_hash": "b5ca9467c1e325ddef6ec8368b9b3e9864bbbc7aa2cfae4b1a2b7522099d98c8",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"python3 tools/package_app.py --out /tmp/ice-app-check && codesign --verify /tmp/ice-app-check/IceTranslator.app\"] exit=0",
+      "artifact": "evidence/0006-V-002.txt",
+      "artifact_hash": "cfa241e31f34a39eed4012a3f2153ba2af04407cbdc1b357bf946f534254e39a"
+    },
+    {
+      "at": "2026-11-30T02:30:41+00:00",
+      "verification": "V-004",
+      "requirements": [
+        "REQ-009"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "a4f1833accea988de641b5b4a0bc49974d89dad4",
+        "tree_hash": "9afdb5fa9050a0f6cd4a11144823d8e2d70b8c30e3c78bd2585da5abe29ac8a3",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-020",
+        "version": "v0.2",
+        "spec_hash": "ab7af937d0bf205fc0634e58cd21a83f7bb21093d42226275e76db0ec469fa1c"
+      },
+      "plan_hash": "b5ca9467c1e325ddef6ec8368b9b3e9864bbbc7aa2cfae4b1a2b7522099d98c8",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"set -e\\nID=\\\"IceTranslator Local Code Signing\\\"\\nsecurity find-identity -v -p codesigning | grep -q \\\"$ID\\\" || { echo \\\"本机没有那张自签身份，先跑 bash tools/setup_local_signing.sh\\\"; exit 1; }\\nfor t in ls pwd; do\\n  rm -rf /tmp/ice-dr-$t\\n  mkdir -p /tmp/ice-dr-$t/probe.app/Contents/MacOS\\n  cp /bin/$t /tmp/ice-dr-$t/probe.app/Contents/MacOS/probe\\n  codesign --force --sign \\\"$ID\\\" --identifier com.Filthy-ice.DrProbe --timestamp=none /tmp/ice-dr-$t/probe.app/Contents/MacOS/probe\\ndone\\nA=$(codesign -d -r- /tmp/ice-dr-ls/probe.app/Contents/MacOS/probe 2>&1 | grep '^designated =>')\\nB=$(codesign -d -r- /tmp/ice-dr-pwd/probe.app/Contents/MacOS/probe 2>&1 | grep '^designated =>')\\necho \\\"A: $A\\\"\\necho \\\"B: $B\\\"\\necho \\\"$A\\\" | grep -q \\\"certificate leaf\\\" || { echo \\\"要求没锚在证书上，锚的是这份二进制本身，重打包就作废授权\\\"; exit 1; }\\n[ \\\"$A\\\" = \\\"$B\\\" ] || { echo \\\"两个内容不同的二进制签出来的要求不一致，A 方案没治到本\\\"; exit 1; }\\necho \\\"两个不同二进制的设计要求一致且锚在证书上：重打包不作废已勾授权\\\"\"] exit=0",
+      "artifact": "evidence/0007-V-004.txt",
+      "artifact_hash": "ea16250bfd0afae6778f9301de8e3f16cc4dff6c398b4e368595a8c4fb58f613"
+    },
+    {
+      "at": "2026-11-30T02:32:28+00:00",
+      "verification": "V-005",
+      "requirements": [
+        "REQ-009"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "a4f1833accea988de641b5b4a0bc49974d89dad4",
+        "tree_hash": "9afdb5fa9050a0f6cd4a11144823d8e2d70b8c30e3c78bd2585da5abe29ac8a3",
+        "dirty": true
+      },
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "baseline": {
+        "change": "CHG-020",
+        "version": "v0.2",
+        "spec_hash": "ab7af937d0bf205fc0634e58cd21a83f7bb21093d42226275e76db0ec469fa1c"
+      },
+      "plan_hash": "b5ca9467c1e325ddef6ec8368b9b3e9864bbbc7aa2cfae4b1a2b7522099d98c8",
+      "result": "passed",
+      "summary": "W-20.4/W-20.5 实测过：2026-11-27 用户清完旧记录重勾后 screens=2，换内容不同的二进制重打包不清不重勾仍 screens=2；2026-11-30 隔三天各复核一次，两发读数仍是 screens=2（壳内文件 sha256 从 fe3a7711… 换到 33850fbc…，签名身份与 DR 未变）。授权跟着证书走，不跟二进制内容走",
+      "artifact": "evidence/0008-V-005.txt",
+      "artifact_hash": "ede8ba0b56087f5785a4e24ea14fbb9e8b6bcd7e2b7e77f8a6d4f376b6ea5fe0"
+    },
+    {
+      "at": "2026-11-30T02:32:28+00:00",
+      "verification": "V-003",
+      "requirements": [
+        "REQ-004",
+        "REQ-005",
+        "REQ-007",
+        "REQ-008"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "a4f1833accea988de641b5b4a0bc49974d89dad4",
+        "tree_hash": "9afdb5fa9050a0f6cd4a11144823d8e2d70b8c30e3c78bd2585da5abe29ac8a3",
+        "dirty": true
+      },
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "baseline": {
+        "change": "CHG-020",
+        "version": "v0.2",
+        "spec_hash": "ab7af937d0bf205fc0634e58cd21a83f7bb21093d42226275e76db0ec469fa1c"
+      },
+      "plan_hash": "b5ca9467c1e325ddef6ec8368b9b3e9864bbbc7aa2cfae4b1a2b7522099d98c8",
+      "result": "observed",
+      "summary": "三格里 W-20.1/W-20.2 有结论，W-20.3 那串逐项（标注八工具/贴图/托盘/设置读写）与 D-49 复测未回，所以整条记 observed，不冒充 passed",
+      "artifact": "evidence/0009-V-003.txt",
+      "artifact_hash": "6c49a7f8f285e0d644b27ab3fc45abd39c8111b0c49ef0537ee6526f82d408e1"
     }
   ]
 }

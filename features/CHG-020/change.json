@@ -3,7 +3,7 @@
   "id": "CHG-020",
   "title": "macOS 应用外壳：最小 .app 打包",
   "version": "v0.2",
-  "status": "SPEC_REVIEW",
+  "status": "IMPLEMENTING",
   "kind": "feature",
   "repos": [
     "ice-translator"
@@ -176,8 +176,101 @@
       "at": "2026-11-27T08:15:03+00:00",
       "action": "revise",
       "detail": "用户 2026-11-27 定'A方案，直接治本'：adhoc 的 designated requirement 锚 cdhash，每重打包一次就作废一次已勾授权（spec 事实 10，两天为它来回两轮）；改锚本机自签证书后要求里只剩 identifier + certificate leaf，与二进制内容脱钩（事实 11/12 实测两个不同二进制签出同一条要求）。新增 REQ-009（优先证书、回读 DR、锚不住就当场失败）与 REQ-010（建身份一次性、幂等、可撤销、密钥不进仓库），Q-005 定身份口径。"
+    },
+    {
+      "at": "2026-11-30T02:28:48+00:00",
+      "action": "approve",
+      "detail": {
+        "hash": "ab7af937d0bf205fc0634e58cd21a83f7bb21093d42226275e76db0ec469fa1c",
+        "version": "v0.2",
+        "by": "Filthy-ice",
+        "reference": "用户2026-11-27：'A方案，直接治本'；清完旧记录重勾后证书壳 screens=2，换内容不同的二进制重打包不清不重勾仍 screens=2",
+        "at": "2026-11-30T02:28:48+00:00",
+        "snapshot": "approvals/v0.2-ab7af937d0bf205fc0634e58cd21a83f7bb21093d42226275e76db0ec469fa1c.md",
+        "scope": "local-delivery",
+        "context_hash": "060d74c6b7e639a5221eca337b232ede36de61ce636f2a27085913d768b05d6d",
+        "branches": {
+          "ice-translator": "main"
+        }
+      }
+    },
+    {
+      "at": "2026-11-30T02:30:00+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-020",
+        "version": "v0.2",
+        "spec_hash": "ab7af937d0bf205fc0634e58cd21a83f7bb21093d42226275e76db0ec469fa1c"
+      }
+    },
+    {
+      "at": "2026-11-30T02:30:01+00:00",
+      "action": "seal-plan",
+      "detail": "b5ca9467c1e325ddef6ec8368b9b3e9864bbbc7aa2cfae4b1a2b7522099d98c8"
+    },
+    {
+      "at": "2026-11-30T02:30:02+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-11-30T02:30:16+00:00",
+      "action": "task-done",
+      "detail": "T-006"
+    },
+    {
+      "at": "2026-11-30T02:30:40+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-001",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-11-30T02:30:41+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-002",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-11-30T02:30:41+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-004",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-11-30T02:32:28+00:00",
+      "action": "record",
+      "detail": {
+        "verification": "V-005",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-11-30T02:32:28+00:00",
+      "action": "record",
+      "detail": {
+        "verification": "V-003",
+        "result": "observed"
+      }
     }
   ],
-  "approval": null,
-  "plan_hash": null
+  "approval": {
+    "hash": "ab7af937d0bf205fc0634e58cd21a83f7bb21093d42226275e76db0ec469fa1c",
+    "version": "v0.2",
+    "by": "Filthy-ice",
+    "reference": "用户2026-11-27：'A方案，直接治本'；清完旧记录重勾后证书壳 screens=2，换内容不同的二进制重打包不清不重勾仍 screens=2",
+    "at": "2026-11-30T02:28:48+00:00",
+    "snapshot": "approvals/v0.2-ab7af937d0bf205fc0634e58cd21a83f7bb21093d42226275e76db0ec469fa1c.md",
+    "scope": "local-delivery",
+    "context_hash": "060d74c6b7e639a5221eca337b232ede36de61ce636f2a27085913d768b05d6d",
+    "branches": {
+      "ice-translator": "main"
+    }
+  },
+  "plan_hash": "b5ca9467c1e325ddef6ec8368b9b3e9864bbbc7aa2cfae4b1a2b7522099d98c8"
 }

@@ -1,0 +1,6 @@
+A: designated => identifier "com.Filthy-ice.DrProbe" and certificate leaf = H"368f4482c490c8470c900bc7bac39969aed1d2d2"
+B: designated => identifier "com.Filthy-ice.DrProbe" and certificate leaf = H"368f4482c490c8470c900bc7bac39969aed1d2d2"
+两个不同二进制的设计要求一致且锚在证书上：重打包不作废已勾授权
+
+/tmp/ice-dr-ls/probe.app/Contents/MacOS/probe: replacing existing signature
+/tmp/ice-dr-pwd/probe.app/Contents/MacOS/probe: replacing existing signature
