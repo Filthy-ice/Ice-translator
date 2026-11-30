@@ -761,7 +761,8 @@ pub enum Shape {
 }
 
 /// 橡皮对某件对象划过的擦除痕迹：画笔轨迹 / 矩形区两模式（对应 某截图工具 PathMode）。
-/// 与所属对象一起平移，故擦除跟着对象走（事实 18）。
+/// 存的是绝对坐标，但随所属对象一起变换：平移跟着挪（事实 18），拖控制点改形／换大小档
+/// 时按那份缩放一起走（见 `AnnoObject::remap_erased`）。
 #[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum EraseStamp {
@@ -857,7 +858,7 @@ impl ObjectList {
     }
 
     /// 橡皮画笔：把这段轨迹作为擦除痕迹追加到**笔刷压到的每个对象**上（一次调用＝一条快照）。
-    /// 没压到任何对象则什么都不做（不空压快照）。痕迹是绝对坐标，随对象 translate 一起挪。
+    /// 没压到任何对象则什么都不做（不空压快照）。痕迹是绝对坐标，随对象平移/改形一起挪。
     pub fn erase_pen(&mut self, points: Vec<(f32, f32)>, width: f32) {
         let idxs = self.crossed(|o| o.crossed_by_pen(&points, width));
         if idxs.is_empty() {
@@ -993,7 +994,7 @@ impl ObjectList {
     }
 
     /// 改选中对象样式（一次改＝一条撤销）：只在**真的会改**时才压快照，避免空点击吃撤销条数。
-    /// width 语义由 shape 自己认（文字＝字号、其余＝线宽、序号/马赛克忽略 width）。
+    /// width 语义由 shape 自己认（文字＝字号、序号＝半径、其余线类＝线宽、马赛克不吃）。
     pub fn restyle(
         &mut self,
         idx: usize,
@@ -1050,19 +1051,7 @@ impl AnnoObject {
                 }
             }
         }
-        for s in &mut self.erased {
-            match s {
-                EraseStamp::Pen { points, .. } => {
-                    for p in points.iter_mut() {
-                        shift(p);
-                    }
-                }
-                EraseStamp::Rect { a, b } => {
-                    shift(a);
-                    shift(b);
-                }
-            }
-        }
+        self.map_erased(|p| shift(p));
     }
 
     /// 点到该对象"落墨几何"的距离（落在墨上＝0）。橡皮笔刷半径 ≥ 此距离即算压到这一件。
@@ -1193,8 +1182,10 @@ impl AnnoObject {
 
     /// 把第 idx 个控制点拖到 p 改对象几何，返回是否真的改了形状（调用方据此决定压不压撤销快照）。
     /// 对角拖过后两值可能交叉，但 render/hit/bbox 都按 min/max 归一，无需当场纠正。
+    /// 改形成功时擦除痕迹按同一变换一起走（见 `remap_erased`）。
     pub fn drag_control(&mut self, idx: usize, p: (f32, f32)) -> bool {
-        match &mut self.shape {
+        let was = self.bbox();
+        let changed = match &mut self.shape {
             Shape::Rect { a, b, .. } => {
                 let (mut x0, mut x1) = (a.0.min(b.0), a.0.max(b.0));
                 let (mut y0, mut y1) = (a.1.min(b.1), a.1.max(b.1));
@@ -1238,13 +1229,59 @@ impl AnnoObject {
                 true
             }
             _ => false,
+        };
+        if changed {
+            self.remap_erased(was);
         }
+        changed
+    }
+
+    /// 逐点搬本件的擦除痕迹（平移与缩放共用这一条走法）。
+    fn map_erased(&mut self, mut map: impl FnMut(&mut (f32, f32))) {
+        for s in &mut self.erased {
+            match s {
+                EraseStamp::Pen { points, .. } => points.iter_mut().for_each(&mut map),
+                EraseStamp::Rect { a, b } => {
+                    map(a);
+                    map(b);
+                }
+            }
+        }
+    }
+
+    /// 改形后把擦除痕迹按**旧包围盒 → 新包围盒**那份缩放平移一起变换（REQ-005：
+    /// 缺口跟着几何走，不留在原地）。某一轴旧包围盒是零宽/零高（水平线、垂直线、
+    /// 拖成一个点）时那一轴保持原值不动——除零没有定义，宁可不动也不许出 NaN。
+    /// 擦除笔刷的**粗细**不参与缩放：那是橡皮运行态的笔刷尺寸，不是对象几何。
+    fn remap_erased(&mut self, was: (f32, f32, f32, f32)) {
+        let (wx0, wy0, wx1, wy1) = was;
+        let (x0, y0, x1, y1) = self.bbox();
+        let same = |a: f32, b: f32| (a - b).abs() < 0.001;
+        if same(x0, wx0) && same(y0, wy0) && same(x1, wx1) && same(y1, wy1) {
+            return;
+        }
+        let stretch = |new0: f32, new1: f32, old0: f32, old1: f32| -> f32 {
+            let span = old1 - old0;
+            if span.abs() < 0.001 {
+                1.0
+            } else {
+                (new1 - new0) / span
+            }
+        };
+        let sx = stretch(x0, x1, wx0, wx1);
+        let sy = stretch(y0, y1, wy0, wy1);
+        self.map_erased(|p| {
+            p.0 = x0 + (p.0 - wx0) * sx;
+            p.1 = y0 + (p.1 - wy0) * sy;
+        });
     }
 
     /// 换样式：改线宽/颜色/线样式（文字那格 width 槽当字号）。序号无宽度、马赛克无样式，
     /// 按各自字段处理。`style` 传 `None` = 这一趟不动样式（CHG-017：三项控件分开点，
     /// 各点各的一条撤销，不许点一次粗细把样式也顺手改了）。
+    /// 序号换半径档、文字换字号档＝这一件被缩放，擦除痕迹跟着一起走（同 `drag_control`）。
     pub fn set_style(&mut self, width: f32, color: [u8; 4], style: Option<LineStyle>) {
+        let was = self.bbox();
         let set_line = |w: &mut f32, c: &mut [u8; 4], s: &mut LineStyle| {
             *w = width;
             *c = color;
@@ -1295,6 +1332,7 @@ impl AnnoObject {
             }
             Shape::Mosaic { .. } => {}
         }
+        self.remap_erased(was);
     }
 }
 
@@ -2518,6 +2556,91 @@ mod tests {
             !pencil.drag_control(0, (9.0, 9.0)),
             "铅笔无角点，改形应返回 false"
         );
+    }
+
+    /// REQ-005（W-16.1 那一格）：拖控制点拉长被擦对象时，透明缺口按同一份变换跟着几何走——
+    /// 既不留在原地，也不整件消失。这条箭头是水平的，包围盒零高：纵向必须不动，且不许出 NaN。
+    #[test]
+    fn erase_hole_follows_the_geometry_when_resizing() {
+        let Ok(m) = FileMetrics::open() else { return };
+        let bg = RgbaImage::new(128, 64);
+        let mut ol = ObjectList::new();
+        ol.push(AnnoObject {
+            shape: Shape::Arrow {
+                from: (10.0, 32.0),
+                to: (58.0, 32.0),
+                width: 4.0,
+                color: RED,
+                style: LineStyle::Solid,
+            },
+            erased: vec![],
+        });
+        ol.erase_pen(vec![(34.0, 32.0)], 12.0);
+        assert_eq!(ol.objects[0].erased.len(), 1, "擦在杆上");
+        let before = render(&ol.objects, &bg, &m);
+        assert_eq!(before.get_pixel(34, 32)[3], 0, "拉长之前洞在 34");
+
+        // 箭头尾端 58 → 106：杆长 48 变 96，缺口按同一比例挪到 58
+        assert!(ol.objects[0].drag_control(1, (106.0, 32.0)));
+        match &ol.objects[0].erased[0] {
+            EraseStamp::Pen { points, width } => {
+                assert_eq!(
+                    points.as_slice(),
+                    &[(58.0, 32.0)],
+                    "缺口跟着几何走，不留在原地"
+                );
+                assert_eq!(*width, 12.0, "橡皮粗细不跟着缩放");
+            }
+            _ => panic!("应是 Pen 痕迹"),
+        }
+        let grown = render(&ol.objects, &bg, &m);
+        assert_eq!(grown.get_pixel(58, 32)[3], 0, "拉长后洞在新位置");
+        assert!(grown.get_pixel(34, 32)[3] > 200, "老位置那段杆补回来了");
+        assert!(grown.get_pixel(70, 32)[3] > 200, "新拉长那段有墨");
+    }
+
+    /// REQ-005：换大小档也是"缩放被擦对象"（序号吃半径、文字吃字号，走的是同一段 `set_style`）——
+    /// 洞离圆心的距离一起放大；而只换颜色（形状没动）那一趟，痕迹一个数都不许变。
+    #[test]
+    fn erase_hole_scales_with_badge_size_but_not_with_color_only() {
+        let mut badge = AnnoObject {
+            shape: Shape::Serial {
+                center: (60.0, 60.0),
+                radius: 14.0,
+                number: 1,
+                color: RED,
+            },
+            erased: vec![EraseStamp::Pen {
+                points: vec![(66.0, 60.0)],
+                width: 9.0,
+            }],
+        };
+        badge.set_style(28.0, RED, None);
+        match &badge.erased[0] {
+            EraseStamp::Pen { points, .. } => assert_eq!(
+                points.as_slice(),
+                &[(72.0, 60.0)],
+                "半径翻倍，洞离圆心的距离也翻倍"
+            ),
+            _ => panic!("应是 Pen 痕迹"),
+        }
+
+        let mut rect = AnnoObject {
+            shape: Shape::Rect {
+                a: (10.0, 10.0),
+                b: (40.0, 30.0),
+                width: 2.0,
+                color: RED,
+                style: LineStyle::Solid,
+            },
+            erased: vec![EraseStamp::Rect {
+                a: (12.0, 12.0),
+                b: (20.0, 18.0),
+            }],
+        };
+        let before = rect.erased.clone();
+        rect.set_style(2.0, [0, 0, 255, 255], None);
+        assert_eq!(rect.erased, before, "只换颜色不许碰痕迹");
     }
 
     /// REQ-006：选中后改样式——矩形/线/箭头/铅笔改宽+色，文字改字号+色，
