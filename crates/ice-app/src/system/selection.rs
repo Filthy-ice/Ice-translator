@@ -1965,7 +1965,9 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
             ui.ctx().data_mut(|d| d.insert_temp(paint_key, frozen_id));
             ui.ctx()
                 .send_viewport_cmd(egui::ViewportCommand::Resizable(false));
-            crate::system::cover::suppress_chrome();
+            // 菜单栏归 `logic()` 每帧的 `pump_chrome` 管，不在这里碰：这一段跑在 AppKit
+            // `drawRect` 内，223 那版在这里裸调表现选项被系统抛了 Objective-C 异常直接
+            // abort（D-54 第二版根因②），绘制闭包里不许再碰 AppKit 表现选项。
         }
         let child = ui.ctx().clone();
         let field = Field::new(Rect::from_min_size(Pos2::ZERO, points), points);

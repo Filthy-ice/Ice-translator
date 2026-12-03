@@ -32,7 +32,9 @@ use objc2::MainThreadMarker;
 #[cfg(target_os = "macos")]
 use objc2::rc::Retained;
 #[cfg(target_os = "macos")]
-use objc2_app_kit::{NSApplication, NSWindow};
+use objc2_app_kit::{NSApplication, NSApplicationPresentationOptions, NSWindow};
+#[cfg(target_os = "macos")]
+use std::sync::atomic::AtomicBool;
 
 /// 一次"盖住整块屏"的请求结果。
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -214,37 +216,213 @@ const fn cover_level() -> objc2_app_kit::NSWindowLevel {
     25
 }
 
-/// 遮罩期间隐藏菜单栏，让鼠标在苹果图标区域也能画框。
-#[cfg(target_os = "macos")]
-pub fn suppress_chrome() {
-    use objc2_app_kit::{NSApplication, NSApplicationPresentationOptions};
-    let Some(mtm) = MainThreadMarker::new() else {
-        return;
-    };
-    let app = NSApplication::sharedApplication(mtm);
-    app.setPresentationOptions(NSApplicationPresentationOptions::AutoHideMenuBar);
-    SUPPRESSED.store(true, std::sync::atomic::Ordering::Relaxed);
+/// chrome（菜单栏那一带）该做什么：截图中就禁用一次，截图结束恢复一次，其余帧不动。
+/// 纯函数，无头可测。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChromeAction {
+    /// 不动（绝大多数帧落在这里）。
+    Keep,
+    /// 进截图期且还没禁成：下发一次"整条收走"。
+    Suppress,
+    /// 截图期结束且禁用还挂着：还回默认。
+    Restore,
 }
 
-#[cfg(not(target_os = "macos"))]
-pub fn suppress_chrome() {}
-
-/// 遮罩结束恢复菜单栏（幂等：未隐藏时调用什么都不做）。
-#[cfg(target_os = "macos")]
-pub fn restore_chrome() {
-    use std::sync::atomic::Ordering;
-    if !SUPPRESSED.swap(false, Ordering::Relaxed) {
-        return;
+/// 判定只看三件事实：现在在不在截图期、上一轮禁用成了没有、系统拒过没有。
+/// D-53 那版就是在这里栽的：它存了个"要隐藏"的开关当状态，恢复端每帧无条件消费，
+/// 抑制只活一帧。判定必须跟着"截图期"这个事实走，不跟着一帧就被冲掉的旗子走。
+pub fn chrome_action(capturing: bool, active: bool, failed: bool) -> ChromeAction {
+    if capturing && !active && !failed {
+        ChromeAction::Suppress
+    } else if !capturing && active {
+        ChromeAction::Restore
+    } else {
+        ChromeAction::Keep
     }
-    use objc2_app_kit::{NSApplication, NSApplicationPresentationOptions};
-    let Some(mtm) = MainThreadMarker::new() else {
-        return;
-    };
-    let app = NSApplication::sharedApplication(mtm);
-    app.setPresentationOptions(NSApplicationPresentationOptions::Default);
+}
+
+/// 禁用已经落地（`setPresentationOptions` 成功过一次）。
+#[cfg(target_os = "macos")]
+static ACTIVE: AtomicBool = AtomicBool::new(false);
+/// 系统拒绝过一次：本进程不再试，避免每帧刷同一条拒绝日志（`Restore` 不看它）。
+#[cfg(target_os = "macos")]
+static FAILED: AtomicBool = AtomicBool::new(false);
+
+/// 每帧从 `logic()` 调（**不在绘制闭包里**：223 那版在 AppKit `drawRect` 内裸调
+/// `setPresentationOptions`，系统一抛 Objective-C 异常就穿到不能 unwind 的边界直接 abort）。
+/// 系统若拒绝，接住只记一条 warn，不许崩。
+#[cfg(target_os = "macos")]
+pub fn pump_chrome(capturing: bool) {
+    use std::sync::atomic::Ordering;
+    match chrome_action(
+        capturing,
+        ACTIVE.load(Ordering::Relaxed),
+        FAILED.load(Ordering::Relaxed),
+    ) {
+        ChromeAction::Keep => {}
+        ChromeAction::Suppress => {
+            let Some(mtm) = MainThreadMarker::new() else {
+                return;
+            };
+            let opts = suppressed_options();
+            let caught = objc2::exception::catch(move || {
+                let app = NSApplication::sharedApplication(mtm);
+                app.setPresentationOptions(opts);
+                (app.presentationOptions(), app.isActive())
+            });
+            match caught {
+                Ok((readback, active)) => {
+                    ACTIVE.store(true, Ordering::Relaxed);
+                    tracing::debug!(active, ?readback, "遮罩期菜单栏已禁用");
+                }
+                Err(exc) => {
+                    FAILED.store(true, Ordering::Relaxed);
+                    let (name, reason) = describe_exception(exc.as_deref());
+                    tracing::warn!(
+                        name = %name,
+                        reason = %reason,
+                        "遮罩期菜单栏禁用被系统拒绝（本进程不再试）"
+                    );
+                }
+            }
+        }
+        ChromeAction::Restore => {
+            ACTIVE.store(false, Ordering::Relaxed);
+            if let Some(mtm) = MainThreadMarker::new() {
+                let caught = objc2::exception::catch(move || {
+                    NSApplication::sharedApplication(mtm)
+                        .setPresentationOptions(NSApplicationPresentationOptions::Default);
+                });
+                if caught.is_ok() {
+                    tracing::debug!("遮罩结束，菜单栏恢复");
+                } else {
+                    tracing::warn!("遮罩结束，菜单栏恢复时系统抛了异常");
+                }
+            }
+        }
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn restore_chrome() {}
+pub fn pump_chrome(_capturing: bool) {}
 
-static SUPPRESSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// 整条收走（`HideMenuBar`）且把菜单键一起禁（`DisableAppleMenu`）：顶边不再唤出、
+/// 苹果图标按下不再弹菜单。冻结画面本来就画着菜单栏，看不出缺。
+/// 用 `.union()` 不用 `|`：`|` 不是 const，这一手要在 `const fn` 里给。
+#[cfg(target_os = "macos")]
+const fn suppressed_options() -> NSApplicationPresentationOptions {
+    NSApplicationPresentationOptions::HideMenuBar
+        .union(NSApplicationPresentationOptions::DisableAppleMenu)
+}
+
+/// 把系统抛的异常读成人话：是 `NSException` 就取 name/reason，取不到/不是就
+/// 分别写"<非 NSException>"/空串。`Exception::name()/reason()` 不是 pub
+/// （objc2 `exception.rs:146/152`），要自己对它发消息拿。
+#[cfg(target_os = "macos")]
+fn describe_exception(exc: Option<&objc2::exception::Exception>) -> (String, String) {
+    use objc2::msg_send;
+    use objc2_foundation::NSString;
+    let Some(exc) = exc else {
+        return ("<非 NSException>".to_string(), String::new());
+    };
+    let name: Option<Retained<NSString>> = unsafe { msg_send![exc, name] };
+    let reason: Option<Retained<NSString>> = unsafe { msg_send![exc, reason] };
+    (
+        name.map_or_else(|| "<非 NSException>".to_string(), |s| s.to_string()),
+        reason.map_or_else(String::new, |s| s.to_string()),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ChromeAction, chrome_action};
+
+    /// 下发的那一手必须是"整条收走 + 连苹果菜单一起禁"，不许回到自动隐藏那一档：
+    /// 自动隐藏把栏挪走却留着热区，苹果图标一带起笔照样弹系统菜单（D-54 两轮真机复报）。
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn suppressed_options_take_the_bar_away_instead_of_auto_hiding_it() {
+        use objc2_app_kit::NSApplicationPresentationOptions;
+        let opts = super::suppressed_options();
+        assert!(
+            opts.contains(NSApplicationPresentationOptions::HideMenuBar),
+            "必须整条收走：顶边不许再唤出"
+        );
+        assert!(
+            opts.contains(NSApplicationPresentationOptions::DisableAppleMenu),
+            "苹果菜单键必须一起禁，否则起笔那一下还是系统先应"
+        );
+        assert!(
+            !opts.contains(NSApplicationPresentationOptions::AutoHideMenuBar),
+            "不许回到自动隐藏：那档留着热区，就是 D-54 的半个根因"
+        );
+    }
+
+    /// D-53 那版的教训：它拿一个"要隐藏"的开关当状态，恢复端每帧无条件消费，
+    /// **下一帧就把菜单栏恢复了**，抑制只活一帧——所以苹果菜单一直照弹。
+    /// 判定必须跟着"截图期"这个事实走，不跟着一帧就被冲掉的旗子走。
+    #[test]
+    fn chrome_follows_the_capture_state_not_a_one_frame_flag() {
+        assert_eq!(
+            chrome_action(true, false, false),
+            ChromeAction::Suppress,
+            "进截图期且还没禁成：禁用一次"
+        );
+        assert_eq!(
+            chrome_action(true, true, false),
+            ChromeAction::Keep,
+            "已禁成的帧不动：每帧重发既浪费又给系统刷存在感"
+        );
+        assert_eq!(
+            chrome_action(true, false, true),
+            ChromeAction::Keep,
+            "failed 不重试：系统拒一次就不再每帧刷同一条拒绝日志"
+        );
+        assert_eq!(
+            chrome_action(true, true, true),
+            ChromeAction::Keep,
+            "failed 优先：不再试就没有新动作"
+        );
+        assert_eq!(
+            chrome_action(false, true, false),
+            ChromeAction::Restore,
+            "截图期结束且禁用还挂着：恢复一次"
+        );
+        assert_eq!(
+            chrome_action(false, true, true),
+            ChromeAction::Restore,
+            "恢复不看 failed：禁成过就还回去"
+        );
+        assert_eq!(
+            chrome_action(false, false, false),
+            ChromeAction::Keep,
+            "没截图又没禁用过：什么都不动"
+        );
+        assert_eq!(
+            chrome_action(false, false, true),
+            ChromeAction::Keep,
+            "系统拒过且从没禁成过：没有可恢复的东西"
+        );
+    }
+
+    /// 代码形状：chrome 只许归 `logic()` 每帧的泵管。绘制闭包（AppKit `drawRect` 内）
+    /// 不许再碰表现选项——223 那版在那里裸调，系统抛 Objective-C 异常穿到不能 unwind
+    /// 的边界直接 abort；旧的一帧消费式恢复也必须删干净。
+    #[test]
+    fn chrome_is_pumped_from_logic_not_from_the_draw_closure() {
+        let selection = crate::system::implementation_lines(include_str!("selection.rs"));
+        assert!(
+            !selection.contains("suppress_chrome"),
+            "绘制闭包不许再藏一份 chrome 下发：那一版在 drawRect 内裸调，系统抛异常直接 abort"
+        );
+        let app = include_str!("../app.rs");
+        assert!(
+            app.contains("pump_chrome("),
+            "chrome 必须由 logic() 每帧泵，不在遮罩的绘制闭包里"
+        );
+        assert!(
+            !app.contains("restore_chrome"),
+            "旧的一帧消费式恢复必须删干净（D-53 那版下一帧就把菜单栏恢复了）"
+        );
+    }
+}

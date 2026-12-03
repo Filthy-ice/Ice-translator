@@ -294,6 +294,7 @@ python3 -B tests/test_workflow.py       # SDD 引擎自身回归（36 项）
 | **滚轮改选框大小，方向反了**（走查 W-17.5，2026-12-03 真机） | `delta.y` 的符号跟着系统的"自然滚动"走：关着时向上滚为正、开着为负；代码里写死 `-delta.y` 等于替用户猜了他的设置 | `selection.rs` 的 `wheel_notches(delta_y, natural)` 按 `system::mouse::natural_scrolling()`（读 `com.apple.swipescrolldirection`）把符号统一成"物理向上＝放大"。日志 `滚轮进几何` 带 `natural=` 与 `notch=`：方向不对先看这两个字段，别再改符号 |
 | **文字再编辑时整片字往右下挪、多行越往下越不齐**（缺陷 D-55，走查 W-18.3） | 编辑框套在外框里（内边距 8/4）、egui 按字体上下伸部排行（20pt 一行 21），而标注层落墨按字号×1.25 推进（25）——两套几何，编辑器看到的位置不是落下去的位置 | 编辑器自己排版：`TextEdit::layouter` 里给 `TextFormat::line_height` 锁成字号×`LINE_HEIGHT_RATIO`；Area 落点由 `editor_origin` 拿排好的 galley 反推（首行首字基线−ascent＋内边距），三种字号同一公式、不写死常数 |
 | **很小的框/箭头点不中本体，一按就成了改形**（缺陷 D-56，走查 W-16.1） | 控制点抓取半径 9pt 是固定的：12×12 的小框四个角的抓取圈把本体全盖住，怎么按都先中控制点 | `grab_control_point` 加一条"离对象落墨盒中心 > 同一个 9pt 才抢"：按在本体中段（离中心近）就是拖动；长线两端离中心远，照旧改形。不加新数字 |
+| **遮罩明明盖住了菜单栏，苹果菜单还是弹出来**（缺陷 D-54，走查 W-6.10） | 两层：① D-53 那版 `suppress_chrome` 置开关、`restore_chrome` 在 `logic()` 里每帧消费，**下一帧就把菜单栏恢复了**，抑制只活一帧；② 第一版修复在遮罩绘制闭包（AppKit `drawRect` 内）裸调 `setPresentationOptions`，系统抛了 Objective-C 异常，穿到不能 unwind 的边界直接 abort（崩溃报告 `_NSViewDrawRect → abort`，没有 Rust panic 消息） | chrome 跟着**截图期**走：`pump_chrome(capturing)` 每帧从 `logic()` 泵（不在绘制闭包里），截图中禁用一次（`HideMenuBar \| DisableAppleMenu`）、结束恢复一次；调用包在 `objc2::exception::catch` 里，系统拒绝只记一条 warn、不崩。日志 `遮罩期菜单栏已禁用 active=` 读得到；`被系统拒绝 name= reason=` 就是系统给的原因 |
 
 ## 10. 界面自测与取证纪律（2026-11-09 深夜定稿）
 
