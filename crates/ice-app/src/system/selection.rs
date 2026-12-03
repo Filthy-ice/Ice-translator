@@ -1481,6 +1481,14 @@ fn resize_keep_center(rect: Rect, w_px: f32, h_px: f32, field: Field) -> Rect {
     field.clamp(Rect::from_min_max(min, max))
 }
 
+/// 滚轮一格的方向：**物理向上＝+1（放大）**，与系统"自然滚动"开关无关。
+/// AppKit 的 `delta.y` 已经按系统滚动方向换算过一次：关着自然滚动时向上滚为正、开着为负，
+/// 所以这里按 `natural` 把符号统一回"物理向上"，别再猜第二次。
+fn wheel_notches(delta_y: f32, natural: bool) -> f32 {
+    let raw = if natural { -delta_y } else { delta_y };
+    if raw != 0.0 { raw.signum() } else { 0.0 }
+}
+
 /// 滚轮一格给多大：**宽高各 1 像素**（用户 2026-11-19 第二次口径——上一版按 6% 扩缩他嫌快，
 /// 点名要"横纵都是一个像素点一个像素点放大"）。`notches` 是这一帧数到的格数，正＝放大。
 /// 固定点是中心，这件事由 [`resize_keep_center`] 管，这里只管"这一格长几个像素"。
@@ -2758,16 +2766,17 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         // （触控板一次挥动能给上百），拿它换算就还是上一版那种"一跳一大截"。
         // 固定点只有中心（走 `resize_keep_center`）；生效条件：有有效框、指针落在框上、
         // 没压在药丸或浮层上、文字输入没开、而且不在拖框途中。
+        let natural = crate::system::mouse::natural_scrolling();
         let notches = child.input(|i| {
             i.events
                 .iter()
                 .filter_map(|e| match e {
-                    // 方向：`-delta.y` 这一支是**当初猜的**（真机反馈"向上滚反而缩小"）。
-                    // AppKit 在事件进 winit 之前就已经按系统的滚动方向换算过一次，
-                    // 所以这里猜符号等于猜两次。先把原值打进日志，用一次真机滚动定死。
+                    // 方向定死于 2026-12-03 真机：他关着"自然滚动"，向上滚 `delta_y` 为正、
+                    // 框却变小——旧代码把符号取负是当初猜的，等于替用户猜了他的设置。
+                    // 符号按系统偏好换算成"物理向上＝放大"（`wheel_notches`），两种设置都对。
                     egui::Event::MouseWheel { delta, .. } => {
-                        let d = -delta.y;
-                        tracing::debug!(delta_y = delta.y, "滚轮进几何");
+                        let d = wheel_notches(delta.y, natural);
+                        tracing::debug!(delta_y = delta.y, natural, notch = d, "滚轮进几何");
                         (d != 0.0).then_some(d.signum())
                     }
                     _ => None,
@@ -4944,12 +4953,55 @@ mod tests {
             "滚轮读数只许这一处进几何"
         );
         assert!(
-            body.contains("let d = -delta.y;"),
-            "方向在取事件那一处定：向上滚＝放大（真机反了就改这个符号）"
-        );
-        assert!(
             body.contains("resize_keep_center(rect, w_px, h_px, field)"),
             "滚轮走中心固定那一支，不另写一份算术"
+        );
+    }
+
+    /// 方向钉死（W-17.5，2026-12-03 真机）：**物理向上＝放大**，与系统"自然滚动"开关无关。
+    /// AppKit 的 `delta.y` 已按系统偏好换算过一次——关着时向上滚为正、开着为负——
+    /// `wheel_notches` 按 `natural` 把符号统一回物理方向，两种设置都要"向上＝放大"。
+    #[test]
+    fn wheel_up_grows_under_both_scroll_settings() {
+        assert_eq!(
+            wheel_notches(3.0, false),
+            1.0,
+            "关着自然滚动时向上滚为正，物理向上＝放大"
+        );
+        assert_eq!(
+            wheel_notches(-3.0, false),
+            -1.0,
+            "关着自然滚动时向下滚为负，物理向下＝缩小"
+        );
+        assert_eq!(
+            wheel_notches(-3.0, true),
+            1.0,
+            "开着自然滚动时向上滚为负（AppKit 已换算过一次），仍要物理向上＝放大"
+        );
+        assert_eq!(
+            wheel_notches(3.0, true),
+            -1.0,
+            "开着自然滚动时向下滚为正，仍要物理向下＝缩小"
+        );
+        assert_eq!(wheel_notches(0.0, true), 0.0, "零保留零，不许凭空滚出一格");
+    }
+
+    /// 形状核查：`MouseWheel` 那一臂必须走 `wheel_notches` 并按系统偏好换算，
+    /// 且不许再出现写死的取负（防止有人把符号猜死回去——那正是 W-17.5 的病因）。
+    #[test]
+    fn the_wheel_arm_derives_its_sign_from_the_system_preference() {
+        let body = crate::system::implementation_lines(include_str!("selection.rs"));
+        assert!(
+            body.contains("let natural = crate::system::mouse::natural_scrolling();"),
+            "换算的依据必须是系统偏好那一读，不许再手写符号"
+        );
+        assert!(
+            body.contains("let d = wheel_notches(delta.y, natural);"),
+            "滚轮格数必须走 wheel_notches(delta.y, natural) 统一换算"
+        );
+        assert!(
+            !body.contains("-delta.y"),
+            "不许把符号写死回去：关着自然滚动向上为正／开着为负，两种都要物理向上＝放大"
         );
     }
 

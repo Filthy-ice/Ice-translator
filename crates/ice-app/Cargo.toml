@@ -162,6 +162,8 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
     # CHG-019：SCK 两层回调的第二个参数都是 `*mut NSError`，日志要读它的 domain 与 code
     # （只读这两样，`localizedDescription` 可能带窗口标题——那是用户内容，不进日志）
     "NSError",
+    # NSUserDefaults：读系统滚动方向偏好（滚轮改选框的符号按它换算）；只多开本 crate 已有模块，不新增 crate 名。
+    "NSUserDefaults",
 ] }
 # CHG-019 取像素那一小段（`system::sck::to_rgba`）要的两个模块，都是**树里已有**的名字，
 # 提到直接依赖只是为了开 feature——`cargo tree` 的名字数因此不变，这是 REQ-006 的判据。

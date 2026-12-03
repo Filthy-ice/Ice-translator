@@ -64,11 +64,32 @@ pub const fn cursor() -> Option<egui::Pos2> {
     None
 }
 
+/// 系统是否开着"自然滚动"（`com.apple.swipescrolldirection`）。滚轮格数的符号按它换算，
+/// 见 `selection.rs` 的 `wheel_notches`。
+#[cfg(target_os = "macos")]
+pub fn natural_scrolling() -> bool {
+    // 与 `system::window` 同一条规矩：只在主线程上碰 AppKit。无头测试跑在工作线程上，
+    // 这里拿不到标记就回 false——调用方把它当"不知道"，不许拿它做超出换算符号的事。
+    let Some(_mtm) = MainThreadMarker::new() else {
+        return false;
+    };
+    let key = NSString::from_str("com.apple.swipescrolldirection");
+    NSUserDefaults::standardUserDefaults().boolForKey(&key)
+}
+
+/// 非 macOS 没有这道全局偏好，恒 `false`（滚轮符号按"关着自然滚动"那一档换算）。
+#[cfg(not(target_os = "macos"))]
+pub fn natural_scrolling() -> bool {
+    false
+}
+
 use eframe::egui;
 #[cfg(target_os = "macos")]
 use objc2::MainThreadMarker;
 #[cfg(target_os = "macos")]
 use objc2_app_kit::NSEvent;
+#[cfg(target_os = "macos")]
+use objc2_foundation::{NSString, NSUserDefaults};
 
 #[cfg(test)]
 mod tests {
