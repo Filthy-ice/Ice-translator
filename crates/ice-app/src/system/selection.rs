@@ -18,6 +18,7 @@ use crate::system::wake_root;
 use egui::{Id, Pos2, Rect, Vec2, pos2};
 use ice_core::document::PixelRect;
 use ice_vision::paint::FileMetrics;
+use ice_vision::typeset::LINE_HEIGHT_RATIO;
 
 /// 一次拖选期间的临时状态。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1446,16 +1447,52 @@ fn input_width(widest: f32, at_x: f32, bounds: Rect) -> f32 {
 const CURSOR_SLACK: f32 = 24.0;
 const MIN_INPUT_W: f32 = 64.0;
 
-/// 多行输入框的落点（REQ-002 不许跑出屏）：预计高度 = 行数 × 字号 × 1.25 + 内边距，
-/// 装不下就把**整块往上挪**——只挪位置，不改字号、不吞行数（用户敲出来的行不能消失）。
-fn input_pos(at: Pos2, lines: usize, font_size: f32, bounds: Rect) -> Pos2 {
-    let est_h = (lines.max(1) as f32) * font_size * 1.25 + 8.0;
-    let y = if at.y + est_h > bounds.max.y {
+/// 文字编辑器自己排版：行高锁成标注层那条 `字号 × LINE_HEIGHT_RATIO`——egui 默认按字体上下伸部算
+/// （20pt 只有 21），多行时编辑框里比落墨每行紧 4pt。字色字号也在这里给，TextEdit 只管光标与输入。
+/// （缺陷 D-55，2026-12-03 真机"双击旧件，整片文字往右下突出"的那一半。）
+fn edit_layout_job(
+    text: &str,
+    font: egui::FontId,
+    ink: egui::Color32,
+    wrap_width: f32,
+) -> egui::text::LayoutJob {
+    let line_h = font.size * LINE_HEIGHT_RATIO;
+    let mut job = egui::text::LayoutJob::simple(text.to_owned(), font, ink, wrap_width);
+    job.sections[0].format.line_height = Some(line_h);
+    job
+}
+
+/// 编辑框 Area 该落在哪，才能让**第一行的墨迹左上**正好压在 `pp`（对象的 at，或新建时的点击点）。
+/// 不写死常数：拿排好的 galley 自己量——首行首字基线减 ascent 就是墨迹顶，加上外框内边距(8,4)与
+/// 首行 pos 再反推。空文本（一个字都没有）就拿"一"排一次当探针，三种字号同一公式。
+/// （缺陷 D-55 的另一半：Area 直接放 at 会把首行墨迹右推 8、下推 4.8。）
+fn editor_origin(pp: egui::Pos2, galley: &egui::Galley, margin: egui::Vec2) -> egui::Pos2 {
+    // 首行没字形（文本以回车开头）时顺延到第一个有字的行，把它多走的那几行 pos.y
+    // 折算回首行——两行格式相同，墨迹的行内偏移一样，只差行位置的整数倍。
+    let first_row_y = galley.rows.first().map_or(0.0, |placed| placed.pos.y);
+    let Some(g) = galley
+        .rows
+        .iter()
+        .find_map(|placed| placed.row.glyphs.first())
+    else {
+        // 整篇没字形：调用方空文本时拿"一"的探针进来，走不到这；真到了也只能原样落
+        return pp;
+    };
+    // 墨迹左上 = Area 落点 + 内边距 + 首行 pos + (g.pos.x, g.pos.y − font_ascent)；
+    // 要它等于 pp，反推落点。
+    let ink_offset = egui::vec2(g.pos.x, first_row_y + g.pos.y - g.font_ascent);
+    pp - margin - ink_offset
+}
+
+/// 编辑框 y 的上限夹取（REQ-002 不许跑出屏，原 `input_pos` 保留的那半截行为）：预计高度 =
+/// 行数 × 字号 × 1.25 + 内边距，装不下就把**整块往上挪**——只挪位置，不改字号、不吞行数
+/// （用户敲出来的行不能消失）。
+fn clamp_editor_y(at_y: f32, est_h: f32, bounds: Rect) -> f32 {
+    if at_y + est_h > bounds.max.y {
         (bounds.max.y - est_h).max(bounds.min.y)
     } else {
-        at.y
-    };
-    Pos2::new(at.x, y)
+        at_y
+    }
 }
 
 /// 以**选框中心为固定点**把框改成 `w_px × h_px`（物理像素）。
@@ -2214,12 +2251,6 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         if let Some((at, text)) = ts.text_input.as_mut() {
             // 行数与字号先算好（REQ-002：随行数长高、不许跑出屏、不许压药丸）。
             let rows = text_lines(text).len();
-            let pt = input_pos(
-                *at,
-                rows,
-                TEXT_SIZE[input_style.thickness_idx],
-                ann_field.bounds,
-            );
             // 宽跟着内容：逐行用**界面自己的字体**量一遍取最宽，空着时按提示语量
             // （用户 2026-11-19 那条"不该一上来就有一个超出选框的输入框"）。
             // 量的是控件真正会用的那个 font_id，不是字号×字符数——估小了会误折行，估大了就是现在这个毛病。
@@ -2241,7 +2272,30 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                     })
                     .fold(0.0f32, f32::max)
             };
-            let wide = input_width(widest, pt.x, ann_field.bounds);
+            let wide = input_width(widest, at.x, ann_field.bounds);
+            // 探针（D-55）：按控件真会用的那套排版（同字体同字色、行高锁成落墨那条）把内容排
+            // 一遍，落点从它反推。空文本拿"一"当探针。wrap 宽给外框内宽（wide−16）：控件自己
+            // 量 galley 用的也是扣掉框之后的宽，Text 给够了不自动折，首行位置两边一致。
+            let probe = ui.fonts_mut(|f| {
+                f.layout_job(edit_layout_job(
+                    if text.is_empty() {
+                        "一"
+                    } else {
+                        text.as_str()
+                    },
+                    input_font.clone(),
+                    input_ink,
+                    wide - 16.0,
+                ))
+            });
+            // 落点由排好的 galley 反推（缺陷 D-55，2026-12-03 真机"双击旧件，整片文字往右下
+            // 突出"）：Area 直接放 at 会把首行墨迹右推 8、下推 4.8（外框内边距），再编辑时
+            // 字挪位。反推完第一行的墨迹左上正好压回 at。
+            let mut pt = editor_origin(*at, &probe, egui::vec2(8.0, 4.0));
+            // 装不下就整块往上挪（REQ-002，原 input_pos 那半截行为原样保留）：
+            // 只挪 y，不改字号、不吞行数；est_h 还是老口径 行数×字号×1.25＋内边距。
+            let est_h = (rows.max(1) as f32) * TEXT_SIZE[input_style.thickness_idx] * 1.25 + 8.0;
+            pt.y = clamp_editor_y(at.y, est_h, ann_field.bounds);
             let id = Id::NULL.with("ice-selection.text-input").with(display);
             let area = egui::Area::new(id)
                 .fixed_pos(pt)
@@ -2262,6 +2316,21 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                             // 多行控件（CHG-018 REQ-002）：回车由 TextEdit 自己插换行，
                             // 高度随行数自然长；宽度＝上面量出来的内容宽，**给够当前这一行就
                             // 不会自动折**——落墨只认用户敲的回车。
+                            // 行高/字位由我们自己的 layouter 排（edit_layout_job，D-55）：
+                            // TextEdit 默认那套行高按字体上下伸部算，与落墨不是一条。
+                            let mut layouter =
+                                |ui: &egui::Ui,
+                                 buffer: &dyn egui::widgets::text_edit::TextBuffer,
+                                 wrap_width: f32| {
+                                    ui.fonts_mut(|f| {
+                                        f.layout_job(edit_layout_job(
+                                            buffer.as_str(),
+                                            input_font.clone(),
+                                            input_ink,
+                                            wrap_width,
+                                        ))
+                                    })
+                                };
                             let edit = egui::TextEdit::multiline(text)
                                 .id(id.with("edit"))
                                 .frame(egui::Frame::NONE)
@@ -2271,6 +2340,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                                 .font(input_font.clone())
                                 .desired_width(wide)
                                 .hint_text(INPUT_HINT)
+                                .layouter(&mut layouter)
                                 .show(ui);
                             if !edit.response.has_focus() {
                                 edit.response.request_focus();
@@ -3657,6 +3727,7 @@ pub const OPT_W: f32 = 46.0;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::system::annotate::text_layout;
     use egui::vec2;
 
     /// 主屏：1920×1080 的点、2 倍像素（**故意用非 1.0 的比例**——本机在线两屏都是 1.0，
@@ -5125,6 +5196,154 @@ mod tests {
         );
     }
 
+    /// 形状核查（缺陷 D-55 防回退）：编辑框的行高必须由我们自己排版锁进
+    /// `TextFormat::line_height`（字号×LINE_HEIGHT_RATIO，与标注层落墨同一条），
+    /// 落点必须经 `editor_origin` 拿排好的 galley 反推——不许再回到"Area 直接放在
+    /// 对象原点上"的旧写法（2026-12-03 真机"双击旧件，整片文字往右下突出"）。
+    #[test]
+    fn the_editor_never_drops_the_area_on_the_object_origin_again() {
+        let body = crate::system::implementation_lines(include_str!("selection.rs"));
+        let tight: String = body.chars().filter(|c| !c.is_whitespace()).collect();
+        assert!(
+            tight.contains("line_height=Some("),
+            "编辑框行高要锁在 TextFormat::line_height 上，缺了就是编辑器一套行距、落墨一套行距"
+        );
+        assert!(
+            !tight.contains("letpt=input_pos("),
+            "落点不许再由 input_pos 直接放在对象原点上（那会把首行墨迹右推 8、下推 4.8）"
+        );
+    }
+
+    /// **真控件两帧探针**（缺陷 D-55）：再编辑时编辑框必须把**第一行的墨迹左上**压回对象原位，
+    /// 且行距与落墨同一条（`字号 × LINE_HEIGHT_RATIO`）。旧写法把 Area 直接放 at：首行右偏 8、
+    /// 下偏 4.8（外框内边距），行距 egui 默认 20pt 只有 21，多行越往下越不齐。三档字号同一公式、
+    /// 不写死常数。文字形状第二帧才出（第一帧 shapes 里只有占位），所以跑两帧取第二帧的 shapes；
+    /// 墨迹左上 = `TextShape.pos + row.pos + (glyph.pos.x, glyph.pos.y − font_ascent)`。
+    #[test]
+    fn the_editor_puts_the_first_line_where_the_object_inks_it() {
+        let Some(fonts) = crate::fonts::definitions() else {
+            // 不是 macOS／这台机器没有黑体文件：没得装就不该硬失败（同 fonts.rs 的口径）
+            return;
+        };
+        let ctx = egui::Context::default();
+        ctx.set_fonts(fonts);
+        // 2 倍像素（真机口径，仓里的 Field 也故意用 2.0）：egui 对行高与字位按像素取整，
+        // 1 倍下 14pt 的 17.5 会被取整成 18，0.01 的容差量到的就是取整噪声而不是几何。
+        ctx.set_pixels_per_point(2.0);
+        let frame_input = |time: f64| egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1200.0, 900.0))),
+            time: Some(time),
+            ..Default::default()
+        };
+        // 字体清单要到第一帧才建起来（egui 的 "No fonts available until first call"）
+        ctx.run_ui(frame_input(0.0), |_ui| {})
+            .drop_without_applying_deltas();
+
+        for size in TEXT_SIZE {
+            let font = egui::FontId::proportional(size);
+            let ink = egui::Color32::BLACK;
+            let line_h = size * LINE_HEIGHT_RATIO;
+            let expect_h = text_layout("一\n二\n三", size).2;
+            assert!((line_h * 3.0 - expect_h).abs() <= 0.01, "行距口径同源");
+
+            // 探针：与真控件同一支排版函数（行高锁在落墨那条上）
+            let probe = ctx.fonts_mut(|f| {
+                f.layout_job(edit_layout_job("一\n二\n三", font.clone(), ink, 400.0))
+            });
+            // 落点反推：要第一行的墨迹左上正好在 (100,100)
+            let pt = editor_origin(pos2(100.0, 100.0), &probe, vec2(8.0, 4.0));
+            let mut buffer = String::from("一\n二\n三");
+            let id = Id::NULL.with("ice-selection.text-input").with("d55-probe");
+
+            let draw = |ui: &egui::Ui, text: &mut String, font: &egui::FontId| {
+                egui::Area::new(id)
+                    .fixed_pos(pt)
+                    .order(egui::Order::Foreground)
+                    .show(ui, |ui| {
+                        // 与真编辑框同一层外框：透明底＋内边距(8,4)
+                        egui::Frame::NONE
+                            .fill(egui::Color32::TRANSPARENT)
+                            .inner_margin(egui::Margin::symmetric(8, 4))
+                            .show(ui, |ui| {
+                                let mut layouter =
+                                    |ui: &egui::Ui,
+                                     buffer: &dyn egui::widgets::text_edit::TextBuffer,
+                                     wrap_width: f32| {
+                                        ui.fonts_mut(|f| {
+                                            f.layout_job(edit_layout_job(
+                                                buffer.as_str(),
+                                                font.clone(),
+                                                ink,
+                                                wrap_width,
+                                            ))
+                                        })
+                                    };
+                                egui::TextEdit::multiline(text)
+                                    .id(id.with("edit"))
+                                    .frame(egui::Frame::NONE)
+                                    .text_color(ink)
+                                    .font(font.clone())
+                                    .desired_width(400.0)
+                                    .hint_text("输入文字，回车换行")
+                                    .layouter(&mut layouter)
+                                    .show(ui);
+                            });
+                    });
+            };
+
+            // 第一帧：Text 形状还没出（只有占位），只跑不取
+            let mut out = ctx.run_ui(frame_input(0.0), |ui| draw(ui, &mut buffer, &font));
+            std::mem::take(&mut out.shapes);
+            out.drop_without_applying_deltas();
+            // 第二帧：取正文那个 Text 形状量墨迹
+            let mut out = ctx.run_ui(frame_input(0.016), |ui| draw(ui, &mut buffer, &font));
+            let shapes = std::mem::take(&mut out.shapes);
+            out.drop_without_applying_deltas();
+            let shape = shapes
+                .iter()
+                .find_map(|cs| match &cs.shape {
+                    egui::Shape::Text(t) if t.galley.job.text == "一\n二\n三" => Some(t),
+                    _ => None,
+                })
+                .expect("第二帧要出正文那个 Text 形状");
+
+            // 三行各自的墨迹左上
+            let mut inks = Vec::new();
+            for placed in &shape.galley.rows {
+                let g = placed.row.glyphs.first().expect("三行文字每行都得有字形");
+                inks.push(
+                    shape.pos + placed.pos.to_vec2() + egui::vec2(g.pos.x, g.pos.y - g.font_ascent),
+                );
+            }
+            assert_eq!(inks.len(), 3, "三行文字要折成三行墨迹");
+            // ① 第一行墨迹左上 == 对象原位 (100,100)。容差给**半个物理像素**（0.5/pp）：
+            // egui 的 round_area_position（containers/area.rs:647）把 Area 落点取整到物理像素格
+            // （pp=2 即 0.5pt 一格），ascent 的小数部分（14pt 是 1/32）落不进格子，残差最多
+            // ±0.25pt＝半个物理像素；这一格不归我们管，旧缺陷的 8/4.8 是它的十几倍。
+            // 行距与 galley 高不受 Area 取整影响（取整把三行一起挪），仍按 0.01。
+            let tol = 0.5 / ctx.pixels_per_point();
+            assert!(
+                (inks[0].x - 100.0).abs() <= tol && (inks[0].y - 100.0).abs() <= tol,
+                "首行墨迹要压在 (100,100)，实际 {:.4?}（字号 {size}）",
+                inks.iter().map(|p| (p.x, p.y)).collect::<Vec<_>>()
+            );
+            // ② 行距 == 落墨那条（text_layout 的高 / 行数＝字号×LINE_HEIGHT_RATIO）
+            for pair in [inks[1].y - inks[0].y, inks[2].y - inks[1].y] {
+                assert!(
+                    (pair - expect_h / 3.0).abs() <= 0.01,
+                    "行距 {pair} 要等于落墨的 {}（字号 {size}）",
+                    expect_h / 3.0
+                );
+            }
+            // ③ 同一 galley 的高 == 3 × 行高（TextEdit 拿它定高）
+            assert!(
+                (shape.galley.size().y - expect_h).abs() <= 0.01,
+                "galley 高 {} 要等于 3×行高 {expect_h}（字号 {size}）",
+                shape.galley.size().y
+            );
+        }
+    }
+
     /// 读数条**贴在选区左上角**（用户 2026-11-19 两次说的那句"大小还不在左上角"——
     /// 上一版按设计稿做成药丸末段，是规格记错了他的话）。三档判据各钉一条：
     /// 外侧上方够 → 贴外侧；顶到屏上缘 → 收进框内；贴右缘 → 整条往左夹。都不许压住选区或探出屏。
@@ -6339,19 +6558,23 @@ mod tests {
             MIN_INPUT_W,
             "贴右缘也给下限，不许给成 0 或负"
         );
-        // 落点：单行且靠上 ⇒ 原样不动
+        // 落点 y：单行且靠上 ⇒ 原样不动
         let at = pos2(100.0, 200.0);
-        assert_eq!(input_pos(at, 1, 20.0, screen), at, "装得下就不挪");
+        assert_eq!(
+            clamp_editor_y(at.y, 1.0 * 20.0 * 1.25 + 8.0, screen),
+            at.y,
+            "装得下就不挪"
+        );
         // 落点：贴着底缘写很多行 ⇒ 整块往上挪，且挪完底部不越界
         let low = pos2(100.0, 1070.0);
-        let moved = input_pos(low, 8, 20.0, screen);
-        assert!(moved.y < low.y, "该往上挪");
         let est_h = 8.0 * 20.0 * 1.25 + 8.0;
-        assert!(moved.y + est_h <= screen.max.y + 0.001, "挪完不许还探出屏");
-        assert!(moved.y >= screen.min.y, "也不许挪到屏上面去");
+        let moved_y = clamp_editor_y(low.y, est_h, screen);
+        assert!(moved_y < low.y, "该往上挪");
+        assert!(moved_y + est_h <= screen.max.y + 0.001, "挪完不许还探出屏");
+        assert!(moved_y >= screen.min.y, "也不许挪到屏上面去");
         // 行数再多也不越界（夹到屏顶为止，而不是把行吞掉）
-        let many = input_pos(pos2(100.0, 1070.0), 200, 20.0, screen);
-        assert!(many.y >= screen.min.y, "极端行数夹在屏顶");
+        let many_y = clamp_editor_y(1070.0, 200.0 * 20.0 * 1.25 + 8.0, screen);
+        assert!(many_y >= screen.min.y, "极端行数夹在屏顶");
     }
 
     /// REQ-005：二次编辑**保留换行**——回填三行、改成中间那行，落回去还是三行；
