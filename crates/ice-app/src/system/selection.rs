@@ -1647,8 +1647,9 @@ fn on_crop_handle(rect: Rect, here: Pos2) -> bool {
     (0..HANDLE_COUNT).any(|handle| here.distance(handle_center(rect, handle)) <= HANDLE_RADIUS)
 }
 
-/// 落在选中对象 `sel` 的某个控制点附近（点空间容差 `tol_pt`）→ 返回该控制点序号。
-/// 下标越界、无角点形状（铅笔/马赛克/序号/文字）都返回 `None`，即不抢角。
+/// 控制点只在"离它 ≤ `tol_pt` 且离对象落墨盒中心 > `tol_pt`"时才抢（缺陷 D-56，2026-12-03 真机
+/// "太小的时候不能直接拖动"）：小对象四个角的抓取圈会把整个本体盖住，一按就成改形——
+/// 离中心近说明这一下按在本体中段，归整体拖动；长线两端离中心远，照旧能改形。
 fn grab_control_point(
     objects: &std::sync::Arc<std::sync::Mutex<ObjectList>>,
     field: Field,
@@ -1656,17 +1657,15 @@ fn grab_control_point(
     here_pt: Pos2,
     tol_pt: f32,
 ) -> Option<usize> {
-    let cps = objects
-        .lock()
-        .ok()?
-        .objects
-        .get(sel)?
-        .control_points()
-        .into_iter()
-        .collect::<Vec<_>>();
+    let (cps, center_px) = objects.lock().ok()?.objects.get(sel).map(|o| {
+        let (x0, y0, x1, y1) = o.ink_box();
+        let center = Rect::from_min_max(pos2(x0, y0), pos2(x1, y1)).center();
+        (o.control_points(), (center.x, center.y))
+    })?;
+    let center_pt = px_to_point(field, center_px)?;
     cps.into_iter().enumerate().find_map(|(i, cp)| {
         px_to_point(field, cp)
-            .filter(|pp| pp.distance(here_pt) <= tol_pt)
+            .filter(|pp| pp.distance(here_pt) <= tol_pt && here_pt.distance(center_pt) > tol_pt)
             .map(|_| i)
     })
 }
@@ -6771,6 +6770,190 @@ mod tests {
         assert!(
             enter_arm.contains("if ts.text_input.is_some() || ts.size_focused {"),
             "文字输入或宽高格拿着焦点时，回车要整格什么都不做，把事件交给控件自己"
+        );
+    }
+
+    /// 缺陷 D-56（用户 2026-12-03 真机："太小的时候不能直接拖动，不好选中空白处，
+    /// 一般都成了拖动改变形状"）：12×12 的小框，四个角的 9pt 抓取圈把整个本体盖住，
+    /// 怎么按都先中控制点。规则：离控制点 ≤ 容差 **且** 离落墨盒中心 > 同一个容差才抢，
+    /// 否则归本体拖动。这条用 1.0× 屏写（用户真机在线两屏都是 1.0×）：命中容差 8 是
+    /// **物理像素**，2× 下 12pt 框的正中离描边 12px、本来就点不中本体——那是命中那半截的
+    /// 既有口径，不归这一笔管。
+    #[test]
+    fn a_tiny_object_drags_when_pressed_in_its_middle() {
+        // 1.0× 屏：点＝像素，每条距离都一眼可核
+        let field = Field::new(
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(800.0, 800.0)),
+            vec2(800.0, 800.0),
+        );
+        // 12×12 的小框（40..52），已选中
+        let tiny = objects_with(Shape::Rect {
+            a: (40.0, 40.0),
+            b: (52.0, 52.0),
+            width: 2.0,
+            color: PALETTE[0],
+            style: LineStyle::Solid,
+        });
+        // ① 按在本体正中（(46,46)）：离左上角控制点 8.49pt ≤9，旧判据会抢去改形——
+        //    但这一点离落墨盒中心是 0，按新判据必须归拖动。
+        let mut ts = ToolState {
+            tool: Some(Tool::Select),
+            selected: Some(0),
+            ..ToolState::default()
+        };
+        assert!(
+            try_grab_own(&mut ts, &tiny, field, pos2(46.0, 46.0), Tool::Select),
+            "小框正中那一按要被抓取路径接住（返回 true），不许落空去画新的"
+        );
+        assert!(
+            ts.resize_cp.is_none(),
+            "按在小框正中＝按在本体中段：离中心不够远，不许抢控制点改形（D-56 的本意）"
+        );
+        assert_eq!(
+            ts.moving,
+            Some(0),
+            "小框正中那一按必须是整体拖动这一件（moving=0），用户才能把太小的框拖走"
+        );
+        // ② 同一件，按在左上角**外侧** 2pt（(38,40)）：小框角到中心只有 8.49pt，
+        //    本体内角附近离中心都 ≤9（新判据归拖动），要改形只能按在角外——
+        //    这一点离角 2pt ≤9、离中心 10pt >9，必须抢控制点。
+        let mut ts = ToolState {
+            tool: Some(Tool::Select),
+            selected: Some(0),
+            ..ToolState::default()
+        };
+        assert!(
+            try_grab_own(&mut ts, &tiny, field, pos2(38.0, 40.0), Tool::Select),
+            "角外的这一按也在抓取半径内，仍要走抓取路径，不许掉进画新框"
+        );
+        assert_eq!(
+            ts.resize_cp,
+            Some(0),
+            "离左上角控制点 2pt 且离中心够远＝真要改角，resize_cp 必须是 0"
+        );
+        assert!(
+            ts.moving.is_none(),
+            "抢了控制点就不许同时进整体拖动，两态互斥"
+        );
+
+        // ③ 200×3 的长直线：按在中段（(140,41.5)，离两端各 ~100pt）必须拖动。
+        let line = objects_with(Shape::Line {
+            a: (40.0, 40.0),
+            b: (240.0, 43.0),
+            width: 2.0,
+            color: PALETTE[0],
+            style: LineStyle::Solid,
+        });
+        let mut ts = ToolState {
+            tool: Some(Tool::Select),
+            selected: Some(0),
+            ..ToolState::default()
+        };
+        assert!(
+            try_grab_own(&mut ts, &line, field, pos2(140.0, 41.5), Tool::Select),
+            "长线中段要被抓取路径接住"
+        );
+        assert!(
+            ts.resize_cp.is_none() && ts.moving == Some(0),
+            "长线中段离两端点都 ~100pt、离中心近：必须是拖动，不许误中端点改形"
+        );
+        // ④ 同一条线，按在离左端点 3pt（(43,40)）：离端点近且离中心 ~97pt，照旧抢端点改形。
+        let mut ts = ToolState {
+            tool: Some(Tool::Select),
+            selected: Some(0),
+            ..ToolState::default()
+        };
+        assert!(
+            try_grab_own(&mut ts, &line, field, pos2(43.0, 40.0), Tool::Select),
+            "端点旁 3pt 在抓取半径内，仍要走抓取路径"
+        );
+        assert_eq!(
+            ts.resize_cp,
+            Some(0),
+            "长线端点那一按必须抢端点（cp 0）改形：新判据不许把长线的改形手感也改没了"
+        );
+
+        // ⑤⑥ 100×80 的正常大框：行为与改前完全相同——本体上离角远的那一按拖动、
+        // 角旁 2pt 改形（防回归）。按点取**上边中段内侧 2pt**（(550,502)）：命中是按到描边的
+        // 距离算的（容差 8px），几何正中离边 40pt、改前改后都点不中——那是命中那半截的
+        // 既有口径，不归这一笔管；防回归要的是"本体上、离角远＝拖动"这一点。
+        let big = objects_with(Shape::Rect {
+            a: (500.0, 500.0),
+            b: (600.0, 580.0),
+            width: 2.0,
+            color: PALETTE[0],
+            style: LineStyle::Solid,
+        });
+        let mut ts = ToolState {
+            tool: Some(Tool::Select),
+            selected: Some(0),
+            ..ToolState::default()
+        };
+        assert!(
+            try_grab_own(&mut ts, &big, field, pos2(550.0, 502.0), Tool::Select),
+            "大框上边中段那一按要被抓取路径接住"
+        );
+        assert!(
+            ts.resize_cp.is_none() && ts.moving == Some(0),
+            "大框本体上离两角各 50pt 的那一按离四角都远于 9pt：一直是拖动，新判据不许改变这一点"
+        );
+        let mut ts = ToolState {
+            tool: Some(Tool::Select),
+            selected: Some(0),
+            ..ToolState::default()
+        };
+        assert!(
+            try_grab_own(&mut ts, &big, field, pos2(502.0, 500.0), Tool::Select),
+            "大框左上角旁 2pt（本体内）在抓取半径内"
+        );
+        assert_eq!(
+            ts.resize_cp,
+            Some(0),
+            "大框角旁那一按照旧改形：小对象放宽的判据不许殃及正常大小的对象"
+        );
+    }
+
+    /// D-56 的源码形状核查：`grab_control_point` 必须真用落墨盒把关——函数体里要有
+    /// `ink_box()`（取中心）与 `> tol_pt`（离中心严格大于**同一个入参容差**才抢）；
+    /// 且除 9pt 那个数（`9.0`／`CP_TOL_PT` 名字）外不许出现别的数字字面量当容差——"不加新数字"。
+    #[test]
+    fn grab_control_point_checks_ink_center_with_the_same_tolerance() {
+        let body = crate::system::implementation_lines(include_str!("selection.rs"));
+        let at = body
+            .find("fn grab_control_point(")
+            .expect("grab_control_point 必须还在 selection.rs 里");
+        let to = body[at..].find("\n}").map(|d| at + d).unwrap_or(body.len());
+        let func = &body[at..to];
+        assert!(
+            func.contains("ink_box()"),
+            "判据必须真的取落墨盒（ink_box）算中心：没有它，'离中心够远才抢'就是空话"
+        );
+        assert!(
+            func.contains("> tol_pt"),
+            "离中心这一判必须是严格大于**同一个入参容差**（> tol_pt）：不许另立一个数字"
+        );
+        // 扫函数体里的数字字面量：前一个字符是字母/数字/下划线的数字不算（那是 x0、y1 这类标识符）。
+        let chars: Vec<char> = func.chars().collect();
+        let mut literals: Vec<String> = Vec::new();
+        let mut i = 0usize;
+        while i < chars.len() {
+            let is_literal_start = chars[i].is_ascii_digit()
+                && (i == 0 || !(chars[i - 1].is_ascii_alphanumeric() || chars[i - 1] == '_'));
+            if is_literal_start {
+                let start = i;
+                while i < chars.len()
+                    && (chars[i].is_ascii_digit() || chars[i] == '.' || chars[i] == '_')
+                {
+                    i += 1;
+                }
+                literals.push(chars[start..i].iter().collect());
+            } else {
+                i += 1;
+            }
+        }
+        assert!(
+            literals.iter().all(|lit| lit.as_str() == "9.0"),
+            "函数体里出现数字字面量 {literals:?}：容差只许写 9.0（或用 CP_TOL_PT 这个名字），别的数字都算'加了新数字'"
         );
     }
 }
