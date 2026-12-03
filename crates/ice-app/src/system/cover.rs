@@ -214,15 +214,32 @@ const fn cover_level() -> objc2_app_kit::NSWindowLevel {
     25
 }
 
-/// 遮罩期间隐藏菜单栏，让鼠标在苹果图标区域也能画框。
+/// 遮罩期请求的那一档表现选项：菜单栏整条收走，苹果菜单项另禁一道。供 [`suppress_chrome`]
+/// 与单测共用同一份常量。
+#[cfg(target_os = "macos")]
+const fn suppressed_options() -> objc2_app_kit::NSApplicationPresentationOptions {
+    use objc2_app_kit::NSApplicationPresentationOptions;
+    // 位标的 `|` 走的 impl 不是 const，同一语义的 `union` 才进得了 const fn。
+    NSApplicationPresentationOptions::HideMenuBar
+        .union(NSApplicationPresentationOptions::DisableAppleMenu)
+}
+
+/// 遮罩期菜单栏整条收走（`HideMenuBar`），苹果菜单项另禁一道兜底（`DisableAppleMenu`）。
+/// 不用"自动隐藏"那一档：鼠标一贴顶边，系统就把菜单栏唤到最前、那一下点击落进菜单栏，
+/// 而遮罩同时也收到了按下，两边都发生（D-54）；整条收走后顶边不再唤出。冻结画面本来就
+/// 画着菜单栏像素，视觉上看不出；代价与上一版同一类——遮罩期间其它 App 的可用区多出
+/// 菜单栏那一条，结束后恢复。
 #[cfg(target_os = "macos")]
 pub fn suppress_chrome() {
-    use objc2_app_kit::{NSApplication, NSApplicationPresentationOptions};
+    use objc2_app_kit::NSApplication;
     let Some(mtm) = MainThreadMarker::new() else {
         return;
     };
     let app = NSApplication::sharedApplication(mtm);
-    app.setPresentationOptions(NSApplicationPresentationOptions::AutoHideMenuBar);
+    app.setPresentationOptions(suppressed_options());
+    // 读回的是系统实际给的那一块，不是请求的那一块；active=false 就是机制没生效。
+    let opts = app.presentationOptions();
+    tracing::debug!(active = app.isActive(), ?opts, "遮罩期菜单栏已禁用");
     SUPPRESSED.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
@@ -242,9 +259,34 @@ pub fn restore_chrome() {
     };
     let app = NSApplication::sharedApplication(mtm);
     app.setPresentationOptions(NSApplicationPresentationOptions::Default);
+    tracing::debug!("遮罩结束，菜单栏恢复");
 }
 
 #[cfg(not(target_os = "macos"))]
 pub fn restore_chrome() {}
 
 static SUPPRESSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(test)]
+mod tests {
+    // W-6.10 的无头那一半：锁住遮罩期请求的那一档选项。真机那半（左上角起笔不弹菜单）
+    // 只能人眼判，见 docs/06 的 W-6.10。
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn suppressed_options_take_the_bar_away_instead_of_auto_hiding_it() {
+        use objc2_app_kit::NSApplicationPresentationOptions;
+        let opts = super::suppressed_options();
+        assert!(
+            opts.contains(NSApplicationPresentationOptions::HideMenuBar),
+            "遮罩期必须把菜单栏整条收走：菜单栏不在了，顶边不再唤出，左上角起笔那一下才落得进遮罩（D-54 的病根就是点击落进菜单栏）"
+        );
+        assert!(
+            opts.contains(NSApplicationPresentationOptions::DisableAppleMenu),
+            "苹果菜单项要另禁一道兜底：即使菜单栏那一条仍有残路，菜单也不许弹出来（D-54）"
+        );
+        assert!(
+            !opts.contains(NSApplicationPresentationOptions::AutoHideMenuBar),
+            "不许用自动隐藏：鼠标一贴顶边，系统就把菜单栏唤到最前、那一下点击落进菜单栏，这正是 D-54 的病因"
+        );
+    }
+}
