@@ -1431,21 +1431,47 @@ const CP_TOL_PT: f32 = 9.0;
 const CP_BOX_PT: f32 = 7.0;
 
 /// 输入框的宽：**跟着已经打出来的字长**（用户 2026-11-19："文字框的长高应当根据输入情况变动，
-/// 不该一上来就有一个超出选框的输入框"）。`widest` 是最长那一行（空着时是提示语）
-/// 用**界面自己的字体**量出来的点宽，再加一条光标位。
+/// 不该一上来就有一个超出选框的输入框"）。`widest` 是最长那一行（[`input_text_width`] 量的，
+/// 只算用户敲的字，提示语不算）用**界面自己的字体**量出来的点宽，再加一条光标位
+/// （**空着时不加**——空框直接落 [`MIN_INPUT_W`]，一个光标宽，用户 2026-12-03 口径）。
 ///
 /// 上限仍夹在"从起点到那块屏的右缘"——这条不是为了把框撑满屏，而是为了**不许自动折行**
 /// （CHG-018 的硬口径：控件自己折了就会出现"看到两行、落下去一行"）。给到刚好够写字，
 /// 既贴内容也不会折：折行只会发生在比屏还宽的行上，那种行本来就只能到屏边为止。
 fn input_width(widest: f32, at_x: f32, bounds: Rect) -> f32 {
-    let want = widest + CURSOR_SLACK;
+    let want = if widest > 0.0 {
+        widest + CURSOR_SLACK
+    } else {
+        MIN_INPUT_W
+    };
     let room = (bounds.max.x - at_x - 8.0).max(MIN_INPUT_W);
     want.clamp(MIN_INPUT_W, room)
 }
 
-/// 光标位（点）与空着时的最小宽度（点）：两者都是**观感参数**，不是几何约束。
+/// 编辑框该多宽：只量用户敲的那几行（逐行用界面字体量，取最宽），**提示语不算**——
+/// 用户 2026-12-03 口径"一个光标宽的大小，随输入变化而变化"：空框不许被一句提示撑开。
+/// 没有字（或全是空行）返回 0.0，宽度落回 [`MIN_INPUT_W`] 那个光标宽的小框。
+fn input_text_width(
+    text: &str,
+    font: &egui::FontId,
+    fonts: &mut egui::epaint::text::FontsView<'_>,
+) -> f32 {
+    text_lines(text)
+        .iter()
+        .map(|line| {
+            fonts
+                .layout_no_wrap(line.to_string(), font.clone(), egui::Color32::WHITE)
+                .size()
+                .x
+        })
+        .fold(0.0f32, f32::max)
+}
+
+/// 光标位（点）：字后面的留白，**观感参数**，不是几何约束。
 const CURSOR_SLACK: f32 = 24.0;
-const MIN_INPUT_W: f32 = 64.0;
+/// 空框的最小宽度（点）：一个光标（约 2pt）＋外框左右内边距各 8——用户 2026-12-03
+/// 口径"一个光标宽的大小"：空框靠外圈那 1px 描边看得见，不许被下限撑成一大条。
+const MIN_INPUT_W: f32 = 18.0;
 
 /// 文字编辑器自己排版：行高锁成标注层那条 `字号 × LINE_HEIGHT_RATIO`——egui 默认按字体上下伸部算
 /// （20pt 只有 21），多行时编辑框里比落墨每行紧 4pt。字色字号也在这里给，TextEdit 只管光标与输入。
@@ -2251,27 +2277,11 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         if let Some((at, text)) = ts.text_input.as_mut() {
             // 行数与字号先算好（REQ-002：随行数长高、不许跑出屏、不许压药丸）。
             let rows = text_lines(text).len();
-            // 宽跟着内容：逐行用**界面自己的字体**量一遍取最宽，空着时按提示语量
-            // （用户 2026-11-19 那条"不该一上来就有一个超出选框的输入框"）。
-            // 量的是控件真正会用的那个 font_id，不是字号×字符数——估小了会误折行，估大了就是现在这个毛病。
-            const INPUT_HINT: &str = "输入文字，回车换行";
-            let widest = {
-                let measure = ui.painter();
-                text_lines(text)
-                    .iter()
-                    .chain(std::iter::once(&INPUT_HINT))
-                    .map(|line| {
-                        measure
-                            .layout_no_wrap(
-                                line.to_string(),
-                                input_font.clone(),
-                                egui::Color32::WHITE,
-                            )
-                            .size()
-                            .x
-                    })
-                    .fold(0.0f32, f32::max)
-            };
+            // 宽跟着内容：只量用户敲的那几行（`input_text_width`，提示语不算——用户
+            // 2026-11-19"不该一上来就有一个超出选框的输入框"；2026-12-03 又点名
+            // "一个光标宽的大小，随输入变化而变化"，空框不许被一句提示撑开）。
+            // 量的是控件真正会用的那个 font_id，不是字号×字符数——估小了会误折行，估大了就是当初那个毛病。
+            let widest = ui.fonts_mut(|f| input_text_width(text, &input_font, f));
             let wide = input_width(widest, at.x, ann_field.bounds);
             // 探针（D-55）：按控件真会用的那套排版（同字体同字色、行高锁成落墨那条）把内容排
             // 一遍，落点从它反推。空文本拿"一"当探针。wrap 宽给外框内宽（wide−16）：控件自己
@@ -2339,7 +2349,6 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                                 .text_color(input_ink)
                                 .font(input_font.clone())
                                 .desired_width(wide)
-                                .hint_text(INPUT_HINT)
                                 .layouter(&mut layouter)
                                 .show(ui);
                             if !edit.response.has_focus() {
@@ -6544,8 +6553,13 @@ mod tests {
         // 宽**跟着内容**（用户 2026-11-19：不该一上来就有一个超出选框的框）：
         // 内容 1000 点 ⇒ 给 1000＋一条光标位，而不是把屏剩下的一整条都占掉。
         assert_eq!(input_width(1000.0, 100.0, screen), 1024.0);
-        // 空着（内容量到 0）只给一条光标位的最小框，不再横跨整屏。
-        assert_eq!(input_width(0.0, 100.0, screen), MIN_INPUT_W, "空着＝最小框");
+        // 空着（内容量到 0）＝一个光标宽的最小框（18＝一个光标＋外框左右内边距，用户
+        // 2026-12-03 口径），不再横跨整屏，更不许回到"空着按提示语量"的老算法。
+        assert_eq!(
+            input_width(0.0, 100.0, screen),
+            MIN_INPUT_W,
+            "空着＝一个光标宽的最小框（提示语不占宽）"
+        );
         // 单调：字越长框越宽（这就是"根据输入情况变动"）。
         assert!(input_width(60.0, 100.0, screen) < input_width(240.0, 100.0, screen));
         // 上限夹在"从落点到屏右缘"：比屏还宽的一行不许探出屏，也不许给成 0 或负。
@@ -6575,6 +6589,88 @@ mod tests {
         // 行数再多也不越界（夹到屏顶为止，而不是把行吞掉）
         let many_y = clamp_editor_y(1070.0, 200.0 * 20.0 * 1.25 + 8.0, screen);
         assert!(many_y >= screen.min.y, "极端行数夹在屏顶");
+    }
+
+    /// 用户 2026-12-03 口径（照别家的做法）：**空编辑框只有一个光标宽、随输入变宽**。
+    /// 病因：量宽把每一行与提示语"输入文字，回车换行"链在一起取最宽 ⇒ 空框＝一句提示
+    /// 那么宽（约 130pt）。现在量宽只看用户敲的行（[`input_text_width`]，提示语不算），
+    /// 下限 18＝一个光标（约 2pt）＋外框左右内边距各 8。真控件探针的准备照 225 那条
+    /// （`the_editor_puts_the_first_line_where_the_object_inks_it`）：应用字体、跑两帧
+    /// （首帧建字体清单），20pt 字体各量一遍。
+    #[test]
+    fn the_empty_editor_is_one_caret_wide_and_grows_with_typing() {
+        let Some(fonts) = crate::fonts::definitions() else {
+            // 不是 macOS／这台机器没有黑体文件：没得装就不该硬失败（同 fonts.rs 的口径）
+            return;
+        };
+        let ctx = egui::Context::default();
+        ctx.set_fonts(fonts);
+        ctx.set_pixels_per_point(2.0);
+        let frame_input = |time: f64| egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1200.0, 900.0))),
+            time: Some(time),
+            ..Default::default()
+        };
+        // 字体清单要到第一帧才建起来（egui 的 "No fonts available until first call"）
+        ctx.run_ui(frame_input(0.0), |_ui| {})
+            .drop_without_applying_deltas();
+        let font = egui::FontId::proportional(20.0);
+        let bounds = Rect::from_min_max(pos2(0.0, 0.0), pos2(1920.0, 1080.0));
+        // 第二帧才取读数（同 225 探针的口径）
+        let mut out = ctx.run_ui(frame_input(0.016), |ui| {
+            // ① 空文本量到 0：提示语不算宽，量宽只认用户敲的字。
+            assert_eq!(ui.fonts_mut(|f| input_text_width("", &font, f)), 0.0);
+            // ② 多行取最宽行："一\n二二" 量出来＝"二二"那一行用同一字体单独量的宽。
+            let expect = ui.fonts_mut(|f| {
+                f.layout_no_wrap("二二".to_owned(), font.clone(), egui::Color32::WHITE)
+                    .size()
+                    .x
+            });
+            let got = ui.fonts_mut(|f| input_text_width("一\n二二", &font, f));
+            assert!(
+                (got - expect).abs() <= 0.01,
+                "多行量宽要取最宽那一行：got {got} expect {expect}"
+            );
+            // ③ 空框＝一个光标宽：下限 18（一个光标约 2pt＋外框左右内边距各 8）。
+            assert_eq!(
+                input_width(0.0, 100.0, bounds),
+                18.0,
+                "空框只有一个光标宽，不许回到 64 的老下限"
+            );
+            // ④ 打一个字就长一截：框宽 ≥ 一个字（20pt）＋字后那条光标位 CURSOR_SLACK。
+            let one = input_width(
+                ui.fonts_mut(|f| input_text_width("一", &font, f)),
+                100.0,
+                bounds,
+            );
+            assert!(
+                one + 0.01 >= 20.0 + CURSOR_SLACK,
+                "打一个字框要长过 20pt 字宽＋光标位：{one}"
+            );
+        });
+        std::mem::take(&mut out.shapes);
+        out.drop_without_applying_deltas();
+    }
+
+    /// 形状核查（用户 2026-12-03 口径防回退）：量宽不许再把提示语链进去，编辑框不许再挂
+    /// 提示语（`hint_text(INPUT_HINT)`／`INPUT_HINT` 都不许再出现）；空框下限锁在
+    /// `const MIN_INPUT_W: f32 = 18.0`——一个光标（约 2pt）＋外框左右内边距各 8。
+    #[test]
+    fn the_editor_width_never_measures_the_hint_again() {
+        let body = crate::system::implementation_lines(include_str!("selection.rs"));
+        let tight: String = body.chars().filter(|c| !c.is_whitespace()).collect();
+        assert!(
+            !tight.contains("hint_text(INPUT_HINT)"),
+            "编辑框不许再挂提示语（空框只有一个光标宽，2026-12-03）"
+        );
+        assert!(
+            !tight.contains("INPUT_HINT"),
+            "提示语不许再进量宽链：空框不许被一句提示撑开（2026-12-03）"
+        );
+        assert!(
+            tight.contains("constMIN_INPUT_W:f32=18.0"),
+            "空框下限必须是 18＝一个光标（约 2pt）＋外框左右内边距各 8，不许回 64"
+        );
     }
 
     /// REQ-005：二次编辑**保留换行**——回填三行、改成中间那行，落回去还是三行；
