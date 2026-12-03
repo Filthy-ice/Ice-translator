@@ -308,11 +308,16 @@ pub fn pump_chrome(_capturing: bool) {}
 
 /// 整条收走（`HideMenuBar`）且把菜单键一起禁（`DisableAppleMenu`）：顶边不再唤出、
 /// 苹果图标按下不再弹菜单。冻结画面本来就画着菜单栏，看不出缺。
+/// `HideMenuBar` 必须配 `HideDock`：系统规定单给 `HideMenuBar` 会抛
+/// `NSInvalidArgumentException`——reason 关键句 "HideMenuBar specified without
+/// HideDock"（2026-12-03 真机日志 728 行抓到原话），整条调用被拒、菜单栏根本没收走。
+/// 于是遮罩期把 Dock 一并收走（冻结画面里本来就画着它，同样看不出缺），结束后一起恢复。
 /// 用 `.union()` 不用 `|`：`|` 不是 const，这一手要在 `const fn` 里给。
 #[cfg(target_os = "macos")]
 const fn suppressed_options() -> NSApplicationPresentationOptions {
     NSApplicationPresentationOptions::HideMenuBar
         .union(NSApplicationPresentationOptions::DisableAppleMenu)
+        .union(NSApplicationPresentationOptions::HideDock)
 }
 
 /// 把系统抛的异常读成人话：是 `NSException` 就取 name/reason，取不到/不是就
@@ -351,6 +356,10 @@ mod tests {
         assert!(
             opts.contains(NSApplicationPresentationOptions::DisableAppleMenu),
             "苹果菜单键必须一起禁，否则起笔那一下还是系统先应"
+        );
+        assert!(
+            opts.contains(NSApplicationPresentationOptions::HideDock),
+            "系统规定 HideMenuBar 必须配 HideDock：少了它整个调用被 NSInvalidArgumentException 拒绝、菜单栏根本没收走（2026-12-03 真机 reason 原话：HideMenuBar specified without HideDock）"
         );
         assert!(
             !opts.contains(NSApplicationPresentationOptions::AutoHideMenuBar),
