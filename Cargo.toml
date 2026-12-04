@@ -36,6 +36,10 @@ strip = "symbols"
 
 [profile.dev]
 opt-level = 1
+# 只留行号表，保住 panic 定位与带行号回溯；完整调试信息曾把 target/debug/deps 堆到 37GB。
+debug = "line-tables-only"
 
 [profile.dev.package."*"]
 opt-level = 2
+# 第三方依赖彻底不带调试信息：它们贡献了那 37GB 的大头，崩溃定位有本 crate 的行号表已够用。
+debug = "none"

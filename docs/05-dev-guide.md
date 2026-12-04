@@ -123,6 +123,8 @@ cargo build --release -p ice-app        # 发布构建
 RUST_LOG=debug cargo run -p ice-app     # 带调试日志运行
 ```
 
+**构建缓存**（2026-12-04 起）：dev 侧调试信息已降级——自己的 crates 只留 `line-tables-only`（panic 定位与带行号回溯还在），依赖 crates 一律 `debug = "none"`（完整调试信息曾把 `target/debug/deps` 堆到 37GB）。构建缓存只保留最新一轮产物；`target` 明显变大时清 `target/debug` 是安全的，代价只是一次全量重编。
+
 **跑 live 之前先看这条（2026-10-28 量出来的）**：MyMemory 免费端点对同一 IP 的急促调用会**拉黑一段时间**，不是"每秒几次"的短窗口限速。当晚实测顺序是 20/20 → 16/20 → 0/20（全 HTTP 429），此后即使每次间隔 1.5s 也仍然整批被拒，恢复要等更久。所以：一次会话里别把 `-- --ignored` 全表反复跑；`machine_latency_p50_over_twenty_samples` 自身已带 `PACING_MS = 1500` 的采样间隔，成功样本不足 15 条时它会**判"本次测不出"而红**，那不是回归缺陷，等配额回来再跑即可。429 在应用侧一律不自动重试（`error.rs` 的 `should_retry`，由 `rate_limit_is_user_retryable_but_never_auto_retried` 钉住），自动重试只会把封禁拖得更长。
 
 SDD 工作区（规格、批准、追踪、证据）：
