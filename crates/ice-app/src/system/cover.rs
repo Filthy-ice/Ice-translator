@@ -248,6 +248,33 @@ static ACTIVE: AtomicBool = AtomicBool::new(false);
 #[cfg(target_os = "macos")]
 static FAILED: AtomicBool = AtomicBool::new(false);
 
+/// 遮罩窗此刻的原生读数（D-54 取证用）：层级、框、是不是键盘窗、应用在不在前台，
+/// 以及系统此刻**实际生效**的表现选项。`presentationOptions()` 回读的只是"我们存着的"，
+/// 没激活的应用存着也不生效；系统认不认要看 `currentSystemPresentationOptions()`。
+#[cfg(target_os = "macos")]
+pub fn window_state(title: &str) -> Option<String> {
+    let mtm = MainThreadMarker::new()?;
+    let app = NSApplication::sharedApplication(mtm);
+    let window = find_by_title(&mtm, title)?;
+    let f = window.frame();
+    Some(format!(
+        "level={} frame={:.0},{:.0} {}x{} key={} active={} effective={:?}",
+        window.level(),
+        f.origin.x,
+        f.origin.y,
+        f.size.width,
+        f.size.height,
+        window.isKeyWindow(),
+        app.isActive(),
+        app.currentSystemPresentationOptions()
+    ))
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn window_state(_title: &str) -> Option<String> {
+    None
+}
+
 /// 每帧从 `logic()` 调（**不在绘制闭包里**：223 那版在 AppKit `drawRect` 内裸调
 /// `setPresentationOptions`，系统一抛 Objective-C 异常就穿到不能 unwind 的边界直接 abort）。
 /// 系统若拒绝，接住只记一条 warn，不许崩。
@@ -268,12 +295,16 @@ pub fn pump_chrome(capturing: bool) {
             let caught = objc2::exception::catch(move || {
                 let app = NSApplication::sharedApplication(mtm);
                 app.setPresentationOptions(opts);
-                (app.presentationOptions(), app.isActive())
+                (
+                    app.presentationOptions(),
+                    app.currentSystemPresentationOptions(),
+                    app.isActive(),
+                )
             });
             match caught {
-                Ok((readback, active)) => {
+                Ok((readback, effective, active)) => {
                     ACTIVE.store(true, Ordering::Relaxed);
-                    tracing::debug!(active, ?readback, "遮罩期菜单栏已禁用");
+                    tracing::debug!(active, ?readback, ?effective, "遮罩期菜单栏已禁用");
                 }
                 Err(exc) => {
                     FAILED.store(true, Ordering::Relaxed);

@@ -1521,6 +1521,112 @@ fn clamp_editor_y(at_y: f32, est_h: f32, bounds: Rect) -> f32 {
     }
 }
 
+/// 编辑框的外框：透明底、一圈 1 点淡描边、内边距 (8,4)、圆角 6。描边与内边距**只在这里给一次**；
+/// 落点反推、文字区宽、可用宽要的那截内缩，都从它自己报的 `total_margin()` 取（内边距＋描边，
+/// egui `Frame` 的口径）——以前三处各写一个 8/4，描边那 1 点谁也没算，再编辑时字就偏 1 点。
+fn editor_frame() -> egui::Frame {
+    egui::Frame::NONE
+        .fill(egui::Color32::TRANSPARENT)
+        .stroke(egui::Stroke::new(1.0, egui::Color32::from_white_alpha(70)))
+        .inner_margin(egui::Margin::symmetric(8, 4))
+        .corner_radius(egui::CornerRadius::same(6))
+}
+
+/// 画文字编辑框，回它的外框（「按下落在框外＝确认这条输入」拿它判）。
+/// **生产与无头测试共用这一支**：宽、落点、排版只在这里定一次——两处各写一份，
+/// 测试验的就不是真机上跑的那段。
+fn draw_text_editor(
+    ui: &egui::Ui,
+    id: Id,
+    at: Pos2,
+    text: &mut String,
+    font: egui::FontId,
+    ink: egui::Color32,
+    bounds: Rect,
+) -> Rect {
+    let frame = editor_frame();
+    // 内容相对外框**左上角**的内缩（内边距＋描边，各一边）。下面的宽度与落点都读这一份；
+    // 要两边之和时乘 2，不用 `sum()`——那个给的就是左右之和，拿它当单边会把落点多推一倍。
+    let inset = frame.total_margin().left_top();
+    // 行数与字号先算好（REQ-002：随行数长高、不许跑出屏、不许压药丸）。
+    let rows = text_lines(text).len();
+    // 宽跟着内容：只量用户敲的那几行（`input_text_width`，提示语不算——用户
+    // 2026-11-19"不该一上来就有一个超出选框的输入框"；2026-12-03 又点名
+    // "一个光标宽的大小，随输入变化而变化"，空框不许被一句提示撑开）。
+    // 量的是控件真正会用的那个 font_id，不是字号×字符数——估小了会误折行，估大了就是当初那个毛病。
+    // `wide` 是**文字区**的宽：控件自己那层 Frame 是 NONE，不另扣。
+    let widest = ui.fonts_mut(|f| input_text_width(text, &font, f));
+    let wide = input_width(widest, at.x, bounds);
+    // 探针（D-55）：与控件同一支排版、同一个排版宽，把内容排一遍，落点从它反推。
+    // 空文本拿"一"当探针，三档字号同一公式、不写死常数。
+    let probe = ui.fonts_mut(|f| {
+        f.layout_job(edit_layout_job(
+            if text.is_empty() {
+                "一"
+            } else {
+                text.as_str()
+            },
+            font.clone(),
+            ink,
+            wide,
+        ))
+    });
+    // 落点由排好的 galley 反推（缺陷 D-55，2026-12-03 真机"双击旧件，整片文字往右下
+    // 突出"）：Area 直接放 at 会把首行墨迹右推、下推一截内缩，再编辑时字挪位。
+    // 反推完第一行的墨迹左上正好压回 at。
+    let mut pt = editor_origin(at, &probe, inset);
+    // 装不下就整块往上挪（REQ-002，原 input_pos 那半截行为原样保留）：
+    // 只挪 y，不改字号、不吞行数；预计高＝行数 × 字号 × LINE_HEIGHT_RATIO ＋ 上下内缩。
+    // 夹的必须是**反推之后**的落点：225 那版夹的是 at.y 再拿去当落点，等于把刚减掉的
+    // 内边距与字位偏移原样加回去（横向修好了，纵向还偏着）。
+    let est_h = (rows.max(1) as f32) * font.size * LINE_HEIGHT_RATIO + inset.y * 2.0;
+    pt.y = clamp_editor_y(pt.y, est_h, bounds);
+    let area = egui::Area::new(id)
+        .fixed_pos(pt)
+        .order(egui::Order::Foreground)
+        .show(ui.ctx(), |ui| {
+            // 可用宽由**这一帧的内容**给，不继承 Area 自己上一帧的宽。egui 的 Area 拿上一帧的
+            // 矩形当这一帧的 max_rect（containers/area.rs），而控件的宽是
+            // min(想要的宽, 可用宽)——两下合起来成了"框只窄不宽"的死循环：空框改成 18 点之后，
+            // 每敲一个字都只拿得到上一帧那一丁点宽，于是"一个字一行、一直向下"
+            //（用户 2026-12-04 真机）。
+            ui.set_max_width(wide + inset.x * 2.0);
+            frame.show(ui, |ui| {
+                // 多行控件（CHG-018 REQ-002）：回车由 TextEdit 自己插换行，
+                // 高度随行数自然长；宽度＝上面量出来的内容宽，**给够当前这一行就
+                // 不会自动折**——落墨只认用户敲的回车。
+                // 行高/字位由我们自己的 layouter 排（edit_layout_job，D-55）：
+                // TextEdit 默认那套行高按字体上下伸部算，与落墨不是一条。
+                let mut layouter = |ui: &egui::Ui,
+                                    buffer: &dyn egui::widgets::text_edit::TextBuffer,
+                                    _wrap_width: f32| {
+                    // 敲键那一帧控件递进来的宽度还是**敲之前**那份，按它排 28pt 的汉字
+                    // 当场折一行、下一帧才回来；所以排版宽按此刻缓冲区里的内容自己量，
+                    // 与上面同一个函数，不另立口径。
+                    let widest = ui.fonts_mut(|f| input_text_width(buffer.as_str(), &font, f));
+                    let wrap = input_width(widest, at.x, bounds);
+                    ui.fonts_mut(|f| {
+                        f.layout_job(edit_layout_job(buffer.as_str(), font.clone(), ink, wrap))
+                    })
+                };
+                let edit = egui::TextEdit::multiline(text)
+                    .id(id.with("edit"))
+                    .frame(egui::Frame::NONE)
+                    // 打出来的字用**所选的颜色与字号**（不是默认灰黑前景），
+                    // 与落下去的那件文字同一格样式⇒所见即所得。
+                    .text_color(ink)
+                    .font(font.clone())
+                    .desired_width(wide)
+                    .layouter(&mut layouter)
+                    .show(ui);
+                if !edit.response.has_focus() {
+                    edit.response.request_focus();
+                }
+            });
+        });
+    area.response.rect
+}
+
 /// 以**选框中心为固定点**把框改成 `w_px × h_px`（物理像素）。
 ///
 /// 用户 2026-11-19 两条都指到这一支：滚轮扩缩"就以选框中心为固定点扩大，不接受别的点位"，
@@ -2276,88 +2382,16 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         let input_font = egui::FontId::proportional(TEXT_SIZE[input_style.thickness_idx]);
         let mut input_rect = None;
         if let Some((at, text)) = ts.text_input.as_mut() {
-            // 行数与字号先算好（REQ-002：随行数长高、不许跑出屏、不许压药丸）。
-            let rows = text_lines(text).len();
-            // 宽跟着内容：只量用户敲的那几行（`input_text_width`，提示语不算——用户
-            // 2026-11-19"不该一上来就有一个超出选框的输入框"；2026-12-03 又点名
-            // "一个光标宽的大小，随输入变化而变化"，空框不许被一句提示撑开）。
-            // 量的是控件真正会用的那个 font_id，不是字号×字符数——估小了会误折行，估大了就是当初那个毛病。
-            let widest = ui.fonts_mut(|f| input_text_width(text, &input_font, f));
-            let wide = input_width(widest, at.x, ann_field.bounds);
-            // 探针（D-55）：按控件真会用的那套排版（同字体同字色、行高锁成落墨那条）把内容排
-            // 一遍，落点从它反推。空文本拿"一"当探针。wrap 宽给外框内宽（wide−16）：控件自己
-            // 量 galley 用的也是扣掉框之后的宽，Text 给够了不自动折，首行位置两边一致。
-            let probe = ui.fonts_mut(|f| {
-                f.layout_job(edit_layout_job(
-                    if text.is_empty() {
-                        "一"
-                    } else {
-                        text.as_str()
-                    },
-                    input_font.clone(),
-                    input_ink,
-                    wide - 16.0,
-                ))
-            });
-            // 落点由排好的 galley 反推（缺陷 D-55，2026-12-03 真机"双击旧件，整片文字往右下
-            // 突出"）：Area 直接放 at 会把首行墨迹右推 8、下推 4.8（外框内边距），再编辑时
-            // 字挪位。反推完第一行的墨迹左上正好压回 at。
-            let mut pt = editor_origin(*at, &probe, egui::vec2(8.0, 4.0));
-            // 装不下就整块往上挪（REQ-002，原 input_pos 那半截行为原样保留）：
-            // 只挪 y，不改字号、不吞行数；est_h 还是老口径 行数×字号×1.25＋内边距。
-            let est_h = (rows.max(1) as f32) * TEXT_SIZE[input_style.thickness_idx] * 1.25 + 8.0;
-            pt.y = clamp_editor_y(at.y, est_h, ann_field.bounds);
             let id = Id::NULL.with("ice-selection.text-input").with(display);
-            let area = egui::Area::new(id)
-                .fixed_pos(pt)
-                .order(egui::Order::Foreground)
-                .show(ui.ctx(), |ui| {
-                    // 输入框透明：用户 2026-11-18 二次反馈"点文字后外面一个框、里面提示语还是
-                    // 一个圆角白输入框"（11-19 又拍图重申：外面一层框、里面还有一层框）。
-                    // 148 那次只把 TextEdit 的**底色**改透明，可它自己那圈**描边**照画——
-                    // 于是套在我这层 Frame 里面又出现一圈，就是用户看到的"双层框"。
-                    // 正解是给 TextEdit 换 `.frame(Frame::NONE)`：底和边都不由它画，
-                    // 全场只剩外面这一层圆角边——跟"别家只有一个文本框、里面是文字"一致。
-                    egui::Frame::NONE
-                        .fill(egui::Color32::TRANSPARENT)
-                        .stroke(egui::Stroke::new(1.0, egui::Color32::from_white_alpha(70)))
-                        .inner_margin(egui::Margin::symmetric(8, 4))
-                        .corner_radius(egui::CornerRadius::same(6))
-                        .show(ui, |ui| {
-                            // 多行控件（CHG-018 REQ-002）：回车由 TextEdit 自己插换行，
-                            // 高度随行数自然长；宽度＝上面量出来的内容宽，**给够当前这一行就
-                            // 不会自动折**——落墨只认用户敲的回车。
-                            // 行高/字位由我们自己的 layouter 排（edit_layout_job，D-55）：
-                            // TextEdit 默认那套行高按字体上下伸部算，与落墨不是一条。
-                            let mut layouter =
-                                |ui: &egui::Ui,
-                                 buffer: &dyn egui::widgets::text_edit::TextBuffer,
-                                 wrap_width: f32| {
-                                    ui.fonts_mut(|f| {
-                                        f.layout_job(edit_layout_job(
-                                            buffer.as_str(),
-                                            input_font.clone(),
-                                            input_ink,
-                                            wrap_width,
-                                        ))
-                                    })
-                                };
-                            let edit = egui::TextEdit::multiline(text)
-                                .id(id.with("edit"))
-                                .frame(egui::Frame::NONE)
-                                // 打出来的字用**所选的颜色与字号**（不是默认灰黑前景），
-                                // 与落下去的那件文字同一格样式⇒所见即所得。
-                                .text_color(input_ink)
-                                .font(input_font.clone())
-                                .desired_width(wide)
-                                .layouter(&mut layouter)
-                                .show(ui);
-                            if !edit.response.has_focus() {
-                                edit.response.request_focus();
-                            }
-                        });
-                });
-            input_rect = Some(area.response.rect);
+            input_rect = Some(draw_text_editor(
+                ui,
+                id,
+                *at,
+                text,
+                input_font.clone(),
+                input_ink,
+                ann_field.bounds,
+            ));
         }
 
         // 鼠标：按下落在哪 → 拖动 → 抬起。**状态就在这一扇窗自己身上读写**，
@@ -2383,6 +2417,14 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         });
         let pressed = ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Primary));
         let released = ui.input(|i| i.pointer.button_released(egui::PointerButton::Primary));
+        // D-54 取证：按下那一刻遮罩窗与系统的原生读数（层级/框/键盘窗/前台/实际生效的表现选项）。
+        // 2026-12-04 真机"三样选项都生效、应用在前台，苹果菜单照样从角上弹出来"，两支合成点击
+        // 探针都复现不出，只能让真应用在按下那一刻自己报数。
+        if pressed {
+            if let Some(state) = crate::system::cover::window_state(&mask_title(display)) {
+                tracing::debug!("遮罩：按下时的原生读数 here={here:?} {state}");
+            }
+        }
         if ts.tool.is_none() {
             // 选区态：既有手势逐字不变（REQ-006 的"默认与现状一致"就靠这一支原样保留）
             if pressed && !on_bar {
@@ -5256,49 +5298,14 @@ mod tests {
             let expect_h = text_layout("一\n二\n三", size).2;
             assert!((line_h * 3.0 - expect_h).abs() <= 0.01, "行距口径同源");
 
-            // 探针：与真控件同一支排版函数（行高锁在落墨那条上）
-            let probe = ctx.fonts_mut(|f| {
-                f.layout_job(edit_layout_job("一\n二\n三", font.clone(), ink, 400.0))
-            });
-            // 落点反推：要第一行的墨迹左上正好在 (100,100)
-            let pt = editor_origin(pos2(100.0, 100.0), &probe, vec2(8.0, 4.0));
+            // 再编辑：对象原位 (100,100) 上已经有三行字，整支交给真函数画（2026-12-04 起：
+            // 以前这里自己照抄一份控件，y 被夹取覆盖那半个缺陷就是从这份抄件底下漏掉的）。
+            let at = pos2(100.0, 100.0);
+            let bounds = Rect::from_min_size(Pos2::ZERO, vec2(1200.0, 900.0));
             let mut buffer = String::from("一\n二\n三");
             let id = Id::NULL.with("ice-selection.text-input").with("d55-probe");
-
             let draw = |ui: &egui::Ui, text: &mut String, font: &egui::FontId| {
-                egui::Area::new(id)
-                    .fixed_pos(pt)
-                    .order(egui::Order::Foreground)
-                    .show(ui, |ui| {
-                        // 与真编辑框同一层外框：透明底＋内边距(8,4)
-                        egui::Frame::NONE
-                            .fill(egui::Color32::TRANSPARENT)
-                            .inner_margin(egui::Margin::symmetric(8, 4))
-                            .show(ui, |ui| {
-                                let mut layouter =
-                                    |ui: &egui::Ui,
-                                     buffer: &dyn egui::widgets::text_edit::TextBuffer,
-                                     wrap_width: f32| {
-                                        ui.fonts_mut(|f| {
-                                            f.layout_job(edit_layout_job(
-                                                buffer.as_str(),
-                                                font.clone(),
-                                                ink,
-                                                wrap_width,
-                                            ))
-                                        })
-                                    };
-                                egui::TextEdit::multiline(text)
-                                    .id(id.with("edit"))
-                                    .frame(egui::Frame::NONE)
-                                    .text_color(ink)
-                                    .font(font.clone())
-                                    .desired_width(400.0)
-                                    .hint_text("输入文字，回车换行")
-                                    .layouter(&mut layouter)
-                                    .show(ui);
-                            });
-                    });
+                draw_text_editor(ui, id, at, text, font.clone(), ink, bounds);
             };
 
             // 第一帧：Text 形状还没出（只有占位），只跑不取
@@ -5350,6 +5357,103 @@ mod tests {
                 (shape.galley.size().y - expect_h).abs() <= 0.01,
                 "galley 高 {} 要等于 3×行高 {expect_h}（字号 {size}）",
                 shape.galley.size().y
+            );
+        }
+    }
+
+    /// **真函数、逐帧敲**（用户 2026-12-04 真机："输入时文字一直向下；双击再聚焦又变成一个字
+    /// 就自动换行"）：一个字一个字往编辑框里敲，每一帧都不许把字折成多行，框只许跟着字变宽。
+    /// 必须逐帧敲——病因是框的可用宽继承自己**上一帧**的宽，预先灌好一整串再画一帧是量不出来的。
+    /// 三档字号都走一遍：28pt 的一个汉字比光标留白还宽，敲键那一帧最容易当场折一行。
+    #[test]
+    fn the_editor_grows_with_the_typed_text_instead_of_wrapping() {
+        let Some(fonts) = crate::fonts::definitions() else {
+            return;
+        };
+        let ctx = egui::Context::default();
+        ctx.set_fonts(fonts);
+        ctx.set_pixels_per_point(2.0);
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(1920.0, 1200.0));
+        let frame_input = |time: f64, events: Vec<egui::Event>| egui::RawInput {
+            screen_rect: Some(screen),
+            time: Some(time),
+            events,
+            ..Default::default()
+        };
+        ctx.run_ui(frame_input(0.0, vec![]), |_ui| {})
+            .drop_without_applying_deltas();
+
+        let typed = "你好世界，abc";
+        for size in TEXT_SIZE {
+            let font = egui::FontId::proportional(size);
+            let at = pos2(600.0, 400.0);
+            let mut text = String::new();
+            let id = Id::NULL
+                .with("ice-selection.text-input")
+                .with("grow-probe")
+                .with(size as usize);
+            let mut measured = 0;
+            let mut prev_w = 0.0f32;
+            // 第一帧只画空框并要焦点，之后每帧敲一个字
+            for (i, ch) in std::iter::once('\0').chain(typed.chars()).enumerate() {
+                let events = if i == 0 {
+                    vec![]
+                } else {
+                    vec![egui::Event::Text(ch.to_string())]
+                };
+                let mut out = ctx.run_ui(frame_input(0.016 * i as f64, events), |ui| {
+                    draw_text_editor(
+                        ui,
+                        id,
+                        at,
+                        &mut text,
+                        font.clone(),
+                        egui::Color32::BLACK,
+                        screen,
+                    );
+                });
+                let shapes = std::mem::take(&mut out.shapes);
+                out.drop_without_applying_deltas();
+                assert_eq!(
+                    text,
+                    typed.chars().take(i).collect::<String>(),
+                    "字号 {size}：第 {i} 帧敲进去的字必须进缓冲区（焦点没拿到就一个字也进不来）"
+                );
+                if text.is_empty() {
+                    continue;
+                }
+                let Some(shape) = shapes.iter().find_map(|cs| match &cs.shape {
+                    egui::Shape::Text(t) if t.galley.job.text == text => Some(t),
+                    _ => None,
+                }) else {
+                    continue;
+                };
+                let rows: Vec<String> = shape
+                    .galley
+                    .rows
+                    .iter()
+                    .map(|r| r.row.glyphs.iter().map(|g| g.chr).collect())
+                    .collect();
+                assert_eq!(
+                    shape.galley.rows.len(),
+                    1,
+                    "字号 {size}：敲到 {text:?} 时不许折行，实际排成了 {rows:?}"
+                );
+                assert!(
+                    shape.galley.size().x + 0.5 >= prev_w,
+                    "字号 {size}：框只许跟着字变宽，敲到 {text:?} 时反而从 {prev_w} 缩到 {}",
+                    shape.galley.size().x
+                );
+                prev_w = shape.galley.size().x;
+                measured += 1;
+            }
+            assert!(
+                measured >= typed.chars().count(),
+                "字号 {size}：每敲一个字都要量到一帧，实际量到 {measured} 帧"
+            );
+            assert_eq!(
+                text, typed,
+                "字号 {size}：整串都要敲进去（输入法交上来的字走的就是这条 Event::Text）"
             );
         }
     }
