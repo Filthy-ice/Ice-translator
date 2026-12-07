@@ -2,8 +2,8 @@
   "schema_version": 1,
   "id": "CHG-021",
   "title": "遮罩抬到系统菜单弹层之上、屏顶探出一截，一轮只留一个选框（改口 CHG-010 REQ-101/102）",
-  "version": "v0.1",
-  "status": "DESIGNED",
+  "version": "v0.2",
+  "status": "IMPLEMENTING",
   "kind": "feature",
   "repos": [
     "ice-translator"
@@ -89,20 +89,243 @@
       "at": "2026-12-07T03:43:22+00:00",
       "action": "seal-plan",
       "detail": "38e7a5f8553abd616cd5e53c55c15e0611d366321009ede165304332eca1f15d"
+    },
+    {
+      "at": "2026-12-07T06:20:53+00:00",
+      "action": "revise",
+      "detail": "用户 12-07 11:49 逐字退回第一版时机（「只要在别的地方开始选框就消除之前的」），代码改为起笔即顶掉＋判成单击原样还回去；REQ-203 与 V-008 第三格仍是「认领挂在抬手之后」的旧口径，须随代码改口；同时更正事实 4 的时刻（真机认过是 11:23）与时间估算段的测试基线（927）及交付状态（已随 eda5631＝patch233 提交）"
+    },
+    {
+      "at": "2026-12-07T06:21:54+00:00",
+      "action": "approve",
+      "detail": {
+        "hash": "6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d",
+        "version": "v0.2",
+        "by": "Filthy-ice",
+        "reference": "用户 2026-12-07 会话内点头（逐字）：「点头了，赶紧把改动收尾」——该答复针对本轮列出的受限动作四项（CHG-021 v0.2 改口并重批、D-59 新起 CHG-022、真机读数 record、CHG-010 过期证据）。v0.1 的批准来自上一条「批了就行，代码都改完了」",
+        "at": "2026-12-07T06:21:54+00:00",
+        "snapshot": "approvals/v0.2-6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d.md",
+        "scope": "local-delivery",
+        "context_hash": "8522f99ec2e556c98f8ec30acb6a215933a78d213049ed90a2917df287fd6d2c",
+        "branches": {
+          "ice-translator": "main"
+        }
+      }
+    },
+    {
+      "at": "2026-12-07T06:21:57+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-021",
+        "version": "v0.2",
+        "spec_hash": "6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d"
+      }
+    },
+    {
+      "at": "2026-12-07T06:21:59+00:00",
+      "action": "seal-plan",
+      "detail": "10f40a9641277868a1abcd173d16895117538c1209b821c2f3a165d0357b162e"
+    },
+    {
+      "at": "2026-12-07T06:21:59+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-12-07T06:22:25+00:00",
+      "action": "replan",
+      "detail": "v0.2 批准（哈希 6e18735b…）之后 tasks T-003/004/005 的落点与取证文案随起笔改口与 docs/07 口径改写，计划内容相对 38e7a5f8… 漂移；按引擎要求 replan 重封基线"
+    },
+    {
+      "at": "2026-12-07T06:22:25+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-021",
+        "version": "v0.2",
+        "spec_hash": "6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d"
+      }
+    },
+    {
+      "at": "2026-12-07T06:22:26+00:00",
+      "action": "seal-plan",
+      "detail": "7c8e52a8df8d8bea9e76cb8baed025f08a5592978f44201ccc3ec61583c18eb3"
+    },
+    {
+      "at": "2026-12-07T06:22:27+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-12-07T06:22:32+00:00",
+      "action": "task-done",
+      "detail": "T-001"
+    },
+    {
+      "at": "2026-12-07T06:22:32+00:00",
+      "action": "task-done",
+      "detail": "T-002"
+    },
+    {
+      "at": "2026-12-07T06:22:32+00:00",
+      "action": "task-done",
+      "detail": "T-003"
+    },
+    {
+      "at": "2026-12-07T06:22:32+00:00",
+      "action": "task-done",
+      "detail": "T-004"
+    },
+    {
+      "at": "2026-12-07T06:22:32+00:00",
+      "action": "task-done",
+      "detail": "T-005"
+    },
+    {
+      "at": "2026-12-07T06:22:32+00:00",
+      "action": "task-done",
+      "detail": "T-006"
+    },
+    {
+      "at": "2026-12-07T06:22:40+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-001",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T06:22:40+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-002",
+        "result": "failed"
+      }
+    },
+    {
+      "at": "2026-12-07T06:22:41+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-003",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T06:22:41+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-004",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T06:23:03+00:00",
+      "action": "replan",
+      "detail": "V-002 的静态 grep 用的是裸串 setPresentationOptions，会命中守卫判据自己写的字面量（cover.rs:342）→ check 当场红（evidence/0002-V-002.txt）。命令改成只查调用形态 setPresentationOptions(（生产码零命中，守卫仍由无头判据兜）。旧基线下已录的 V-001/003/004 随之作废，按新基线重跑"
+    },
+    {
+      "at": "2026-12-07T06:23:03+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-021",
+        "version": "v0.2",
+        "spec_hash": "6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d"
+      }
+    },
+    {
+      "at": "2026-12-07T06:23:05+00:00",
+      "action": "seal-plan",
+      "detail": "018356b26ed0b2de9c02585d0c50779f379746255405ac2f300db06cd387fb6a"
+    },
+    {
+      "at": "2026-12-07T06:23:05+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-12-07T06:23:12+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-001",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T06:23:12+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-002",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T06:23:13+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-003",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T06:23:13+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-004",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T06:23:14+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-005",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T06:23:15+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-006",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T06:28:29+00:00",
+      "action": "record",
+      "detail": {
+        "verification": "V-007",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T06:28:29+00:00",
+      "action": "record",
+      "detail": {
+        "verification": "V-008",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T06:31:31+00:00",
+      "action": "record",
+      "detail": {
+        "verification": "V-008",
+        "result": "passed"
+      }
     }
   ],
   "approval": {
-    "hash": "f19c98d1b33238d04085f223d7170c58d8f6db20d2af1204dd9e36f2dc7fba8d",
-    "version": "v0.1",
-    "by": "你",
-    "reference": "用户 2026-12-07 会话内批准（逐字）：「批了就行，代码都改完了」；上一条已定「那就把今天的改动写一个cho然后我批准，相当于后补」",
-    "at": "2026-12-07T03:42:54+00:00",
-    "snapshot": "approvals/v0.1-f19c98d1b33238d04085f223d7170c58d8f6db20d2af1204dd9e36f2dc7fba8d.md",
+    "hash": "6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d",
+    "version": "v0.2",
+    "by": "Filthy-ice",
+    "reference": "用户 2026-12-07 会话内点头（逐字）：「点头了，赶紧把改动收尾」——该答复针对本轮列出的受限动作四项（CHG-021 v0.2 改口并重批、D-59 新起 CHG-022、真机读数 record、CHG-010 过期证据）。v0.1 的批准来自上一条「批了就行，代码都改完了」",
+    "at": "2026-12-07T06:21:54+00:00",
+    "snapshot": "approvals/v0.2-6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d.md",
     "scope": "local-delivery",
     "context_hash": "8522f99ec2e556c98f8ec30acb6a215933a78d213049ed90a2917df287fd6d2c",
     "branches": {
       "ice-translator": "main"
     }
   },
-  "plan_hash": "38e7a5f8553abd616cd5e53c55c15e0611d366321009ede165304332eca1f15d"
+  "plan_hash": "018356b26ed0b2de9c02585d0c50779f379746255405ac2f300db06cd387fb6a"
 }

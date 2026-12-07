@@ -1,0 +1,2 @@
+crates/ice-app/src/system/cover.rs:342:                !code.contains("setPresentationOptions"),
+

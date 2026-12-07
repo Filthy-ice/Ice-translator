@@ -1,3 +1,340 @@
 {
-  "events": []
+  "events": [
+    {
+      "at": "2026-12-07T06:22:40+00:00",
+      "verification": "V-001",
+      "requirements": [
+        "REQ-201",
+        "REQ-202",
+        "REQ-203"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "eda56312b5cc8cb6c2958a865b63ec481a9107a1",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-021",
+        "version": "v0.2",
+        "spec_hash": "6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d"
+      },
+      "plan_hash": "7c8e52a8df8d8bea9e76cb8baed025f08a5592978f44201ccc3ec61583c18eb3",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"test\", \"--workspace\"] exit=0",
+      "artifact": "evidence/0001-V-001.txt",
+      "artifact_hash": "d0f39a7682d8f2060d82b61bd4c46fa18ff2e25915ceacbf6d2ba552b6cdc050"
+    },
+    {
+      "at": "2026-12-07T06:22:40+00:00",
+      "verification": "V-002",
+      "requirements": [
+        "REQ-201",
+        "REQ-204"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "eda56312b5cc8cb6c2958a865b63ec481a9107a1",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-021",
+        "version": "v0.2",
+        "spec_hash": "6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d"
+      },
+      "plan_hash": "7c8e52a8df8d8bea9e76cb8baed025f08a5592978f44201ccc3ec61583c18eb3",
+      "result": "failed",
+      "summary": "argv=[\"bash\", \"-c\", \"! grep -Rn 'setPresentationOptions' crates/ice-app/src && echo 已彻底不碰系统菜单栏\"] exit=1",
+      "artifact": "evidence/0002-V-002.txt",
+      "artifact_hash": "02da4e620009e6ca0ba9b6ae7a4206ed49f0d8c5fb4f7fa02c3eea97f4eee2bf"
+    },
+    {
+      "at": "2026-12-07T06:22:41+00:00",
+      "verification": "V-003",
+      "requirements": [
+        "REQ-201",
+        "REQ-202"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "eda56312b5cc8cb6c2958a865b63ec481a9107a1",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-021",
+        "version": "v0.2",
+        "spec_hash": "6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d"
+      },
+      "plan_hash": "7c8e52a8df8d8bea9e76cb8baed025f08a5592978f44201ccc3ec61583c18eb3",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"test $(grep -Rl '\\\\.setLevel(' crates/ice-app/src | wc -l) -le 1 && test $(grep -Rn 'TOP_OVERHANG' crates/ice-app/src/system/selection.rs | wc -l) -ge 1 && echo 层级与外溢都只有一个出处\"] exit=0",
+      "artifact": "evidence/0003-V-003.txt",
+      "artifact_hash": "555e2a056a93660213377b446d6915d1c2529b43b2012b1a22bef630e1c71402"
+    },
+    {
+      "at": "2026-12-07T06:22:41+00:00",
+      "verification": "V-004",
+      "requirements": [
+        "REQ-201",
+        "REQ-204"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "eda56312b5cc8cb6c2958a865b63ec481a9107a1",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-021",
+        "version": "v0.2",
+        "spec_hash": "6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d"
+      },
+      "plan_hash": "7c8e52a8df8d8bea9e76cb8baed025f08a5592978f44201ccc3ec61583c18eb3",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"! grep -q 'objc2-exception-helper' Cargo.lock && echo 依赖树已收回基线\"] exit=0",
+      "artifact": "evidence/0004-V-004.txt",
+      "artifact_hash": "f9ce142683fe3a129033864df9be4db1c3a30015190fbba148343896c2f3db26"
+    },
+    {
+      "at": "2026-12-07T06:23:12+00:00",
+      "verification": "V-001",
+      "requirements": [
+        "REQ-201",
+        "REQ-202",
+        "REQ-203"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "eda56312b5cc8cb6c2958a865b63ec481a9107a1",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-021",
+        "version": "v0.2",
+        "spec_hash": "6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d"
+      },
+      "plan_hash": "018356b26ed0b2de9c02585d0c50779f379746255405ac2f300db06cd387fb6a",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"test\", \"--workspace\"] exit=0",
+      "artifact": "evidence/0005-V-001.txt",
+      "artifact_hash": "2362bf107afdfa3e991dd7bf387ff38a23e0a8e2d1fbd31470d54d038ba8cf7e"
+    },
+    {
+      "at": "2026-12-07T06:23:12+00:00",
+      "verification": "V-002",
+      "requirements": [
+        "REQ-201",
+        "REQ-204"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "eda56312b5cc8cb6c2958a865b63ec481a9107a1",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-021",
+        "version": "v0.2",
+        "spec_hash": "6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d"
+      },
+      "plan_hash": "018356b26ed0b2de9c02585d0c50779f379746255405ac2f300db06cd387fb6a",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"! grep -Rn 'setPresentationOptions(' crates/ice-app/src && echo 生产代码已不碰系统菜单栏\"] exit=0",
+      "artifact": "evidence/0006-V-002.txt",
+      "artifact_hash": "63785e240d5a3a0cb68581a0b04159b23cee11b4be09f9875e78474aca414d18"
+    },
+    {
+      "at": "2026-12-07T06:23:12+00:00",
+      "verification": "V-003",
+      "requirements": [
+        "REQ-201",
+        "REQ-202"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "eda56312b5cc8cb6c2958a865b63ec481a9107a1",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-021",
+        "version": "v0.2",
+        "spec_hash": "6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d"
+      },
+      "plan_hash": "018356b26ed0b2de9c02585d0c50779f379746255405ac2f300db06cd387fb6a",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"test $(grep -Rl '\\\\.setLevel(' crates/ice-app/src | wc -l) -le 1 && test $(grep -Rn 'TOP_OVERHANG' crates/ice-app/src/system/selection.rs | wc -l) -ge 1 && echo 层级与外溢都只有一个出处\"] exit=0",
+      "artifact": "evidence/0007-V-003.txt",
+      "artifact_hash": "555e2a056a93660213377b446d6915d1c2529b43b2012b1a22bef630e1c71402"
+    },
+    {
+      "at": "2026-12-07T06:23:13+00:00",
+      "verification": "V-004",
+      "requirements": [
+        "REQ-201",
+        "REQ-204"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "eda56312b5cc8cb6c2958a865b63ec481a9107a1",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-021",
+        "version": "v0.2",
+        "spec_hash": "6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d"
+      },
+      "plan_hash": "018356b26ed0b2de9c02585d0c50779f379746255405ac2f300db06cd387fb6a",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"! grep -q 'objc2-exception-helper' Cargo.lock && echo 依赖树已收回基线\"] exit=0",
+      "artifact": "evidence/0008-V-004.txt",
+      "artifact_hash": "f9ce142683fe3a129033864df9be4db1c3a30015190fbba148343896c2f3db26"
+    },
+    {
+      "at": "2026-12-07T06:23:14+00:00",
+      "verification": "V-005",
+      "requirements": [
+        "REQ-204"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "eda56312b5cc8cb6c2958a865b63ec481a9107a1",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-021",
+        "version": "v0.2",
+        "spec_hash": "6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d"
+      },
+      "plan_hash": "018356b26ed0b2de9c02585d0c50779f379746255405ac2f300db06cd387fb6a",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings\"] exit=0",
+      "artifact": "evidence/0009-V-005.txt",
+      "artifact_hash": "16534bc75af956000c312ab7a0ba9f6f61a89676463d1a7d7012c349f8197364"
+    },
+    {
+      "at": "2026-12-07T06:23:15+00:00",
+      "verification": "V-006",
+      "requirements": [
+        "REQ-204"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "eda56312b5cc8cb6c2958a865b63ec481a9107a1",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-021",
+        "version": "v0.2",
+        "spec_hash": "6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d"
+      },
+      "plan_hash": "018356b26ed0b2de9c02585d0c50779f379746255405ac2f300db06cd387fb6a",
+      "result": "passed",
+      "summary": "argv=[\"./sdd\", \"scan\"] exit=0",
+      "artifact": "evidence/0010-V-006.txt",
+      "artifact_hash": "0aeba1998fea21b35462abc8486766f93bf061a7339e02280daffb374af459de"
+    },
+    {
+      "at": "2026-12-07T06:28:29+00:00",
+      "verification": "V-007",
+      "requirements": [
+        "REQ-201",
+        "REQ-202"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "eda56312b5cc8cb6c2958a865b63ec481a9107a1",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "baseline": {
+        "change": "CHG-021",
+        "version": "v0.2",
+        "spec_hash": "6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d"
+      },
+      "plan_hash": "018356b26ed0b2de9c02585d0c50779f379746255405ac2f300db06cd387fb6a",
+      "result": "passed",
+      "summary": "真机 W-6.10：贴屏顶与左右上角起笔不再弹系统菜单且能成框（层级读数我们幕布 102 压过弹层 101；外溢后 here=[0.0 0.0]/[1918.4 0.0] 等按下均拿到并成框）；按下时 effective=NSApplicationPresentationOptions(0)，截图期不再动菜单栏与 Dock；两轮日志 panic/ERROR 为 0。用户 12-07 11:23 认「现在可以了」",
+      "artifact": "evidence/0011-V-007.txt",
+      "artifact_hash": "da8438664f4e1d51ab90455f4c057f438abf7871f442897469d6218023b37074"
+    },
+    {
+      "at": "2026-12-07T06:28:29+00:00",
+      "verification": "V-008",
+      "requirements": [
+        "REQ-203"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "eda56312b5cc8cb6c2958a865b63ec481a9107a1",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "baseline": {
+        "change": "CHG-021",
+        "version": "v0.2",
+        "spec_hash": "6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d"
+      },
+      "plan_hash": "018356b26ed0b2de9c02585d0c50779f379746255405ac2f300db06cd387fb6a",
+      "result": "passed",
+      "summary": "真机 W-6.11 三格（起笔即顶掉口径）：另一屏一起笔旧框当场让位、反向同样、另一屏只是单击时原框还回；旁证 i 日志 05:58:24Z（本机 13:58）「遮罩：1 屏起笔，2 屏那一格押起来（抬手判成单击再还回去）」。用户 12-07 13:59 认「可以了」",
+      "artifact": "evidence/0012-V-008.txt",
+      "artifact_hash": "f42d3f5d2f13f4a082632940a9fa04d1b03995dafd5c238721e579a9c83c7c67"
+    },
+    {
+      "at": "2026-12-07T06:31:31+00:00",
+      "verification": "V-008",
+      "requirements": [
+        "REQ-203"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "eda56312b5cc8cb6c2958a865b63ec481a9107a1",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "baseline": {
+        "change": "CHG-021",
+        "version": "v0.2",
+        "spec_hash": "6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d"
+      },
+      "plan_hash": "018356b26ed0b2de9c02585d0c50779f379746255405ac2f300db06cd387fb6a",
+      "result": "passed",
+      "summary": "真机 W-6.11（起笔即顶掉口径）：另一屏一起笔旧框当场让位，旁证 i 日志 05:58:24Z（本机 13:58）「遮罩：1 屏起笔，2 屏那一格押起来（抬手判成单击再还回去）」；单击还回那一格日志未捕获，由无头判据与接线核查锁住。本条替换上一条旁证表述：h 日志 11:47–11:48 那 7 行「落定新框…作废」属改前一步语义，只作结构跑通旁证。用户 12-07 13:59 认「可以了」",
+      "artifact": "evidence/0013-V-008.txt",
+      "artifact_hash": "568ebd9ce6b02ee20d8213630bf532e02b1f45558910a9aa0ab7133778fc2d5d"
+    }
+  ]
 }

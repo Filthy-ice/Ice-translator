@@ -1,5 +1,44 @@
 Change: CHG-021
-Version: v0.1
-Spec-Hash: f19c98d1b33238d04085f223d7170c58d8f6db20d2af1204dd9e36f2dc7fba8d
+Version: v0.2
+Spec-Hash: 6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d
 
 # Evidence（由 evidence.json 生成，勿直接修改）
+
+- 2026-12-07T06:22:40+00:00 V-001 **passed** VERIFIED_CODE/local
+  argv=["cargo", "test", "--workspace"] exit=0；附件：evidence/0001-V-001.txt；Spec：6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d
+
+- 2026-12-07T06:22:40+00:00 V-002 **failed** VERIFIED_CODE/local
+  argv=["bash", "-c", "! grep -Rn 'setPresentationOptions' crates/ice-app/src && echo 已彻底不碰系统菜单栏"] exit=1；附件：evidence/0002-V-002.txt；Spec：6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d
+
+- 2026-12-07T06:22:41+00:00 V-003 **passed** VERIFIED_CODE/local
+  argv=["bash", "-c", "test $(grep -Rl '\\.setLevel(' crates/ice-app/src | wc -l) -le 1 && test $(grep -Rn 'TOP_OVERHANG' crates/ice-app/src/system/selection.rs | wc -l) -ge 1 && echo 层级与外溢都只有一个出处"] exit=0；附件：evidence/0003-V-003.txt；Spec：6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d
+
+- 2026-12-07T06:22:41+00:00 V-004 **passed** VERIFIED_CODE/local
+  argv=["bash", "-c", "! grep -q 'objc2-exception-helper' Cargo.lock && echo 依赖树已收回基线"] exit=0；附件：evidence/0004-V-004.txt；Spec：6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d
+
+- 2026-12-07T06:23:12+00:00 V-001 **passed** VERIFIED_CODE/local
+  argv=["cargo", "test", "--workspace"] exit=0；附件：evidence/0005-V-001.txt；Spec：6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d
+
+- 2026-12-07T06:23:12+00:00 V-002 **passed** VERIFIED_CODE/local
+  argv=["bash", "-c", "! grep -Rn 'setPresentationOptions(' crates/ice-app/src && echo 生产代码已不碰系统菜单栏"] exit=0；附件：evidence/0006-V-002.txt；Spec：6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d
+
+- 2026-12-07T06:23:12+00:00 V-003 **passed** VERIFIED_CODE/local
+  argv=["bash", "-c", "test $(grep -Rl '\\.setLevel(' crates/ice-app/src | wc -l) -le 1 && test $(grep -Rn 'TOP_OVERHANG' crates/ice-app/src/system/selection.rs | wc -l) -ge 1 && echo 层级与外溢都只有一个出处"] exit=0；附件：evidence/0007-V-003.txt；Spec：6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d
+
+- 2026-12-07T06:23:13+00:00 V-004 **passed** VERIFIED_CODE/local
+  argv=["bash", "-c", "! grep -q 'objc2-exception-helper' Cargo.lock && echo 依赖树已收回基线"] exit=0；附件：evidence/0008-V-004.txt；Spec：6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d
+
+- 2026-12-07T06:23:14+00:00 V-005 **passed** VERIFIED_CODE/local
+  argv=["bash", "-c", "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings"] exit=0；附件：evidence/0009-V-005.txt；Spec：6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d
+
+- 2026-12-07T06:23:15+00:00 V-006 **passed** VERIFIED_CODE/local
+  argv=["./sdd", "scan"] exit=0；附件：evidence/0010-V-006.txt；Spec：6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d
+
+- 2026-12-07T06:28:29+00:00 V-007 **passed** BUSINESS_CONFIRMED/business
+  真机 W-6.10：贴屏顶与左右上角起笔不再弹系统菜单且能成框（层级读数我们幕布 102 压过弹层 101；外溢后 here=[0.0 0.0]/[1918.4 0.0] 等按下均拿到并成框）；按下时 effective=NSApplicationPresentationOptions(0)，截图期不再动菜单栏与 Dock；两轮日志 panic/ERROR 为 0。用户 12-07 11:23 认「现在可以了」；附件：evidence/0011-V-007.txt；Spec：6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d
+
+- 2026-12-07T06:28:29+00:00 V-008 **passed** BUSINESS_CONFIRMED/business
+  真机 W-6.11 三格（起笔即顶掉口径）：另一屏一起笔旧框当场让位、反向同样、另一屏只是单击时原框还回；旁证 i 日志 05:58:24Z（本机 13:58）「遮罩：1 屏起笔，2 屏那一格押起来（抬手判成单击再还回去）」。用户 12-07 13:59 认「可以了」；附件：evidence/0012-V-008.txt；Spec：6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d
+
+- 2026-12-07T06:31:31+00:00 V-008 **passed** BUSINESS_CONFIRMED/business
+  真机 W-6.11（起笔即顶掉口径）：另一屏一起笔旧框当场让位，旁证 i 日志 05:58:24Z（本机 13:58）「遮罩：1 屏起笔，2 屏那一格押起来（抬手判成单击再还回去）」；单击还回那一格日志未捕获，由无头判据与接线核查锁住。本条替换上一条旁证表述：h 日志 11:47–11:48 那 7 行「落定新框…作废」属改前一步语义，只作结构跑通旁证。用户 12-07 13:59 认「可以了」；附件：evidence/0013-V-008.txt；Spec：6e18735beb656099a416bd0df2a2ba453c7fdd0f988838e40a6f2db292ec985d
