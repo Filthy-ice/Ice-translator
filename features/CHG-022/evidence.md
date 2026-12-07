@@ -1,6 +1,6 @@
 Change: CHG-022
 Version: v0.1
-Spec-Hash: 42b94da5a6942748a3feedcae8e4ff1ecd0077af490f74aa9487f3d52b6885e5
+Spec-Hash: cec44644012abe65c5be23c5f4f76cd42385c0506a582dcb41ce9de70bc5bf0e
 
 # Evidence（由 evidence.json 生成，勿直接修改）
 
@@ -33,3 +33,15 @@ Spec-Hash: 42b94da5a6942748a3feedcae8e4ff1ecd0077af490f74aa9487f3d52b6885e5
 
 - 2026-12-07T06:47:33+00:00 V-004 **passed** BUSINESS_CONFIRMED/business
   真机 W-6.12 三格（本机 12-07 14:07–14:08，/tmp/ice-1207j.log）：啪一下 0.013／0.117 秒、块 0 点仍整扇窗直选；利落拖出 0.594～1.022 秒、块 710.9～1277.5 点五笔全部判成框选、交出的是拖出的那块。用户 14:08 逐字认「可以了。没问题」，已登记在 docs/06-test-cases.md:356。边界：缺陷时代 0.384 秒那一格本轮未复现，由无头判据 selection.rs:6978 与接线核查锁住，不写成用户复现过；附件：evidence/0010-V-004.txt；Spec：42b94da5a6942748a3feedcae8e4ff1ecd0077af490f74aa9487f3d52b6885e5
+
+- 2026-12-07T08:06:58+00:00 V-001 **passed** VERIFIED_CODE/local
+  argv=["bash", "-c", "cargo test -p ice-app --bins system::selection::tests::a_deliberate_box_drag_is_never_taken_as_the_whole_window -- --exact"] exit=0；附件：evidence/0011-V-001.txt；Spec：cec44644012abe65c5be23c5f4f76cd42385c0506a582dcb41ce9de70bc5bf0e
+
+- 2026-12-07T08:06:59+00:00 V-002 **passed** VERIFIED_CODE/local
+  argv=["bash", "-c", "cargo test -p ice-app --bins system::selection::tests::the_window_take_asks_the_shared_click_criterion_at_release -- --exact"] exit=0；附件：evidence/0012-V-002.txt；Spec：cec44644012abe65c5be23c5f4f76cd42385c0506a582dcb41ce9de70bc5bf0e
+
+- 2026-12-07T08:06:59+00:00 V-003 **passed** VERIFIED_CODE/local
+  argv=["bash", "-c", "! grep -Rn 'held < 0.5' crates/ice-app/src | grep -v 'body.contains' && echo 单击判据已合一"] exit=0；附件：evidence/0013-V-003.txt；Spec：cec44644012abe65c5be23c5f4f76cd42385c0506a582dcb41ce9de70bc5bf0e
+
+- 2026-12-07T08:07:03+00:00 V-004 **passed** BUSINESS_CONFIRMED/business
+  真机 W-6.12 三格（本机 12-07 14:07–14:08，/tmp/ice-1207j.log）：啪一下 0.013／0.117 秒、块 0 点仍整扇窗直选；利落拖出 0.594～1.022 秒、块 710.9～1277.5 点五笔全部判成框选、交出的是拖出的那块。用户 14:08 逐字认「可以了。没问题」，已登记在 docs/06-test-cases.md:356。边界：缺陷时代 0.384 秒那一格本轮未复现，由无头判据 selection.rs:6978 与接线核查锁住，不写成用户复现过。随 12-08 重批在新基线下重录；附件：evidence/0014-V-004.txt；Spec：cec44644012abe65c5be23c5f4f76cd42385c0506a582dcb41ce9de70bc5bf0e

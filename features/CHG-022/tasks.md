@@ -1,6 +1,6 @@
 Change: CHG-022
 Version: v0.1
-Spec-Hash: 42b94da5a6942748a3feedcae8e4ff1ecd0077af490f74aa9487f3d52b6885e5
+Spec-Hash: cec44644012abe65c5be23c5f4f76cd42385c0506a582dcb41ce9de70bc5bf0e
 
 # Tasks（由 tasks.json 生成，勿直接修改）
 - [x] T-001 单击判据合一并接上调用点（REQ-301，代码已随 eda5631 落地）：selection.rs:93 抽出唯一判据 counts_as_single_click（块≤24 点，或 ≤0.25 秒且块≤120 点，常数 :76/:83/:86 原样）；:100-101 直选判据 window_take_on_release＝唯一判据 ∧ wr.expand(48.0) 近窗（容差产出段唯一出处）；抬手调用点 :2638 从旧硬编码 held < 0.5 改为问该函数；还框一支 settle_tap:371 于 :381 问同一条判据。旧分叉可在 git show eda5631 的减行指认 | ice-translator | REQ-301

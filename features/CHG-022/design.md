@@ -1,6 +1,6 @@
 Change: CHG-022
 Version: v0.1
-Spec-Hash: 42b94da5a6942748a3feedcae8e4ff1ecd0077af490f74aa9487f3d52b6885e5
+Spec-Hash: cec44644012abe65c5be23c5f4f76cd42385c0506a582dcb41ce9de70bc5bf0e
 
 # CHG-022 · Design
 
