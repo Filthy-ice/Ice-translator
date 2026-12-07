@@ -1,0 +1,150 @@
+{
+  "baseline": {
+    "change": "CHG-021",
+    "version": "v0.1",
+    "spec_hash": "f19c98d1b33238d04085f223d7170c58d8f6db20d2af1204dd9e36f2dc7fba8d"
+  },
+  "design": [
+    {
+      "requirement": "REQ-201",
+      "section": "## REQ-201 实现与验证"
+    },
+    {
+      "requirement": "REQ-202",
+      "section": "## REQ-202 实现与验证"
+    },
+    {
+      "requirement": "REQ-203",
+      "section": "## REQ-203 实现与验证"
+    },
+    {
+      "requirement": "REQ-204",
+      "section": "## REQ-204 实现与验证"
+    }
+  ],
+  "verifications": [
+    {
+      "id": "V-001",
+      "requirements": [
+        "REQ-201",
+        "REQ-202",
+        "REQ-203"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "cargo",
+        "test",
+        "--workspace"
+      ],
+      "note": "全量无头，一条命令同时锁本包三件事与不回退：① REQ-201 的 the_mask_outranks_the_system_menu_popup_layer（cover_level()==102）与 the_mask_never_touches_the_system_chrome（读 cover.rs/app.rs/selection.rs 三处源码文本，出现 setPresentationOptions 即红）；② REQ-202 的 the_mask_grows_upward_only（只许顶边多出 TOP_OVERHANG，min 与宽度不动）与 the_field_insets_by_the_same_overhang（selection.rs 必须引用 cover::TOP_OVERHANG 这一个常数）、既有 uv 换算用例带第三参；③ REQ-203 的 a_new_box_on_the_other_screen_voids_the_old_one（自认领不清自己／跨屏认领清空另一格／新一轮无归属／any_selection 仍真），这条测过能红——拿掉 claim_box 里的 remove 立刻失败。当前基线 923 passed / 0 failed / 7 ignored（12-07 11:26）"
+    },
+    {
+      "id": "V-002",
+      "requirements": [
+        "REQ-201",
+        "REQ-204"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "bash",
+        "-c",
+        "! grep -Rn 'setPresentationOptions' crates/ice-app/src && echo 已彻底不碰系统菜单栏"
+      ],
+      "note": "REQ-201 的字面判据（改道那条命门）：全仓 crates/ice-app/src 里 grep 不到 setPresentationOptions——前四版（223/229/230）走的「截图期改系统表现选项」这条路必须整段消失，包括带异常捕获的写法。命中不到才是过（grep 无匹配 exit 1 经取反为 0）。触发红＝有人把这条路又写回来了，属停止条件 1"
+    },
+    {
+      "id": "V-003",
+      "requirements": [
+        "REQ-201",
+        "REQ-202"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "bash",
+        "-c",
+        "test $(grep -Rl '\\.setLevel(' crates/ice-app/src | wc -l) -le 1 && test $(grep -Rn 'TOP_OVERHANG' crates/ice-app/src/system/selection.rs | wc -l) -ge 1 && echo 层级与外溢都只有一个出处"
+      ],
+      "note": "延续 CHG-010 V-007 的静态判据并把新常数一起纳管：写窗口层级仍只一个出处（system/cover.rs），出现第二处 .setLevel( 意味着主窗／贴图／遮罩各有各的档（D-30 那一族）；同时遮罩内缩必须引用 cover::TOP_OVERHANG，别在 selection.rs 里再写一个 10。任一失败即停止条件 7，不许放宽判据"
+    },
+    {
+      "id": "V-004",
+      "requirements": [
+        "REQ-201",
+        "REQ-204"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "bash",
+        "-c",
+        "! grep -q 'objc2-exception-helper' Cargo.lock && echo 依赖树已收回基线"
+      ],
+      "note": "事实 8 的账：objc2 的 exception feature 只为接住 setPresentationOptions 抛的系统异常（229 引入），那条调用删了它就没用，退回后 Cargo.lock 里不该再有 objc2-exception-helper。本包依赖是**净减**，多出一个名字即触发停止条件 2 先回来批准。与 CHG-014 REQ-007「依赖零增量」口径一致，229 段报备的那笔出入随之了结"
+    },
+    {
+      "id": "V-005",
+      "requirements": [
+        "REQ-204"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "bash",
+        "-c",
+        "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings"
+      ],
+      "note": "提交前工程门（AGENTS.md 工程约定）：fmt 无差异、clippy 零警告。本包动了两个大文件（cover.rs 净减约 180 行、selection.rs 净增约 130 行）与依赖声明，这道门是交付的下限，12-07 工作树已跑过为干净"
+    },
+    {
+      "id": "V-006",
+      "requirements": [
+        "REQ-204"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "./sdd",
+        "scan"
+      ],
+      "note": "外泄基线扫描：本包不落新盘面、文案与日志不出现文件名、密钥或其他项目内容（AGENTS.md 公开仓那条）；规格、设计、docs/05~07 与提交信息一律只描述本机实测与本应用自己的行为。scan 通过是下限，不替代完整 DLP，也不替代交付前的历史自查（T-006）"
+    },
+    {
+      "id": "V-007",
+      "requirements": [
+        "REQ-201",
+        "REQ-202"
+      ],
+      "repo": "ice-translator",
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "required": true,
+      "note": "真机 W-6.10 改判这一格（①②③ 用户 12-07 11:24 回过「现在可以了」，④⑤ 是同格的口径复看；**证据仍在验收时用 ./sdd record 登记，本规格里不写成已通过**）：① 两块屏最左上角贴着最上沿起笔**不弹苹果菜单**（层级 102 压过 101 那档弹层）；② **顶边起笔能出框**（外溢 10 点让屏的 y=0 落进窗口第 10 行——事实 3 证过档位换不来这一条）；③ 框里的画面与框对齐，**不偏 10 点**（内缩有一处没跟上就是这句挂）；④ 遮罩期间 **Dock 不再消失／恢复**（口径变化：改由幕布盖住，用户 12-07 已知晓）；⑤ 取消／确认后回到原样不跳窗。合成按键唤不醒 Carbon 热键（事实 7），这一格只有他按得出，日志只作旁证不许冒充"
+    },
+    {
+      "id": "V-008",
+      "requirements": [
+        "REQ-203"
+      ],
+      "repo": "ice-translator",
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "required": true,
+      "note": "真机新增 W-6.11 三格（本包唯一未验的那格，等用户复核）：① 左屏拖一个框 → 右屏再拖一个，**只许剩右屏那一个**；② 反向再来一次（右→左）；③ 另一块屏**只是快速点一下（单击）**时，已落定的那个框**不许消失**（第三格专抓「清得太早」＝认领时机挂到按下那一支的回归，事实 11）。配 /tmp/ice-1207h.log 那行「遮罩：N 屏落定新框，M 屏那一格作废（一轮只留一个框）」作旁证。任一红即停止条件 6，按抬手时机修，不改成禁止另一屏拖框（那是把已批行为改小）"
+    }
+  ]
+}

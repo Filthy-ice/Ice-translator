@@ -32,14 +32,13 @@ use objc2::MainThreadMarker;
 #[cfg(target_os = "macos")]
 use objc2::rc::Retained;
 #[cfg(target_os = "macos")]
-use objc2_app_kit::{NSApplication, NSApplicationPresentationOptions, NSWindow};
-#[cfg(target_os = "macos")]
-use std::sync::atomic::AtomicBool;
+use objc2_app_kit::{NSApplication, NSWindow};
 
 /// 一次"盖住整块屏"的请求结果。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Cover {
-    /// 窗此刻实际的矩形（**全局点坐标**，AppKit 那侧读回来的）
+    /// 窗此刻实际的矩形（**全局点坐标**，AppKit 那侧读回来的）。
+    /// 注意它比那块屏**在顶上多出 [`TOP_OVERHANG`] 一截**——换算屏幕坐标不许直接拿它当屏。
     pub frame: egui::Rect,
     /// 这一刻是不是已经盖住了（frame 与请求的那块一致即算，层级由系统给）
     pub covers: bool,
@@ -64,7 +63,7 @@ pub fn cover_display(title: &str, target: egui::Rect) -> Cover {
             covers: false,
         };
     };
-    let want = rect_of(target);
+    let want = rect_of(overhang(target));
     let now = window.frame();
     let level = cover_level();
     if now != want || window.level() != level {
@@ -209,44 +208,40 @@ fn rect_of(r: egui::Rect) -> objc2_foundation::NSRect {
 
 /// 遮罩该待的窗口层级。**`NSWindowLevel` 在 objc2 里就是 `isize` 的别名**，所以这里直接给数。
 ///
-/// 25 = 菜单栏那一档(24) + 1：实测这一档同时盖得住 Dock(20) 与菜单栏(24)（`layer=25`）。
-/// 不用 screenSaver(1000)：那是给屏保的，会把系统自己的浮层一起压下去。
+/// **102**：本机窗口服务器实测档位（12-07 观察器）——菜单栏两扇（每屏一条）在 **24**、
+/// 状态栏那些小条在 **25**、系统菜单的弹层在 **101**。遮罩停在 25 时，角上被唤出的那层菜单
+/// 画在幕布**之上**——这就是 D-54 追了五轮的那一下。与弹层同档（101）谁压谁只看排序，
+/// 不算修好，所以取 102。
+///
+/// 这一档**不吃 `ICE_COVER_LEVEL` 之类的开关**：12-07 拿 500／1000 逐档量过，档位换不来屏顶
+/// 那一条带的点击（换的是别的东西），那一条靠 [`TOP_OVERHANG`] 解决。留开关只会让人以为还能调。
 #[cfg(target_os = "macos")]
-const fn cover_level() -> objc2_app_kit::NSWindowLevel {
-    25
+fn cover_level() -> objc2_app_kit::NSWindowLevel {
+    102
 }
 
-/// chrome（菜单栏那一带）该做什么：截图中就禁用一次，截图结束恢复一次，其余帧不动。
-/// 纯函数，无头可测。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ChromeAction {
-    /// 不动（绝大多数帧落在这里）。
-    Keep,
-    /// 进截图期且还没禁成：下发一次"整条收走"。
-    Suppress,
-    /// 截图期结束且禁用还挂着：还回默认。
-    Restore,
-}
+/// 幕布向**屏顶之外**探出的点数（D-54 第六轮，12-07 真机量出来的形状）。
+///
+/// 为什么要探出去：屏最上那一条带属于菜单栏的事件区，**任何层级**都不把按下交给我们——
+/// 102／500／1000 三档逐点试过，贴着 `y=0` 那行按下在我们的日志里一行读数都没有，
+/// 同一位置往下 13 点就正常进来（`here=[992.5 12.9] → 框选`）。抬层换不来那一行。
+/// 探出去之后，屏的 `y=0` 落在窗口的第 `TOP_OVERHANG` 行——**不再是窗自己的最上一行**，
+/// 菜单栏那一条带就没东西可拦了。其余三边不存在这个问题（左／右／下贴着最外一行都拿到了按下）。
+///
+/// 代价只有一条，且必须同侧承担：窗口比屏高了这一截，屏的内容在窗口里整体下移，
+/// 所以 `selection::show` 里那块 `Field` 的原点要按同一个常数内缩，
+/// 不然裁剪与贴图就一起偏（与 CHG-009 事实 22「整体偏 63 像素」同一形状）。
+/// 两侧共用这一个常数，`the_field_insets_by_the_same_overhang` 钉住不许各自另写数字。
+pub const TOP_OVERHANG: f32 = 10.0;
 
-/// 判定只看三件事实：现在在不在截图期、上一轮禁用成了没有、系统拒过没有。
-/// D-53 那版就是在这里栽的：它存了个"要隐藏"的开关当状态，恢复端每帧无条件消费，
-/// 抑制只活一帧。判定必须跟着"截图期"这个事实走，不跟着一帧就被冲掉的旗子走。
-pub fn chrome_action(capturing: bool, active: bool, failed: bool) -> ChromeAction {
-    if capturing && !active && !failed {
-        ChromeAction::Suppress
-    } else if !capturing && active {
-        ChromeAction::Restore
-    } else {
-        ChromeAction::Keep
-    }
+/// 把那块屏**只往上调** [`TOP_OVERHANG`]：AppKit 原点在左下，所以高度加、`origin.y` 不动。
+#[cfg(target_os = "macos")]
+fn overhang(target: egui::Rect) -> egui::Rect {
+    egui::Rect::from_min_size(
+        target.min,
+        egui::vec2(target.width(), target.height() + TOP_OVERHANG),
+    )
 }
-
-/// 禁用已经落地（`setPresentationOptions` 成功过一次）。
-#[cfg(target_os = "macos")]
-static ACTIVE: AtomicBool = AtomicBool::new(false);
-/// 系统拒绝过一次：本进程不再试，避免每帧刷同一条拒绝日志（`Restore` 不看它）。
-#[cfg(target_os = "macos")]
-static FAILED: AtomicBool = AtomicBool::new(false);
 
 /// 遮罩窗此刻的原生读数（D-54 取证用）：层级、框、是不是键盘窗、应用在不在前台，
 /// 以及系统此刻**实际生效**的表现选项。`presentationOptions()` 回读的只是"我们存着的"，
@@ -275,194 +270,78 @@ pub fn window_state(_title: &str) -> Option<String> {
     None
 }
 
-/// 每帧从 `logic()` 调（**不在绘制闭包里**：223 那版在 AppKit `drawRect` 内裸调
-/// `setPresentationOptions`，系统一抛 Objective-C 异常就穿到不能 unwind 的边界直接 abort）。
-/// 系统若拒绝，接住只记一条 warn，不许崩。
-#[cfg(target_os = "macos")]
-pub fn pump_chrome(capturing: bool) {
-    use std::sync::atomic::Ordering;
-    match chrome_action(
-        capturing,
-        ACTIVE.load(Ordering::Relaxed),
-        FAILED.load(Ordering::Relaxed),
-    ) {
-        ChromeAction::Keep => {}
-        ChromeAction::Suppress => {
-            let Some(mtm) = MainThreadMarker::new() else {
-                return;
-            };
-            let opts = suppressed_options();
-            let caught = objc2::exception::catch(move || {
-                let app = NSApplication::sharedApplication(mtm);
-                app.setPresentationOptions(opts);
-                (
-                    app.presentationOptions(),
-                    app.currentSystemPresentationOptions(),
-                    app.isActive(),
-                )
-            });
-            match caught {
-                Ok((readback, effective, active)) => {
-                    ACTIVE.store(true, Ordering::Relaxed);
-                    tracing::debug!(active, ?readback, ?effective, "遮罩期菜单栏已禁用");
-                }
-                Err(exc) => {
-                    FAILED.store(true, Ordering::Relaxed);
-                    let (name, reason) = describe_exception(exc.as_deref());
-                    tracing::warn!(
-                        name = %name,
-                        reason = %reason,
-                        "遮罩期菜单栏禁用被系统拒绝（本进程不再试）"
-                    );
-                }
-            }
-        }
-        ChromeAction::Restore => {
-            ACTIVE.store(false, Ordering::Relaxed);
-            if let Some(mtm) = MainThreadMarker::new() {
-                let caught = objc2::exception::catch(move || {
-                    NSApplication::sharedApplication(mtm)
-                        .setPresentationOptions(NSApplicationPresentationOptions::Default);
-                });
-                if caught.is_ok() {
-                    tracing::debug!("遮罩结束，菜单栏恢复");
-                } else {
-                    tracing::warn!("遮罩结束，菜单栏恢复时系统抛了异常");
-                }
-            }
-        }
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-pub fn pump_chrome(_capturing: bool) {}
-
-/// 整条收走（`HideMenuBar`）且把菜单键一起禁（`DisableAppleMenu`）：顶边不再唤出、
-/// 苹果图标按下不再弹菜单。冻结画面本来就画着菜单栏，看不出缺。
-/// `HideMenuBar` 必须配 `HideDock`：系统规定单给 `HideMenuBar` 会抛
-/// `NSInvalidArgumentException`——reason 关键句 "HideMenuBar specified without
-/// HideDock"（2026-12-03 真机日志 728 行抓到原话），整条调用被拒、菜单栏根本没收走。
-/// 于是遮罩期把 Dock 一并收走（冻结画面里本来就画着它，同样看不出缺），结束后一起恢复。
-/// 用 `.union()` 不用 `|`：`|` 不是 const，这一手要在 `const fn` 里给。
-#[cfg(target_os = "macos")]
-const fn suppressed_options() -> NSApplicationPresentationOptions {
-    NSApplicationPresentationOptions::HideMenuBar
-        .union(NSApplicationPresentationOptions::DisableAppleMenu)
-        .union(NSApplicationPresentationOptions::HideDock)
-}
-
-/// 把系统抛的异常读成人话：是 `NSException` 就取 name/reason，取不到/不是就
-/// 分别写"<非 NSException>"/空串。`Exception::name()/reason()` 不是 pub
-/// （objc2 `exception.rs:146/152`），要自己对它发消息拿。
-#[cfg(target_os = "macos")]
-fn describe_exception(exc: Option<&objc2::exception::Exception>) -> (String, String) {
-    use objc2::msg_send;
-    use objc2_foundation::NSString;
-    let Some(exc) = exc else {
-        return ("<非 NSException>".to_string(), String::new());
-    };
-    let name: Option<Retained<NSString>> = unsafe { msg_send![exc, name] };
-    let reason: Option<Retained<NSString>> = unsafe { msg_send![exc, reason] };
-    (
-        name.map_or_else(|| "<非 NSException>".to_string(), |s| s.to_string()),
-        reason.map_or_else(String::new, |s| s.to_string()),
-    )
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{ChromeAction, chrome_action};
-
-    /// 下发的那一手必须是"整条收走 + 连苹果菜单一起禁"，不许回到自动隐藏那一档：
-    /// 自动隐藏把栏挪走却留着热区，苹果图标一带起笔照样弹系统菜单（D-54 两轮真机复报）。
+    /// D-54 的定案档位：遮罩要压过**系统菜单的弹层**，不是只压过菜单栏本身。
+    /// 本机窗口服务器实测（12-07 观察器）：菜单栏两扇（每屏一条）24、状态栏小条 25、
+    /// 菜单弹层 101。遮罩停在 25 时，101 那一层画在幕布**之上**——他看到的
+    /// "左上角一起笔就弹苹果菜单"就是那一层，而不是菜单栏没盖住。
+    /// 与弹层同档（101）谁压谁只看排序，不算修好，所以取 102。
     #[cfg(target_os = "macos")]
     #[test]
-    fn suppressed_options_take_the_bar_away_instead_of_auto_hiding_it() {
-        use objc2_app_kit::NSApplicationPresentationOptions;
-        let opts = super::suppressed_options();
-        assert!(
-            opts.contains(NSApplicationPresentationOptions::HideMenuBar),
-            "必须整条收走：顶边不许再唤出"
-        );
-        assert!(
-            opts.contains(NSApplicationPresentationOptions::DisableAppleMenu),
-            "苹果菜单键必须一起禁，否则起笔那一下还是系统先应"
-        );
-        assert!(
-            opts.contains(NSApplicationPresentationOptions::HideDock),
-            "系统规定 HideMenuBar 必须配 HideDock：少了它整个调用被 NSInvalidArgumentException 拒绝、菜单栏根本没收走（2026-12-03 真机 reason 原话：HideMenuBar specified without HideDock）"
-        );
-        assert!(
-            !opts.contains(NSApplicationPresentationOptions::AutoHideMenuBar),
-            "不许回到自动隐藏：那档留着热区，就是 D-54 的半个根因"
+    fn the_mask_outranks_the_system_menu_popup_layer() {
+        assert_eq!(
+            super::cover_level(),
+            102,
+            "遮罩必须压在菜单弹层(101)之上，抬到 25（菜单栏+1）那一档压不住弹层"
         );
     }
 
-    /// D-53 那版的教训：它拿一个"要隐藏"的开关当状态，恢复端每帧无条件消费，
-    /// **下一帧就把菜单栏恢复了**，抑制只活一帧——所以苹果菜单一直照弹。
-    /// 判定必须跟着"截图期"这个事实走，不跟着一帧就被冲掉的旗子走。
+    /// 幕布**只往屏顶之外探**，另外三边一动不动。
+    /// 探出去的那一截在屏外，用户看不见；它换来的东西是"屏最上那一行不再是窗口的最上一行"，
+    /// 也就是屏顶那条带的按下能进我们这扇窗（D-54 第六轮）。
+    /// 反过来若把 `origin.y` 也减了，窗口就会往屏**下**挪，冻结图整体偏移——这条钉住形状。
+    #[cfg(target_os = "macos")]
     #[test]
-    fn chrome_follows_the_capture_state_not_a_one_frame_flag() {
+    fn the_mask_grows_upward_only() {
+        let screen =
+            egui::Rect::from_min_size(egui::pos2(-1920.0, 0.0), egui::vec2(1920.0, 1200.0));
+        let want = super::overhang(screen);
+        assert_eq!(want.min, screen.min, "下缘不许动：动了就是整张图往上偏");
+        assert_eq!(want.width(), screen.width(), "左右不许动");
         assert_eq!(
-            chrome_action(true, false, false),
-            ChromeAction::Suppress,
-            "进截图期且还没禁成：禁用一次"
-        );
-        assert_eq!(
-            chrome_action(true, true, false),
-            ChromeAction::Keep,
-            "已禁成的帧不动：每帧重发既浪费又给系统刷存在感"
-        );
-        assert_eq!(
-            chrome_action(true, false, true),
-            ChromeAction::Keep,
-            "failed 不重试：系统拒一次就不再每帧刷同一条拒绝日志"
-        );
-        assert_eq!(
-            chrome_action(true, true, true),
-            ChromeAction::Keep,
-            "failed 优先：不再试就没有新动作"
-        );
-        assert_eq!(
-            chrome_action(false, true, false),
-            ChromeAction::Restore,
-            "截图期结束且禁用还挂着：恢复一次"
-        );
-        assert_eq!(
-            chrome_action(false, true, true),
-            ChromeAction::Restore,
-            "恢复不看 failed：禁成过就还回去"
-        );
-        assert_eq!(
-            chrome_action(false, false, false),
-            ChromeAction::Keep,
-            "没截图又没禁用过：什么都不动"
-        );
-        assert_eq!(
-            chrome_action(false, false, true),
-            ChromeAction::Keep,
-            "系统拒过且从没禁成过：没有可恢复的东西"
+            want.height() - screen.height(),
+            super::TOP_OVERHANG,
+            "只许在顶上探出 TOP_OVERHANG 这一截"
         );
     }
 
-    /// 代码形状：chrome 只许归 `logic()` 每帧的泵管。绘制闭包（AppKit `drawRect` 内）
-    /// 不许再碰表现选项——223 那版在那里裸调，系统抛 Objective-C 异常穿到不能 unwind
-    /// 的边界直接 abort；旧的一帧消费式恢复也必须删干净。
+    /// 窗口比屏高了那一截，屏的内容在窗口里就整体下移。**画与裁都必须按同一个常数内缩**，
+    /// 两侧各写一个数字就是"偏 63 像素"那一类查不出根的缺陷（CHG-009 事实 22 同一形状）。
     #[test]
-    fn chrome_is_pumped_from_logic_not_from_the_draw_closure() {
-        let selection = crate::system::implementation_lines(include_str!("selection.rs"));
+    fn the_field_insets_by_the_same_overhang() {
+        let body = crate::system::implementation_lines(include_str!("selection.rs"));
         assert!(
-            !selection.contains("suppress_chrome"),
-            "绘制闭包不许再藏一份 chrome 下发：那一版在 drawRect 内裸调，系统抛异常直接 abort"
+            body.contains("cover::TOP_OVERHANG"),
+            "遮罩那块 Field 的内缩必须引用 cover 那一个常数，不许另写数字"
         );
-        let app = include_str!("../app.rs");
-        assert!(
-            app.contains("pump_chrome("),
-            "chrome 必须由 logic() 每帧泵，不在遮罩的绘制闭包里"
-        );
-        assert!(
-            !app.contains("restore_chrome"),
-            "旧的一帧消费式恢复必须删干净（D-53 那版下一帧就把菜单栏恢复了）"
-        );
+    }
+
+    /// 截图期**不下发任何系统表现选项**（收菜单栏／禁苹果菜单／收 Dock 整条路作废）。
+    /// 观察器拍到的因果链：我们一收，系统就在他把鼠标顶到上缘时把菜单栏唤回来，
+    /// 弹的是**当时前台那个应用**的苹果菜单（实测归属＝访达，不是我们）——
+    /// "自己藏栏"本身就是那条唤出路的开关。抬够层以后幕布压在弹层之上，也不需要它了。
+    #[test]
+    fn the_mask_never_touches_the_system_chrome() {
+        let sources = [
+            (
+                "cover.rs",
+                crate::system::implementation_lines(include_str!("cover.rs")),
+            ),
+            (
+                "app.rs",
+                crate::system::implementation_lines(include_str!("../app.rs")),
+            ),
+            (
+                "selection.rs",
+                crate::system::implementation_lines(include_str!("selection.rs")),
+            ),
+        ];
+        for (name, code) in sources {
+            assert!(
+                !code.contains("setPresentationOptions"),
+                "{name} 里不许再下发表现选项：截图期改系统菜单栏正是 D-54 那条唤出路"
+            );
+        }
     }
 }

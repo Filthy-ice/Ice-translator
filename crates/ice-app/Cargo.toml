@@ -61,8 +61,10 @@ tempfile = "3"
 # `system::dblclick`）唯一能"既看到又拦下"的位置是 `+addLocalMonitorForEventsMatchingMask:handler:`，
 # 而它接的是 ObjC block——`NSEvent.rs:1174` 那条重载整个 `#[cfg(feature = "block2")]`，
 # 不开就只剩一个收 `DynBlock` 之外的版本都没有，方法直接看不到。
-# exception：遮罩期禁用菜单栏那次 setPresentationOptions 要接住系统异常（D-54 第二版），多出 objc2-exception-helper 一个 crate 名——与 REQ-006"依赖零增量"口径的出入已在待批 README 229 段报备。
-objc2 = { version = "0.6", features = ["exception"] }
+# `exception` feature 已退回：它是 229 为"截图期收菜单栏"那一句加的（要接住系统抛的异常），
+# 54 定案走"遮罩抬到菜单弹层之上、不碰系统菜单栏"，那条调用整段删除，异常捕获没有别的用处。
+# 少这一个 crate 名（objc2-exception-helper），REQ-006 的依赖零增量口径回到基线。
+objc2 = { version = "0.6" }
 block2 = "0.6"
 # CHG-019：截图冻结帧改进程内 ScreenCaptureKit。**feature 逐条列，不开 default**——
 # default 会把 SCContentSharingPicker / SCRecordingOutput / SCStream 整族连 `objc2-av-foundation`

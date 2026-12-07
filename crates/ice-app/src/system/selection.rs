@@ -85,6 +85,22 @@ pub const CLICK_TAP_MAX_SEC: f32 = 0.25;
 /// 上面那一档允许的块上限（点）：再大就是真想裁一块，不许当单击。
 pub const CLICK_TAP_FLICK_PT: f32 = 120.0;
 
+/// **"这一笔算不算单击"——全模块唯一一处判据**（D-59 收口）。
+/// 抬手还框（[`Selection::settle_tap`]）与亮窗直选（[`window_take_on_release`]）都问它。
+/// 先前直选那一支自己写了一条"按住 < 0.5 秒"，**没问手上下拖出来的框有多大**——
+/// 0.384 秒足够拖出一整块（真机读数 `块=788.5点 按住=0.570秒` 与 0.384 秒那一笔），
+/// 于是他在认出来的窗里框选，交出去的却是那一扇整窗。两条路各写一套数就是这么分叉的。
+fn counts_as_single_click(held_sec: f32, side: f32) -> bool {
+    side <= CLICK_TAP_MAX_PT || (held_sec <= CLICK_TAP_MAX_SEC && side <= CLICK_TAP_FLICK_PT)
+}
+
+/// 抬手时"这一笔要按整扇窗直选"的完整判据：**先是真单击**（见 [`counts_as_single_click`]，
+/// 手上下拖出过一块就不算），再要求抬手仍在按下时那扇窗的近旁（48 点容差，给"点在窗标题上、
+/// 松手滑下一点"留的余量）。
+fn window_take_on_release(held_sec: f32, box_side: f32, here: Pos2, wr: Rect) -> bool {
+    counts_as_single_click(held_sec, box_side) && wr.expand(48.0).contains(here)
+}
+
 /// 压暗那一档（选区之外整体乘到这个亮度）。55% 是 某截图工具 那个量级的默认（Q-005），
 /// 只有用户的眼睛能定，改这一格不动任何逻辑。
 pub const DIM: u8 = 140;
@@ -360,10 +376,9 @@ impl Selection {
             // 手上本来就没框（没挪过的那条路 release 已经把旧值还回来了）：这就是单击
             return true;
         };
-        // 两条判据任一成立就算单击：块很小；或按住时间很短（快速甩动）且块还没大到像是有意裁一块
+        // 两条判据任一成立就算单击（判据在 [`counts_as_single_click`]，与直选那一支同一处）
         let side = rect.width().max(rect.height());
-        let tap = side <= CLICK_TAP_MAX_PT
-            || (held_sec <= CLICK_TAP_MAX_SEC && side <= CLICK_TAP_FLICK_PT);
+        let tap = counts_as_single_click(held_sec, side);
         if !tap {
             return false;
         }
@@ -1001,10 +1016,18 @@ fn size_cell(
 
 /// 一块矩形在**整屏光栅**里对应的 uv（0..1）。背景亮回来、悬停亮窗、标注层三处都从这里取，
 /// 各写一份除法迟早分岔——而分岔出来的形状就是"亮的那块和裁出来的那块差几像素"。
-fn uv_of(rect: Rect, points: Vec2) -> Rect {
+fn uv_of(rect: Rect, points: Vec2, at: Vec2) -> Rect {
+    // `at` = 那块屏在窗口里的起点（幕布顶上向屏外探出一截，见 `cover::TOP_OVERHANG`）。
+    // 不减它 = 框里的画面比框本身高一个探出量，看到的与裁到的就不是同一张图。
     Rect::from_min_max(
-        Pos2::new(rect.min.x / points.x, rect.min.y / points.y),
-        Pos2::new(rect.max.x / points.x, rect.max.y / points.y),
+        Pos2::new(
+            (rect.min.x - at.x) / points.x,
+            (rect.min.y - at.y) / points.y,
+        ),
+        Pos2::new(
+            (rect.max.x - at.x) / points.x,
+            (rect.max.y - at.y) / points.y,
+        ),
     )
 }
 
@@ -1127,6 +1150,118 @@ fn any_selection(root: &egui::Context, frozen_id: u64) -> bool {
 
 fn mark_selection(root: &egui::Context, frozen_id: u64) {
     root.data_mut(|d| d.insert_temp(Id::NULL.with("ice-selection.any-sel").with(frozen_id), true));
+}
+
+/// 这一轮**框此刻归哪块屏**（问不到 = 这一轮还没人起笔画过框）。
+/// 与 [`any_selection`] 分成两格是有理由的：那一条从按下那一刻就真（要压住另一块屏的
+/// 认窗高亮，D-45），这一条记的是"格子现在挂在谁名下"，起笔时就会换主人。
+fn boxed_key(frozen_id: u64) -> Id {
+    Id::NULL.with("ice-selection.boxed").with(frozen_id)
+}
+
+fn boxed_screen(root: &egui::Context, frozen_id: u64) -> Option<u8> {
+    root.data(|d| d.get_temp::<Option<u8>>(boxed_key(frozen_id)).flatten())
+}
+
+/// 起笔时从另一块屏**押过来**的那一格（`屏号 + 选区`）。
+/// 押而不删（用户 12-07 改判的时机，见 [`hand_over_box`]）：抬手若判成单击，
+/// [`Selection::settle_tap`] 会把手上这一笔丢回没有，那时另一块屏刚框好的框要能复原。
+fn handover_key(frozen_id: u64) -> Id {
+    Id::NULL.with("ice-selection.handover").with(frozen_id)
+}
+
+/// 这块屏落定了一个框 ⇒ 把这一轮**其它屏**那一格抹掉。
+///
+/// 一轮只许有一个框：CHG-010 事实 10 那句"选区只在一块屏内成立"，跨屏合并不做。
+/// 两块屏各留一格时用户看到的是"有两个选框"（D-58），而确认只交得出最近那一块——
+/// 那个留在另一块屏上的框是他没打算要的，画着就是在说反话。
+fn claim_box(root: &egui::Context, frozen_id: u64, display: u8) {
+    match boxed_screen(root, frozen_id) {
+        Some(prev) if prev == display => {}
+        Some(other) => {
+            root.data_mut(|d| {
+                d.remove::<(u64, Selection)>(sel_key(other));
+                d.insert_temp(boxed_key(frozen_id), Some(display));
+            });
+            // 被抹掉那一扇不会自己醒：指针事件只到鼠标底下这一扇，它这一帧收不到任何东西
+            // （与 D-36"子窗推的意图没人取"同一个方向，只是这一次要叫醒的是**另一扇**子窗）
+            wake_mask(root, other);
+            // `display` 这个名字在 `tracing` 的字段语法里被占用，先在宏外头落成整数
+            let screen = display;
+            tracing::debug!("遮罩：{screen} 屏落定新框，{other} 屏那一格作废（一轮只留一个框）");
+        }
+        None => {
+            root.data_mut(|d| d.insert_temp(boxed_key(frozen_id), Some(display)));
+        }
+    }
+}
+
+/// **起笔即顶掉**（用户 2026-12-07 对 D-58 的改判，逐字："只要在别的地方开始选框就消除之前的"）：
+/// 这块屏要开始新框时，把这一轮另一块屏那一格整份押起来，屏幕上立刻只剩手上这一个框。
+///
+/// 同屏本来就是这个时机——[`Selection::press`] 把旧框押进 `previous`、当场换成新起点；跨屏先前
+/// 挂在抬手之后，两块屏之间就多出一段"同时看见两个框"（他第一版的报法正是"新的框选完成后才消除"）。
+/// 押而不删是给单击留的退路：抬手判成单击时 [`give_back_box`] 把那一格原样还回去。
+fn hand_over_box(root: &egui::Context, frozen_id: u64, display: u8) {
+    let Some(other) = boxed_screen(root, frozen_id).filter(|prev| *prev != display) else {
+        return;
+    };
+    let held = root.data_mut(|d| {
+        // `remove` 不吐值（egui 的 IdTypeMap 只回 `()`），先读再抹
+        let held = d
+            .get_temp::<(u64, Selection)>(sel_key(other))
+            .filter(|(old_gen, sel)| *old_gen == frozen_id && sel.rect.is_some())
+            .map(|(_, sel)| sel);
+        d.remove::<(u64, Selection)>(sel_key(other));
+        match held {
+            Some(sel) => {
+                d.insert_temp(handover_key(frozen_id), (other, sel));
+            }
+            None => {
+                d.remove::<(u8, Selection)>(handover_key(frozen_id));
+            }
+        }
+        d.insert_temp(boxed_key(frozen_id), Some(display));
+        held
+    });
+    // 押走那一扇不会自己醒（指针事件只到鼠标底下这扇），不叫它画一次，旧框会赖在屏上
+    wake_mask(root, other);
+    // `display` 这个名字在 `tracing` 的字段语法里被占用，先在宏外头落成整数
+    let screen = display;
+    match held {
+        Some(_) => {
+            tracing::debug!("遮罩：{screen} 屏起笔，{other} 屏那一格押起来（抬手判成单击再还回去）")
+        }
+        None => {
+            tracing::debug!("遮罩：{screen} 屏起笔，{other} 屏那一格交出来（那一格本就没有框）")
+        }
+    }
+}
+
+/// 手上这一笔判成单击 ⇒ 把起笔时押起来的那一格原样还回去，归属跟着换回来。
+fn give_back_box(root: &egui::Context, frozen_id: u64) {
+    let held = root.data_mut(|d| {
+        let held = d.get_temp::<(u8, Selection)>(handover_key(frozen_id));
+        d.remove::<(u8, Selection)>(handover_key(frozen_id));
+        if let Some((other, sel)) = held {
+            d.insert_temp(sel_key(other), (frozen_id, sel));
+            d.insert_temp(boxed_key(frozen_id), Some(other));
+        }
+        held
+    });
+    if let Some((other, _)) = held {
+        // 还回去那一扇也要叫醒，不然它画着还是"没有框"的样子
+        wake_mask(root, other);
+        let screen = other;
+        tracing::debug!("遮罩：这一笔判成单击，{screen} 屏那一格还回去");
+    }
+}
+
+/// 新框真落定了 ⇒ 押着的那一份不用还，丢掉。
+fn drop_held_box(root: &egui::Context, frozen_id: u64) {
+    root.data_mut(|d| {
+        d.remove::<(u8, Selection)>(handover_key(frozen_id));
+    });
 }
 
 // ---- 标注层与工具态（CHG-014） ----
@@ -2041,12 +2176,21 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         .with_always_on_top()
         .with_position(egui::pos2(0.0, 0.0))
         .with_resizable(false)
-        .with_inner_size(screen.points);
+        // 窗口尺寸 = 那块屏 + 顶上探出的一截。**与 `cover::cover_display` 请求的是同一块大窗**：
+        // 两边不一致时框架每帧会按自己的 viewport 值把这扇窗摆回去，抬层就永远收敛不了。
+        .with_inner_size(egui::vec2(
+            screen.points.x,
+            screen.points.y + crate::system::cover::TOP_OVERHANG,
+        ));
 
     let texture = screen.texture;
     let points = screen.points;
     let px = screen.px;
     let origin = screen.origin;
+    // 幕布在屏顶之外还探出一截（`cover::cover_display` 请求的就是那一截大的窗）。
+    // 于是屏的内容在窗口里整体下移这么多点：窗口坐标要还原成屏幕坐标，处处减这个 `pad`。
+    // 常数是同一个，两侧不许各写数字（`the_field_insets_by_the_same_overhang` 钉住）。
+    let pad = egui::vec2(0.0, crate::system::cover::TOP_OVERHANG);
     let frozen_id = screen.frozen_id;
     let cursor_here = screen.cursor_here;
     let windows = screen.windows.clone();
@@ -2071,23 +2215,29 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
             ui.ctx().data_mut(|d| d.insert_temp(paint_key, frozen_id));
             ui.ctx()
                 .send_viewport_cmd(egui::ViewportCommand::Resizable(false));
-            // 菜单栏归 `logic()` 每帧的 `pump_chrome` 管，不在这里碰：这一段跑在 AppKit
-            // `drawRect` 内，223 那版在这里裸调表现选项被系统抛了 Objective-C 异常直接
-            // abort（D-54 第二版根因②），绘制闭包里不许再碰 AppKit 表现选项。
+            // 这一格跑在 AppKit `drawRect` 内：不碰系统状态。菜单栏不归这里管——
+            // 遮罩靠自身层级压过菜单弹层（`cover::cover_level`，D-54 定案）。
         }
         let child = ui.ctx().clone();
-        let field = Field::new(Rect::from_min_size(Pos2::ZERO, points), points);
+        // 那块屏在**窗口内**的矩形：顶上探出的那一截不属于任何屏，所以原点内缩 `pad`。
+        // 下游一切换算（裁剪 `to_pixels`、标注 `point_to_px`、药丸摆放、认窗）都以 `bounds.min`
+        // 为准，内缩这一处就全对；漏了就是"看到的与拿到的差一截"。
+        let field = Field::new(Rect::from_min_size(pad.to_pos2(), points), points);
         // 这一扇窗自己的选区：**读写都在这一帧里完成**，不绕主窗一圈。
         // 轮号对不上就是新一轮截图，读空白（D-42：上一轮的框不许跟过来）
         let mut next = ui.ctx().data(|d| load_selection(d, display, frozen_id));
         let mut changed = false;
         // 标注层与工具态：都按 (屏, 轮号) 存取，与选区那格同形（D-42：新一轮读空白）。
         // 层从根上下文取——确认时主窗拿的是同一份 Arc，不绕帧回传。
-        let ann_field = Field::new(Rect::from_min_size(Pos2::ZERO, points), px);
+        let ann_field = Field::new(Rect::from_min_size(pad.to_pos2(), points), px);
         let objects = annotation_objects(&root, display, frozen_id);
         let mut ts = ui.ctx().data(|d| load_tool_state(d, display, frozen_id));
         let tool_before = ts.clone();
-        let here = ui.input(|i| i.pointer.interact_pos()).unwrap_or(Pos2::ZERO);
+        // 指针读回来是**窗口坐标**，减掉探出那一截才是屏幕坐标。没指针时仍退回屏幕左上角
+        // （与内缩前同一个值，各屏的"读不到指针"判法不变）。
+        let here = ui
+            .input(|i| i.pointer.interact_pos())
+            .map_or(Pos2::ZERO, |p| p - pad);
         let holding = ui.input(|i| i.pointer.button_down(egui::PointerButton::Primary));
         // 认窗（REQ-108）：**光标真在这块屏、这一轮还没框、也没在拖**的时候，鼠标底下那扇应用窗亮出来。
         // 已经有框就不再认——那会儿用户在调自己那个框，亮另一扇窗只会跟他抢注意力。
@@ -2104,7 +2254,8 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         } else {
             None
         };
-        let full = ui.max_rect();
+        // 压暗铺在**屏那一块**，顶上探出的一截不画：它在屏外，画了也只是让 uv 多算一截空边
+        let full = field.bounds;
         // 整屏压暗
         ui.painter().image(
             texture,
@@ -2115,7 +2266,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         // 认出的那扇窗：按原亮度亮出来 + 一圈强调色边。**不画把手**——它不是给用户调的，
         // 单击就整扇拿下（画了把手反而像在说"你可以拖它"）。
         if let (None, Some(rect)) = (next.rect, hover) {
-            let uv = uv_of(rect, points);
+            let uv = uv_of(rect, points, pad);
             ui.painter().image(texture, rect, uv, egui::Color32::WHITE);
             ui.painter().rect_stroke(
                 rect,
@@ -2126,7 +2277,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         }
         // 选区那块按原亮度 + 白边 + 八个把手
         if let Some(rect) = next.rect {
-            let uv = uv_of(rect, points);
+            let uv = uv_of(rect, points, pad);
             ui.painter().image(texture, rect, uv, egui::Color32::WHITE);
             ui.painter().rect_stroke(
                 rect,
@@ -2163,7 +2314,7 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
         ) {
             if let Some(rect) = next.rect {
                 ui.painter()
-                    .image(tex, rect, uv_of(rect, points), egui::Color32::WHITE);
+                    .image(tex, rect, uv_of(rect, points, pad), egui::Color32::WHITE);
             }
         }
 
@@ -2441,6 +2592,12 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                 } else {
                     None
                 };
+                // 起笔即顶掉（D-58 改判的时机，用户 12-07 逐字："只要在别的地方开始选框就消除之前的"）：
+                // 只在"这块屏手上本来没有框"时押——手上有框时这一按是拖角或挪整框，属同一块屏的
+                // 延续动作，不该把另一块屏那一格卷进来。真正落定仍在抬手，那时押着的那份才丢。
+                if next.rect.is_none() {
+                    hand_over_box(&root, frozen_id, display);
+                }
                 next.press(&field, here, HANDLE_RADIUS);
                 // 记下按下时刻：抬手时要拿它算"这一是不是快速甩动"（见 CLICK_TAP_MAX_SEC）
                 ts.press_at = Some(ui.input(|i| i.time));
@@ -2474,11 +2631,14 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                 };
                 ts.press_at = None;
                 let saved_window = ts.window_on_press.take();
+                // `release` 已经跑过：手上下真拖出过一块，`rect` 就是那块（没拖则等于 `previous`）。
+                // 这一问必须排在直选判定之前——只看按住多久会把一次利落的框选吞成整窗（D-59）。
+                let box_side = next.rect.map_or(0.0, |r| r.width().max(r.height()));
                 let window_click =
-                    saved_window.is_some_and(|wr| held < 0.5 && wr.expand(48.0).contains(here));
+                    saved_window.is_some_and(|wr| window_take_on_release(held as f32, box_side, here, wr));
                 if let Some(wr) = saved_window.filter(|_| !window_click) {
                     tracing::debug!(
-                        "遮罩：window_click=false held={held:.3} here={here:?} wr={wr:?}"
+                        "遮罩：window_click=false 按住={held:.3}秒 块={box_side:.1}点 here={here:?} wr={wr:?}"
                     );
                 }
                 if window_click {
@@ -2490,17 +2650,27 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                     };
                     if let Some(rect) = saved_window {
                         next.take_window(&field, rect);
-                        tracing::info!("遮罩：按下时亮窗抬手直选 {rect:?}");
+                        tracing::info!(
+                            "遮罩：按下时亮窗抬手直选 {rect:?} 按住={held:.3}秒 块={box_side:.1}点"
+                        );
                         if let Ok(mut queue) = slot.lock() {
                             queue.push(MaskOut::Confirm { display, rect });
                         }
                         wake_root(&root);
                     }
                 } else {
-                    let side = next.rect.map_or(0.0, |r| r.width().max(r.height()));
                     let tap = next.settle_tap(held as f32);
+                    // 框真落定了才算这一轮归这块屏（D-58），押起来的那一份随之丢掉；
+                    // 判成单击或没拖出框 ⇒ 把起笔时押掉的那格原样还回去（他 12-07 要的是
+                    // "起笔即消除"，但一次手抖不该连带吃掉另一块屏刚框好的框）。
+                    if !tap && next.rect.is_some() {
+                        claim_box(&root, frozen_id, display);
+                        drop_held_box(&root, frozen_id);
+                    } else {
+                        give_back_box(&root, frozen_id);
+                    }
                     tracing::debug!(
-                        "遮罩：抬手 块={side:.1}点 按住={held:.3}秒 → {}",
+                        "遮罩：抬手 块={box_side:.1}点 按住={held:.3}秒 → {}",
                         if tap {
                             "单击（去认窗）"
                         } else {
@@ -5937,7 +6107,8 @@ mod tests {
         assert_eq!(
             uv_of(
                 Rect::from_min_max(pos2(0.0, 0.0), pos2(1920.0, 1080.0)),
-                points
+                points,
+                Vec2::ZERO
             ),
             Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
             "整屏那块就是满幅，裁切不许动它"
@@ -5945,7 +6116,8 @@ mod tests {
         assert_eq!(
             uv_of(
                 Rect::from_min_max(pos2(0.0, 0.0), pos2(960.0, 540.0)),
-                points
+                points,
+                Vec2::ZERO
             ),
             Rect::from_min_max(Pos2::ZERO, Pos2::new(0.5, 0.5)),
             "半块给半块的比例"
@@ -5953,15 +6125,29 @@ mod tests {
         let mid = uv_of(
             Rect::from_min_max(pos2(300.0, 200.0), pos2(800.0, 600.0)),
             points,
+            Vec2::ZERO,
         );
         assert!(
             (mid.min.x - 300.0 / 1920.0).abs() < 1e-6 && (mid.max.y - 600.0 / 1080.0).abs() < 1e-6,
             "框在中部取的是那一片的分数，不是满幅"
         );
+        // 幕布顶上向屏外探出一截（`cover::TOP_OVERHANG`）以后，屏的内容在窗口里下移那么多。
+        // 这一条钉住"减掉那一截"真的做了：整屏框配内缩原点 = 仍然是满幅 uv。
+        // 不减就是画面上移一截、与选框错开——看到的与拿到的对不上（同一形状的旧缺陷：偏 63 像素）。
+        let at = Vec2::new(0.0, crate::system::cover::TOP_OVERHANG);
+        assert_eq!(
+            uv_of(
+                Rect::from_min_size(at.to_pos2(), points),
+                points,
+                Vec2::new(0.0, crate::system::cover::TOP_OVERHANG)
+            ),
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            "内缩后的整屏框仍取满幅：uv 与 Field 用的是同一个探出量"
+        );
 
         let body = crate::system::implementation_lines(include_str!("selection.rs"));
         assert!(
-            body.contains(".image(tex, rect, uv_of(rect, points), egui::Color32::WHITE)"),
+            body.contains(".image(tex, rect, uv_of(rect, points, pad), egui::Color32::WHITE)"),
             "标注层必须画在选区那块、只取选区那段 uv"
         );
         assert_eq!(
@@ -6640,6 +6826,223 @@ mod tests {
         mark_selection(&ctx, 10);
         assert!(any_selection(&ctx, 10), "任一屏画了框，这一轮就算有框");
         assert!(!any_selection(&ctx, 11), "换轮回到没有框");
+    }
+
+    /// D-58：一轮**只许有一个选框**。另一块屏落定新框那一刻，先前那一格要作废——
+    /// 两块屏各留一格时他在屏幕上看到两个框，而确认只交得出最近那一块（画着没交的那个是在说反话）。
+    /// 归属那一格只认最新主人：同一块屏反复落定不许清掉自己，换轮回到没有归属。
+    #[test]
+    fn a_new_box_on_the_other_screen_voids_the_old_one() {
+        let ctx = egui::Context::default();
+        let field = Field::new(
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(1920.0, 1080.0)),
+            Vec2::new(1920.0, 1080.0),
+        );
+        let first = Selection::from_rect(
+            &field,
+            Rect::from_min_max(pos2(100.0, 100.0), pos2(400.0, 300.0)),
+        );
+        let second = Selection::from_rect(
+            &field,
+            Rect::from_min_max(pos2(60.0, 80.0), pos2(260.0, 240.0)),
+        );
+        ctx.data_mut(|d| d.insert_temp(sel_key(1), (10_u64, first)));
+        claim_box(&ctx, 10, 1);
+        assert_eq!(boxed_screen(&ctx, 10), Some(1), "落定的那一块要记下");
+        claim_box(&ctx, 10, 1);
+        assert!(
+            ctx.data(|d| load_selection(d, 1, 10)).rect.is_some(),
+            "同一块屏反复落定不许清掉自己"
+        );
+
+        ctx.data_mut(|d| d.insert_temp(sel_key(2), (10_u64, second)));
+        claim_box(&ctx, 10, 2);
+        assert!(
+            ctx.data(|d| load_selection(d, 1, 10)).rect.is_none(),
+            "另一块屏落定新框，旧那一格必须空掉"
+        );
+        assert_eq!(boxed_screen(&ctx, 10), Some(2), "归属跟着换到最新那一块");
+        assert_eq!(boxed_screen(&ctx, 11), None, "换轮回到没有归属");
+        mark_selection(&ctx, 10);
+        assert!(
+            any_selection(&ctx, 10),
+            "作废另一格不影响「已经有框」那一格（D-45 的认窗闸门照旧关着）"
+        );
+    }
+
+    /// D-58 的时机改判（用户 2026-12-07 逐字："只要在别的地方开始选框就消除之前的"，
+    /// 先前那版是"新的框选完成后才消除"）：**起笔**那一帧就该把另一块屏那一格挪走，
+    /// 与同屏 [`Selection::press`] 同一个时机。押而不删：抬手判成单击时原样还回去，
+    /// 框真落定了才丢掉——一次手抖不许吃掉他刚在另一块屏框好的框。拿真存储走一遍，不抄读法。
+    #[test]
+    fn the_other_screen_gives_up_its_box_at_press_and_gets_it_back_on_a_tap() {
+        let ctx = egui::Context::default();
+        let field = Field::new(
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(1920.0, 1200.0)),
+            Vec2::new(1920.0, 1200.0),
+        );
+        let left = Selection::from_rect(
+            &field,
+            Rect::from_min_max(pos2(120.0, 90.0), pos2(520.0, 410.0)),
+        );
+        ctx.data_mut(|d| d.insert_temp(sel_key(1), (20_u64, left)));
+        claim_box(&ctx, 20, 1);
+
+        // ① 右屏起笔：左屏那一格当场挪走，归属换到手上这块
+        hand_over_box(&ctx, 20, 2);
+        assert!(
+            ctx.data(|d| load_selection(d, 1, 20)).rect.is_none(),
+            "另一块屏一起笔，旧框当场就没（不等抬手）"
+        );
+        assert_eq!(boxed_screen(&ctx, 20), Some(2), "归属跟着起笔这块屏走");
+        assert!(
+            ctx.data(|d| d.get_temp::<(u8, Selection)>(handover_key(20)))
+                .is_some(),
+            "押走的那一份要留着，单击时还得还回去"
+        );
+
+        // ② 判成单击 ⇒ 原样还回来，归属跟着回去
+        give_back_box(&ctx, 20);
+        let back = ctx.data(|d| load_selection(d, 1, 20));
+        assert_eq!(
+            back.rect, left.rect,
+            "还回来的是原来那个框，尺寸位置都不许变"
+        );
+        assert_eq!(boxed_screen(&ctx, 20), Some(1), "归属回到还回来那一块");
+        assert!(
+            ctx.data(|d| d.get_temp::<(u8, Selection)>(handover_key(20)))
+                .is_none(),
+            "还完押着的格子要清空，不许留第二份"
+        );
+
+        // ③ 框真落定 ⇒ 押着的丢掉，不回还
+        hand_over_box(&ctx, 20, 2);
+        drop_held_box(&ctx, 20);
+        give_back_box(&ctx, 20);
+        assert!(
+            ctx.data(|d| load_selection(d, 1, 20)).rect.is_none(),
+            "新框落定后另一块屏不许死灰复燃"
+        );
+
+        // ④ 同一块屏反复起笔不许把自己押没（手上有框时那一按是拖角／挪框，压根不调用这条）
+        hand_over_box(&ctx, 20, 2);
+        assert_eq!(boxed_screen(&ctx, 20), Some(2), "主人没换，归属不动");
+
+        // ⑤ 换轮回没有：押着的、归属都跟着新一轮清干净
+        assert_eq!(boxed_screen(&ctx, 21), None, "换轮回到没有归属");
+        assert!(
+            ctx.data(|d| d.get_temp::<(u8, Selection)>(handover_key(21)))
+                .is_none(),
+            "换轮不许读到上一轮押着的那一份"
+        );
+    }
+
+    /// 形状核查：起笔顶掉与抬手还框这两步必须真接在手势上——
+    /// 押在 [`Selection::press`] **之前**（那一步会把旧值押进 `previous`，之后读到的永远是新起点），
+    /// 还/丢接在抬手判定那条 `if` 上。写反顺序或漏掉还框，测试①②那种读数在真机上就是"框没了回不来"。
+    #[test]
+    fn the_press_takeover_and_the_release_give_back_are_wired_into_the_gesture() {
+        let body = crate::system::implementation_lines(include_str!("selection.rs"));
+        let hand = body
+            .find("hand_over_box(&root, frozen_id, display)")
+            .expect("起笔要有顶掉那一步");
+        let press = body
+            .find("next.press(&field, here, HANDLE_RADIUS)")
+            .expect("选区态起笔得在这儿");
+        assert!(
+            hand < press,
+            "押另一格必须排在 press 之前，press 之后手上已是新起点"
+        );
+        assert!(
+            body.contains("drop_held_box(&root, frozen_id)"),
+            "框落定那一支要丢掉押着的那份"
+        );
+        assert!(
+            body.contains("give_back_box(&root, frozen_id)"),
+            "判成单击那一支要把押着的那份还回去"
+        );
+    }
+
+    /// D-59（用户 2026-12-07 原话："我在某个智能识别的窗口里框选，结果截图成了这个窗口"）：
+    /// 亮窗直选**只认真单击**。真机那一笔是 0.384 秒拖出一大块（同轮对照读数
+    /// `块=788.5点 按住=0.570秒 → 框选`），旧判据只问"按住 < 0.5 秒"、没问手上下拖出的块有多大，
+    /// 于是那一笔被吞成整窗。判据与抬手还框**共用一条**（[`counts_as_single_click`]），
+    /// 2026-11-23 他点过的那两格（几乎没挪动、0.25 秒内的快速甩动）仍照旧直选。
+    #[test]
+    fn a_deliberate_box_drag_is_never_taken_as_the_whole_window() {
+        let wr = Rect::from_min_max(pos2(0.0, 31.0), pos2(1920.0, 1016.0));
+        let here = pos2(1100.0, 700.0);
+
+        // ① 他真机那一笔：利落的一大块 ⇒ 是框选，不许直选整窗
+        assert!(
+            !window_take_on_release(0.384, 788.5, here, wr),
+            "拖出一大块就不是单击（这条红＝判据又退回只看时长）"
+        );
+        assert!(
+            !window_take_on_release(0.30, 300.0, here, wr),
+            "三百点的块同样算框选"
+        );
+        // ② 真单击照旧：几乎没挪动，快慢都直选（2026-11-23 第一格）
+        assert!(
+            window_take_on_release(0.10, 6.0, here, wr),
+            "啪一下仍要选到整窗"
+        );
+        assert!(
+            window_take_on_release(0.90, 20.0, here, wr),
+            "点得慢但没拖出块，仍是单击"
+        );
+        // ③ 快速甩动那一档（2026-11-23 第二格）：≤0.25 秒且块 ≤120 点仍算单击
+        assert!(
+            window_take_on_release(0.20, 110.0, here, wr),
+            "顺手一按甩出的小块仍算单击"
+        );
+        assert!(
+            !window_take_on_release(0.10, 160.0, here, wr),
+            "块大到像是有意裁一块，甩得再快也不许吞成整窗"
+        );
+        // ④ 单击也得人还在那扇窗附近：滑出 48 点容差之外不直选
+        assert!(
+            !window_take_on_release(0.10, 6.0, pos2(1900.0, 1400.0), wr),
+            "抬手已经离那扇窗很远，不许按它直选"
+        );
+        // ⑤ 两处问的是同一条判据（直选红／还框绿这种分叉就是各写一套数写出来的）
+        assert!(
+            !counts_as_single_click(0.384, 788.5),
+            "同一笔在两条路里判得一样"
+        );
+        assert!(
+            counts_as_single_click(0.10, 6.0),
+            "同一笔在两条路里判得一样"
+        );
+    }
+
+    /// 形状核查：这条改判必须真接在抬手那一段上——旧的"按住 < 0.5 秒"那条**不许留着**，
+    /// 48 点容差只有一处出处，且抬手那一句必须把**手上块的尺寸**报进判据（漏掉它＝改判白做：
+    /// 行为测试照样绿，因为红的是接线不是数字）。
+    #[test]
+    fn the_window_take_asks_the_shared_click_criterion_at_release() {
+        let body = crate::system::implementation_lines(include_str!("selection.rs"));
+        assert!(
+            !body.contains("held < 0.5"),
+            "抬手直选不许再自己写一条时长判据，必须走 counts_as_single_click"
+        );
+        assert_eq!(
+            body.matches("expand(48.0)").count(),
+            1,
+            "那 48 点容差只能有一处出处"
+        );
+        assert!(
+            body.contains("let box_side = next.rect.map_or(0.0"),
+            "抬手要先量出手上那块有多大"
+        );
+        assert!(
+            body.contains("window_take_on_release(held as f32, box_side, here, wr)"),
+            "量的那个尺寸必须报进直选判据，少一个参数就退回成'只看时长'"
+        );
+        assert!(
+            body.contains("let tap = counts_as_single_click(held_sec, side)"),
+            "抬手还框那一支要问同一条判据，两条路不许各写一套数"
+        );
     }
 
     /// 形状核查：认窗的两个出口——悬停高亮与单击截整窗——都必须问这一轮的
