@@ -1,11 +1,13 @@
 """Offline SDD ledger. Python 3.11+, standard library only."""
 import argparse
 import contextlib
+from binascii import crc32
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,8 +25,13 @@ ID = re.compile(r'^[A-Z][A-Z0-9]*-\d{3,}$')
 REQ = re.compile(r'^### (REQ-\d{3,}):\s+(.+)$', re.M)
 SECRETS = {
     'private-key': re.compile(r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----'),
-    'api-token': re.compile(r'\b(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[A-Z0-9]{16})\b'),
-    'credential': re.compile(r'(?i)\b(?:password|api[_-]?key|secret|access[_-]?token)\s*[=:]\s*["\']?(?!\[REDACTED\]|<|\$)[A-Za-z0-9+/_.-]{12,}'),
+    # `test-`/`secret-`/`example-` 一类前缀是测试夹具与文档占位的通用写法（本仓
+    # secrets.rs 的假 Key 就是这种形状），不算真实令牌；去掉这层豁免后全仓误报一片，
+    # 门禁会被绕过。真实形状（sk- 后接非占位串）仍然命中。
+    'api-token': re.compile(r'\b(?:sk-(?!test-|secret-|example-|dummy-|fake-|placeholder-)[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[A-Z0-9]{16})\b'),
+    # 值字符集不含 `.`：形如"把同名形参交给 into()"这类代码标识符最长只能配到 7 个
+    # 字符，不足 12，不再被当成明文凭据。含数字的 password=/api_key= 值仍然命中。
+    'credential': re.compile(r'(?i)\b(?:password|api[_-]?key|secret|access[_-]?token)\s*[=:]\s*["\']?(?!\[REDACTED\]|<|\$)[A-Za-z0-9+/_-]{12,}'),
     'private-ip': re.compile(r'\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b'),
     'email': re.compile(r'\b[A-Za-z0-9._%+-]+@(?!example\.(?:com|org|net)\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b'),
     # 前后都不许挨着十六进制字符：内容寻址的 `artifact_hash` 里会出现
@@ -33,16 +40,20 @@ SECRETS = {
     # 两侧不会是 a-f；这里收窄的只有"嵌在哈希里的一串数字"这一种误报。
     'phone-cn': re.compile(r'(?<![0-9a-f])1[3-9]\d{9}(?![0-9a-f])'),
     'internal-host': re.compile(r'https?://[^\s/]+\.(?:internal|local|corp)(?:[/\s]|$)'),
-    # 公开仓纪律（用户 2026-11-19 点名要门禁兜底）：第三方产品名与"扒过二进制"的
-    # 过程措辞**一律不许进仓**。参照行为只借鉴、不点名、不写过程——写进公开仓
-    # 等于留下一份自述。文案里要提参照对象，统一说"某截图工具 / 同类工具"。
-    'third-party-brand': re.compile(
-        r'(?i)\b(?:redacted-brand-1|redacted-brand-2|redacted-brand-3|redacted-brand-4)\b|脱敏品牌词5|(?<![A-Za-z])脱敏品牌词6'
-    ),
-    'reverse-engineering': re.compile(
-        r'(?i)脱敏过程词1|脱敏过程词2|redacted-process-3|redacted-process-4|redacted-process-5|otool\s+-'
-    ),
+    # 公开仓纪律（用户 2026-11-19 点名要门禁兜底，2026-12-07 要求范围扩到全仓）：
+    # 参照对象的名称与"读过人家二进制"的过程措辞一律不许进仓——写进公开仓等于留下
+    # 一份自述。词表本身也是内容，所以 CHG-023 起这两类词条改存单向摘要，落在
+    # GATE_FILE；仓里既查不到被拦词、也还原不出被拦词。要提参照对象统一说
+    # "某截图工具 / 同类工具"。
+    'tool-invocation': re.compile(r'(?i)\botool\s+-'),
 }
+GATE_FILE = 'codebase/gate-words.json'
+GATE_RULES = ('third-party-brand', 'reverse-engineering')
+GATE_SALT = b'ice-gate:'
+LATIN_WORD = re.compile(r'[A-Za-z][A-Za-z0-9_]*[A-Za-z0-9]')
+LATIN_CHAR = re.compile(r'[A-Za-z]')
+CJK_RUN = re.compile('[\u4e00-\u9fff]{2,}')
+CJK_CHAR = re.compile('[\u4e00-\u9fff]')
 
 
 def now():
@@ -302,23 +313,173 @@ def render(p, m):
         (p / name).write_text(content)
 
 
-def scan(root):
-    findings = []
-    for folder in (*SPEC_DIRS, 'skills', 'docs', 'examples'):
-        for p in sorted((root / folder).rglob('*')):
-            if not p.is_file() or p.is_symlink() or p.name == '.DS_Store':
-                continue
+def gate_term(term):
+    """明文词条 → 摘要记录（词表唯一允许接触明文的入口，明文不写盘）。"""
+    word = (term or '').strip()
+    require(word, '词条不能为空')
+    cjk, latin = bool(CJK_CHAR.search(word)), bool(LATIN_CHAR.search(word))
+    require(cjk != latin, '词条只能整词为中文或拉丁，不得中英混排')
+    if cjk:
+        require(len(word) >= 2, '中文词条至少两个字（单字误伤邻词）')
+    else:
+        word = word.lower()
+        require(LATIN_WORD.fullmatch(word), '拉丁词条需字母开头、以字母或数字结尾，可含数字与下划线')
+    return {'script': 'cjk' if cjk else 'latin', 'length': len(word),
+            'crc': crc32(word.encode()) & 0xFFFFFFFF,
+            'hash16': hashlib.sha256(GATE_SALT + word.encode()).hexdigest()[:16]}
+
+
+def gate_index(root):
+    """读词表 → (索引, 阻断项)。索引 = {rule: {script: {length: {crc: {hash16}}}}}。
+
+    缺文件、空规则、条目形状非法一律作为阻断项返回：清空名单不等于静默放行。
+    """
+    path = root / GATE_FILE
+    if not path.is_file():
+        return {}, [f'{GATE_FILE}: 词表文件缺失，表驱动规则无法执行']
+    try:
+        doc = read(path)
+    except (OSError, ValueError):
+        return {}, [f'{GATE_FILE}: 词表无法解析']
+    index, problems = {}, []
+    rules = doc.get('rules') if isinstance(doc, dict) else None
+    for rule in GATE_RULES:
+        buckets = {}
+        for row in (rules or {}).get(rule) or []:
             try:
-                content = p.read_text()
-            except UnicodeDecodeError:
-                findings.append(f'{p.relative_to(root)}: binary 文件需人工检查')
+                script, length, crc, hash16 = row['script'], row['length'], row['crc'], row['hash16']
+            except (KeyError, TypeError):
+                problems.append(f'{GATE_FILE}: {rule} 有条目缺少 script/length/crc/hash16')
                 continue
-            for n, line in enumerate(content.splitlines(), 1):
-                for name, regex in SECRETS.items():
-                    if regex.search(line):
-                        # Only location/rule; never print the sensitive value.
-                        findings.append(f'{p.relative_to(root)}:{n}: {name}')
+            if script not in ('latin', 'cjk') or type(length) is not int or length < 1 \
+                    or type(crc) is not int or not isinstance(hash16, str) or len(hash16) != 16:
+                problems.append(f'{GATE_FILE}: {rule} 有条目形状非法')
+                continue
+            buckets.setdefault(script, {}).setdefault(length, {}).setdefault(crc, set()).add(hash16)
+        if not buckets:
+            problems.append(f'{GATE_FILE}: {rule} 词表为空（清空名单不等于放行）')
+        index[rule] = buckets
+    return index, problems
+
+
+def _word_hit(words, buckets):
+    for word in words:
+        found = buckets.get(len(word))
+        if not found:
+            continue
+        hashes = found.get(crc32(word.encode()) & 0xFFFFFFFF)
+        if hashes and hashlib.sha256(GATE_SALT + word.encode()).hexdigest()[:16] in hashes:
+            return True
+    return False
+
+
+def match_words(line, index):
+    """表驱动的两类词规则：拉丁取连写整词，中文按词长 2–4 定长滑窗。
+
+    crc32 只做索引，命中再用 sha256 前缀复核，防 32 位摘要误伤邻词。
+    """
+    hits = []
+    for rule, scripts in index.items():
+        latin = scripts.get('latin')
+        if latin and _word_hit((w.lower() for w in LATIN_WORD.findall(line)), latin):
+            hits.append(rule)
+            continue
+        cjk = scripts.get('cjk')
+        if cjk and _word_hit((run[i:i + n] for run in CJK_RUN.findall(line)
+                              for n in cjk for i in range(len(run) - n + 1)), cjk):
+            hits.append(rule)
+    return hits
+
+
+def text_findings(rel, content, index):
+    findings = []
+    for n, line in enumerate(content.splitlines(), 1):
+        for name, regex in SECRETS.items():
+            if regex.search(line):
+                # Only location/rule; never print the sensitive value.
+                findings.append(f'{rel}:{n}: {name}')
+        for name in match_words(line, index):
+            findings.append(f'{rel}:{n}: {name}')
     return findings
+
+
+# 二进制只能按字节查硬签名：不用裸 `sk-` 三字节判命中，否则随机字节流有巧合概率；
+# 未命中不再阻断，转为提示清单交人工核对（图标这类资源要能正常入库）。
+BINARY_SHAPES = (
+    ('private-key', re.compile(rb'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----')),
+    ('api-token', re.compile(rb'\b(?:sk-(?!test-|secret-|example-|dummy-|fake-|placeholder-)[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[A-Z0-9]{16})\b')),
+)
+
+
+def binary_findings(rel, data):
+    return [f'{rel}: binary: {name}' for name, regex in BINARY_SHAPES if regex.search(data)]
+
+
+def binary_note(rel, data):
+    return f'{rel} · {len(data)} 字节 · sha256 {digest(data)[:12]}'
+
+
+def scan_targets(root):
+    """门禁范围＝会进仓的可见文件（跟踪＋未忽略的新文件），与 fingerprint() 同一集合。
+
+    被 .gitignore 排除的本机数据（真实截图、路径映射）属"永不入库"，不在门禁口径内。
+    """
+    r = subprocess.run(['git', '-C', str(root), 'ls-files', '-z', '--cached', '--exclude-standard', '--others'],
+                       capture_output=True)
+    if r.returncode == 0:
+        for name in r.stdout.split(b'\0'):
+            if not name:
+                continue
+            path = root / os.fsdecode(name)
+            if path.is_file() and not path.is_symlink():
+                yield path
+        return
+    for path in sorted(root.rglob('*')):
+        rel = path.relative_to(root)
+        if path.is_symlink() or not path.is_file() or path.name == '.DS_Store':
+            continue
+        if {'.git', 'target', 'dist'} & set(rel.parts):
+            continue
+        yield path
+
+
+def decode_text(data):
+    """文本／二进制的判定只有一处出处：含空字节或解不出 UTF-8 的一律按二进制处理。
+
+    不能只看"UTF-8 报错"——NUL 是合法 UTF-8，靠解码异常会把含空字节的真二进制当文本。
+    """
+    if b'\x00' in data:
+        return None
+    try:
+        return data.decode('utf-8')
+    except UnicodeDecodeError:
+        return None
+
+
+def scan(root, notes=None):
+    index, findings = gate_index(root)
+    for path in scan_targets(root):
+        rel = path.relative_to(root).as_posix()
+        try:
+            data = path.read_bytes()
+        except OSError:
+            findings.append(f'{rel}: 文件无法读取（竞态或权限）')
+            continue
+        content = decode_text(data)
+        if content is None:
+            hits = binary_findings(rel, data)
+            findings += hits
+            if notes is not None and not hits:
+                notes.append(binary_note(rel, data))
+        else:
+            findings += text_findings(rel, content, index)
+    return findings
+
+
+def gate_pass(root):
+    """每条写路径共用同一个门禁入口：扫一次，阻断项原文交给 require。"""
+    findings = scan(root)
+    require(not findings, '\n'.join(findings))
 
 
 def init(root):
@@ -327,8 +488,9 @@ def init(root):
     for d in SPEC_DIRS:
         (root / d).mkdir(parents=True, exist_ok=True)
     if root != source:
-        import shutil
         shutil.copytree(source / 'templates', root / 'templates', dirs_exist_ok=True)
+        # 词表缺文件＝阻断，所以新工作区必须带上一份；只复制摘要，明文不落盘。
+        shutil.copyfile(source / GATE_FILE, root / GATE_FILE)
     write(root / 'project/config.json', {'schema_version': 1, 'name': 'inShocking SDD', 'workflow_version': '1.0.0'})
     write(root / 'codebase/repositories.json', {})
     (root / 'project/CONSTITUTION.md').write_text('# 项目边界\n\n已批准行为可独立完成；新增业务判断由人决定；外部副作用需明确授权。\n\n功能局部方案留在 Feature。事实使用四级标签，Mock 不证明真实环境。\n')
@@ -380,9 +542,36 @@ def execute(root, a):
         print(p)
         return
     if a.cmd == 'scan':
-        findings = scan(root)
+        notes = []
+        findings = scan(root, notes)
+        for note in notes:
+            print('二进制待人工核对：' + note)
         require(not findings, '\n'.join(findings))
         print('敏感信息基线扫描通过（不能替代完整 DLP/Gitleaks）')
+        return
+    if a.cmd == 'gate':
+        require(a.rule in GATE_RULES, 'gate 规则只能是 ' + ' / '.join(GATE_RULES))
+        path = root / GATE_FILE
+        require(path.is_file(), f'{GATE_FILE} 缺失，无法维护词表')
+        doc = read(path)
+        entries = doc.setdefault('rules', {}).setdefault(a.rule, [])
+        if a.action == 'list':
+            for script in ('latin', 'cjk'):
+                rows = [e for e in entries if e.get('script') == script]
+                print(f"{a.rule} · {script}: {len(rows)} 条 · 摘要前 8 位 "
+                      + ' '.join(sorted(e['hash16'][:8] for e in rows)))
+            print('词表只存单向摘要，明文不落盘；增删用 ./sdd gate add|drop <rule> <词>')
+            return
+        require(a.term, 'add/drop 需要词条')
+        target = gate_term(a.term)
+        if a.action == 'add':
+            require(not any(e.get('hash16') == target['hash16'] for e in entries), '该词条已在摘要表中')
+            entries.append(target)
+        else:
+            require(any(e.get('hash16') == target['hash16'] for e in entries), '摘要表里没有该词条')
+            doc['rules'][a.rule] = [e for e in entries if e.get('hash16') != target['hash16']]
+        write(path, doc)
+        print(f"{a.rule} · {target['hash16'][:8]} · " + ('已加入' if a.action == 'add' else '已移除') + '（只落摘要）')
         return
     if a.cmd == 'index':
         rows = ['# STATE（由 change.json 生成）\n\n| Change | Version | Status | Title |\n|---|---|---|---|\n']
@@ -397,7 +586,7 @@ def execute(root, a):
         for kind in ('features', 'quick'):
             for file in (root / kind).glob('*/change.json'):
                 validate(root, file.parent, read(file), offline=a.offline)
-        require(not scan(root), '\n'.join(scan(root)))
+        gate_pass(root)
         print('所有变更及敏感信息基线扫描通过')
         return
     p, m = feature(root, a.id)
@@ -427,7 +616,7 @@ def execute(root, a):
         requirements(p)
         require(not any(q.get('blocking', True) and not q.get('resolution') for q in m['questions']), '存在阻塞问题')
         require(all(not q.get('resolution') or q.get('source') for q in m['questions']), '已关闭问题缺确认来源')
-        require(not scan(root), '\n'.join(scan(root)))
+        gate_pass(root)
         actual = digest((p / 'spec.md').read_bytes())
         require(a.hash == actual, '提供的批准哈希与当前 Spec 不一致')
         require(a.by.strip() and a.reference.strip(), '批准必须有决定人和原始确认出处')
@@ -457,7 +646,7 @@ def execute(root, a):
         audit(m, 'plan-stamp', baseline(m))
     elif a.cmd == 'seal-plan':
         require(m['status'] == 'APPROVED', '先批准，或 replan')
-        require(not scan(root), '\n'.join(scan(root)))
+        gate_pass(root)
         plan_valid(root, p, m, sealed=False)
         m['plan_hash'] = plan_hash(p)
         m['status'] = 'DESIGNED'
@@ -474,7 +663,7 @@ def execute(root, a):
                 mapped_repo(root, r)
         if a.to == 'VERIFIED':
             verified(root, p, m)
-            require(not scan(root), '\n'.join(scan(root)))
+            gate_pass(root)
         m['status'] = a.to
         audit(m, 'transition', a.to)
     elif a.cmd in ('deviation', 'revise'):
@@ -552,7 +741,7 @@ def execute(root, a):
     elif a.cmd == 'accept':
         require(m['status'] == 'VERIFIED', '先完成 VERIFIED')
         verified(root, p, m)
-        require(not scan(root), '\n'.join(scan(root)))
+        gate_pass(root)
         require(a.hash == m['approval']['hash'], '验收必须引用批准哈希')
         require(a.by.strip() and a.reference.strip(), '验收必须有实际验收人和出处')
         m['acceptance'] = {'at': now(), 'by': a.by, 'reference': a.reference, 'baseline': baseline(m)}
@@ -596,6 +785,7 @@ def parser():
         c = sub.add_parser(cmd); c.add_argument('id')
     c = sub.add_parser('validate'); c.add_argument('id', nargs='?'); c.add_argument('--offline', action='store_true', help='仅查存档，不校验本机业务源码；适用于 CI 和迁移')
     sub.add_parser('scan'); sub.add_parser('index')
+    c = sub.add_parser('gate'); c.add_argument('action', choices=['list', 'add', 'drop']); c.add_argument('rule', nargs='?'); c.add_argument('term', nargs='?')
     for cmd in ('approve', 'accept'):
         c = sub.add_parser(cmd); c.add_argument('id'); c.add_argument('--hash', required=True); c.add_argument('--by', required=True); c.add_argument('--reference', required=True)
     c = sub.add_parser('transition'); c.add_argument('id'); c.add_argument('to', choices=STATES)

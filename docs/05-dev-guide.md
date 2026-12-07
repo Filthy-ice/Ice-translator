@@ -136,8 +136,9 @@ SDD 工作区（规格、批准、追踪、证据）：
 ./sdd scan                              # 敏感信息基线扫描，只报位置与规则
 ./sdd index                             # 刷新 project/STATE.md 导航
 python3 -B tools/check_traceability.py  # 需求基线 ↔ 追踪矩阵 编号一致性
-python3 -B tools/check_staged.py        # 暂存区规格/文档敏感信息门禁
+python3 -B tools/check_staged.py        # 暂存区敏感信息门禁（每个新增/修改文件都过，与 ./sdd scan 同一判定）
 python3 -B tests/test_workflow.py       # SDD 引擎自身回归（36 项）
+python3 -B tests/test_secret_scan.py    # 门禁范围、摘要词表、二进制分档回归（20 项）
 ```
 
 可选：`git config core.hooksPath .githooks` 让 `.githooks/pre-commit` 自动跑上面两道门禁。

@@ -239,7 +239,7 @@ mod tests {
 
     #[test]
     fn identity_roundtrip_keeps_every_byte() {
-        let src = "访问 https://a.example.com 或 mail@x.io，容量 512 GB，类名 MyTranslateEngine，版本 v2 于 2026-10-19 发布";
+        let src = "访问 https://a.example.com 或 mail@example.com，容量 512 GB，类名 MyTranslateEngine，版本 v2 于 2026-10-19 发布";
         let p = protect(src);
         // 用原文里的片段冒充"译文"，逐字节还原应回到原样
         let fake = p.template.clone();

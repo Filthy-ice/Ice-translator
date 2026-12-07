@@ -126,6 +126,9 @@ Incident 使用 templates/incident.md 在 incidents/INC-ID/ 保存时间线、�
 
 ## 敏感信息与提交
 
-`scan` 检查 project、codebase、features、quick、incidents、templates、skills、docs、examples 的文本，覆盖常见令牌、私钥头、明文凭据、内网 IP、邮件、国内手机号和常见内部域名。只报告位置/规则，不打印命中内容；证据附件的这些模式自动替换为 [REDACTED]。摘要、Spec、确认出处仍需自行脱敏。
+`scan` 的范围是工作区里会进仓的每一个文件：`git ls-files --cached --others --exclude-standard` 列出的全部（跟踪文件＋尚未 `git add` 但没被忽略的新文件），含 `crates/`、`tools/`、`tests/`、`assets/` 与 `Cargo.lock`；工作区不是 git 仓库时退化为全树遍历，跳过 `.git`、`target`、`dist`、`.DS_Store` 与符号链接。被 `.gitignore` 排除的本机数据（真实截图、路径映射）属"永不入库"，不在门禁口径内。文本判定看是否含空字节：文本文件逐行过形状规则与词表规则，只报告位置/规则，不打印命中内容；证据附件的这些模式自动替换为 [REDACTED]。摘要、Spec、确认出处仍需自行脱敏。
+形状规则（私钥头、令牌、明文凭据、内网 IP、内网域名、邮箱、手机号、`otool` 带参数的调用形状）写在 `tools/sdd.py` 的 `SECRETS` 里；第三方产品名与过程措辞两类是策略数据，词条以单向摘要存在 `codebase/gate-words.json`（crc32 索引＋sha256 前缀复核，明文不落盘），维护入口 `./sdd gate list|add|drop <rule> [词]`。词表缺文件、某条规则被清空、或条目形状非法一律报阻断——清空名单不等于放行。占位前缀（`sk-test-`/`sk-secret-`/`sk-example-`/`sk-dummy-`/`sk-fake-`/`sk-placeholder-`）不计入令牌，代码标识符形状不计入明文凭据，但同样形状的真实串写在测试里也一样报。
+二进制文件在原始字节上只查私钥头与完整形状的令牌（不用裸 `sk-` 三字节判命中），命中即阻断；未命中的改为 `./sdd scan` 输出"二进制待人工核对"清单（路径、字节数、内容摘要），不进阻断项，`validate` 只以阻断项为判据。
+提交钩子 `tools/check_staged.py` 与 `scan` 共用同一范围口径与同一匹配函数：暂存区里每一个新增/修改/重命名的文件都过，不再只挑台账目录。
 这是基线规则，不是完整 DLP；真实工单 ID、自定义内部域名、分段或未知格式凭据仍需业务侧检查，可用 Gitleaks/DLP 增强。不要把真实账号、内部链接、凭证或未经脱敏的原始日志放入 Git。
 提交/PR 写 CHANGE-ID@version + Spec SHA-256；代码仓库照各自习惯提交，SDD 工程单独提交。工具不自动提交/推送/部署，也不改业务仓库的指令或配置。

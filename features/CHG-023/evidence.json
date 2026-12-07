@@ -1,0 +1,112 @@
+{
+  "events": [
+    {
+      "at": "2026-12-07T11:05:07+00:00",
+      "verification": "V-001",
+      "requirements": [
+        "REQ-401",
+        "REQ-402",
+        "REQ-403",
+        "REQ-404",
+        "REQ-405"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "99699644c1b2759f47ccad89a694cdc18797fdec",
+        "tree_hash": "0ab98af3563c64e6cbc3b27e272bd32866ec3ac710660fb0a638fb1eecfe7fb5",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-023",
+        "version": "v0.1",
+        "spec_hash": "a82eda83c189cf2e217f8cde08aa3ceb5fc210bb761da891b4095ecc6921fc8d"
+      },
+      "plan_hash": "af854e8666dd6b7f6c050c192823d453a5e970d85fd71ea8320802375b8144b2",
+      "result": "passed",
+      "summary": "argv=[\"python3\", \"-B\", \"tests/test_secret_scan.py\"] exit=0",
+      "artifact": "evidence/0001-V-001.txt",
+      "artifact_hash": "b5c29ca904983c3e587781c4af6c64b4ad57b144aff657b7eb611bff42e12f02"
+    },
+    {
+      "at": "2026-12-07T11:05:09+00:00",
+      "verification": "V-002",
+      "requirements": [
+        "REQ-401",
+        "REQ-402",
+        "REQ-403",
+        "REQ-404"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "99699644c1b2759f47ccad89a694cdc18797fdec",
+        "tree_hash": "0ab98af3563c64e6cbc3b27e272bd32866ec3ac710660fb0a638fb1eecfe7fb5",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-023",
+        "version": "v0.1",
+        "spec_hash": "a82eda83c189cf2e217f8cde08aa3ceb5fc210bb761da891b4095ecc6921fc8d"
+      },
+      "plan_hash": "af854e8666dd6b7f6c050c192823d453a5e970d85fd71ea8320802375b8144b2",
+      "result": "passed",
+      "summary": "argv=[\"./sdd\", \"scan\"] exit=0",
+      "artifact": "evidence/0002-V-002.txt",
+      "artifact_hash": "7279ad270ba0a0e0ee2f76c632f2f27189c528460297164ad982ce0df321914a"
+    },
+    {
+      "at": "2026-12-07T11:05:10+00:00",
+      "verification": "V-003",
+      "requirements": [
+        "REQ-402",
+        "REQ-406"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "99699644c1b2759f47ccad89a694cdc18797fdec",
+        "tree_hash": "0ab98af3563c64e6cbc3b27e272bd32866ec3ac710660fb0a638fb1eecfe7fb5",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-023",
+        "version": "v0.1",
+        "spec_hash": "a82eda83c189cf2e217f8cde08aa3ceb5fc210bb761da891b4095ecc6921fc8d"
+      },
+      "plan_hash": "af854e8666dd6b7f6c050c192823d453a5e970d85fd71ea8320802375b8144b2",
+      "result": "passed",
+      "summary": "argv=[\"python3\", \"-B\", \"-c\", \"import json,re,sys; sys.path.insert(0,'tools'); import sdd; cjk=re.compile('[\\\\u4e00-\\\\u9fff]'); words={'third-party-brand','reverse-engineering'}; assert not (words & set(sdd.SECRETS)), '含明文词的表驱动规则仍留在 SECRETS 里'; assert len(sdd.SECRETS)==8, len(sdd.SECRETS); assert not [k for k in sdd.SECRETS if cjk.search(sdd.SECRETS[k].pattern)], '形状规则里仍留有中文明文词'; t=json.load(open('codebase/gate-words.json')); floors={'third-party-brand':6,'reverse-engineering':12}; assert set(t['rules'])==set(floors), sorted(t['rules']); assert all(len(x['hash16'])==16 and x['length']>0 and isinstance(x['crc'],int) for r in t['rules'] for x in t['rules'][r]), '摘要记录形状非法'; assert all(len(t['rules'][r])>=floors[r] and {'latin','cjk'}<={x['script'] for x in t['rules'][r]} for r in floors), {r:len(t['rules'][r]) for r in floors}; docs=open('docs/workflow.md').read(); assert 'gate-words.json' in docs and './sdd gate' in docs, '文档未写新口径'; assert not re.search('检查 project、codebase', docs), '旧范围口径仍在文档里'; print('形状规则 8 条无明文词；词表', {r:len(t['rules'][r]) for r in floors}, '条；文档已写实况')\"] exit=0",
+      "artifact": "evidence/0003-V-003.txt",
+      "artifact_hash": "7adfbe655f0b03cac712518ce199ef42e2941b584f7d3572ef20f6634f24e2d1"
+    },
+    {
+      "at": "2026-12-07T11:05:18+00:00",
+      "verification": "V-004",
+      "requirements": [
+        "REQ-403"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "99699644c1b2759f47ccad89a694cdc18797fdec",
+        "tree_hash": "0ab98af3563c64e6cbc3b27e272bd32866ec3ac710660fb0a638fb1eecfe7fb5",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-023",
+        "version": "v0.1",
+        "spec_hash": "a82eda83c189cf2e217f8cde08aa3ceb5fc210bb761da891b4095ecc6921fc8d"
+      },
+      "plan_hash": "af854e8666dd6b7f6c050c192823d453a5e970d85fd71ea8320802375b8144b2",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"cargo test --workspace\"] exit=0",
+      "artifact": "evidence/0004-V-004.txt",
+      "artifact_hash": "2b5881b90d037f5afa48db258e56469bd84988f6b66880184fb0c81f25e57c19"
+    }
+  ]
+}

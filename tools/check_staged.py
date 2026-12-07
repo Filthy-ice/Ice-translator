@@ -1,30 +1,26 @@
 #!/usr/bin/env python3
-"""Scan staged spec/skill/document bytes, including secrets removed only from worktree."""
+"""Scan every staged byte, including secrets removed only from the worktree.
+
+CHG-023：范围与判定全部复用 sdd 模块——暂存区里每一个新增/修改/重命名的文件都过，
+不再只挑台账目录；词表摘要化、占位符口径与 ./sdd scan 同一套，防"两条路各写一套数"。
+"""
 from pathlib import Path
 import subprocess
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sdd import SECRETS, SPEC_DIRS
+from sdd import binary_findings, decode_text, gate_index, text_findings
 
 
 def staged_findings(root):
     names = subprocess.run(['git', '-C', str(root), 'diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z'],
                            capture_output=True, check=True).stdout.split(b'\0')
-    findings = []
+    index, findings = gate_index(Path(root))
     for name in filter(None, names):
         path = name.decode('utf-8', errors='replace')
-        if not (path.startswith(tuple(d + '/' for d in (*SPEC_DIRS, 'skills', 'docs', 'examples'))) or path in ('README.md', 'AGENTS.md')):
-            continue
         blob = subprocess.run(['git', '-C', str(root), 'show', ':' + path], capture_output=True, check=True).stdout
-        try:
-            content = blob.decode('utf-8')
-        except UnicodeDecodeError:
-            findings.append(path + ': binary 文件需人工检查')
-            continue
-        for n, line in enumerate(content.splitlines(), 1):
-            for rule, regex in SECRETS.items():
-                if regex.search(line):
-                    findings.append(f'{path}:{n}: {rule}')
+        content = decode_text(blob)
+        findings += (binary_findings(path, blob) if content is None
+                     else text_findings(path, content, index))
     return findings
 
 
@@ -34,4 +30,4 @@ if __name__ == '__main__':
     if findings:
         print('\n'.join(findings), file=sys.stderr)
         raise SystemExit(2)
-    print('暂存规格/技能/文档敏感信息基线扫描通过')
+    print('暂存文件敏感信息扫描通过（全量暂存文件，与 ./sdd scan 同一判定）')

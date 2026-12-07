@@ -1,0 +1,118 @@
+{
+  "baseline": {
+    "change": "CHG-023",
+    "version": "v0.1",
+    "spec_hash": "a82eda83c189cf2e217f8cde08aa3ceb5fc210bb761da891b4095ecc6921fc8d"
+  },
+  "design": [
+    {
+      "requirement": "REQ-401",
+      "section": "## REQ-401 实现与验证"
+    },
+    {
+      "requirement": "REQ-402",
+      "section": "## REQ-402 实现与验证"
+    },
+    {
+      "requirement": "REQ-403",
+      "section": "## REQ-403 实现与验证"
+    },
+    {
+      "requirement": "REQ-404",
+      "section": "## REQ-404 实现与验证"
+    },
+    {
+      "requirement": "REQ-405",
+      "section": "## REQ-405 实现与验证"
+    },
+    {
+      "requirement": "REQ-406",
+      "section": "## REQ-406 实现与验证"
+    }
+  ],
+  "verifications": [
+    {
+      "id": "V-001",
+      "requirements": [
+        "REQ-401",
+        "REQ-402",
+        "REQ-403",
+        "REQ-404",
+        "REQ-405"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "python3",
+        "-B",
+        "tests/test_secret_scan.py"
+      ],
+      "note": "门禁机制回归（本包新增，tests/ 目录与本仓既有 tests/test_workflow.py 并列）：①范围——临时 git 仓里把真实形状令牌写进未 add 的 crates/x.rs 必须被 scan 报出、写进 .gitignore 掉的 target/x.rs 不得报、非 git 工作区退化路径同样覆盖 docs/ 与 project/；②摘要匹配器——往临时表注入合成词摘要，断言整词命中、大小写不敏感、邻词与连写标识符不误报、中文合成词嵌在长句里仍命中；③空表必拦——把表清空后 scan 必须产出阻断项而不是放行；④占位符对照——5 个占位前缀零命中＋4 个真实形状全命中＋password=/api_key= 真假对照；⑤二进制——含私钥头的字节流阻断、普通图片字节流只出提示清单且 scan 零阻断；⑥钩子端到端——同一条令牌 git add 进 crates/ 后 staged_findings 必须报该路径（与 scan 同口径）。全程只用合成词，仓内真实词表内容不进测试"
+    },
+    {
+      "id": "V-002",
+      "requirements": [
+        "REQ-401",
+        "REQ-402",
+        "REQ-403",
+        "REQ-404"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "./sdd",
+        "scan"
+      ],
+      "note": "本仓在新范围下零阻断：扩大范围前实测该口径命中 10 条（secrets.rs:89/94/102 与 ai.rs:75 与 protect.rs:242 与 config.rs:885/888 共 7 条测试夹具误报、tools/sdd.py:40/:43 两条词表自身、icon-1024.png 一条二进制）；改造后必须归零——占位符按形状放过、夹具串换保留域、明文词改摘要、二进制降为提示。这条同时是\"脱明文后门禁没有把自家仓扫红\"的证据：若某条摘要被邻词误伤，本命令即红"
+    },
+    {
+      "id": "V-003",
+      "requirements": [
+        "REQ-402",
+        "REQ-406"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "python3",
+        "-B",
+        "-c",
+        "import json,re,sys; sys.path.insert(0,'tools'); import sdd; cjk=re.compile('[\\u4e00-\\u9fff]'); words={'third-party-brand','reverse-engineering'}; assert not (words & set(sdd.SECRETS)), '含明文词的表驱动规则仍留在 SECRETS 里'; assert len(sdd.SECRETS)==8, len(sdd.SECRETS); assert not [k for k in sdd.SECRETS if cjk.search(sdd.SECRETS[k].pattern)], '形状规则里仍留有中文明文词'; t=json.load(open('codebase/gate-words.json')); floors={'third-party-brand':6,'reverse-engineering':12}; assert set(t['rules'])==set(floors), sorted(t['rules']); assert all(len(x['hash16'])==16 and x['length']>0 and isinstance(x['crc'],int) for r in t['rules'] for x in t['rules'][r]), '摘要记录形状非法'; assert all(len(t['rules'][r])>=floors[r] and {'latin','cjk'}<={x['script'] for x in t['rules'][r]} for r in floors), {r:len(t['rules'][r]) for r in floors}; docs=open('docs/workflow.md').read(); assert 'gate-words.json' in docs and './sdd gate' in docs, '文档未写新口径'; assert not re.search('检查 project、codebase', docs), '旧范围口径仍在文档里'; print('形状规则 8 条无明文词；词表', {r:len(t['rules'][r]) for r in floors}, '条；文档已写实况')"
+      ],
+      "note": "结构核查（与 V-001 互为第二人视角，防\"把机制改成空转\"）：①`SECRETS` 里两条表驱动规则（品牌／过程措辞）都已不在，只剩 8 条形状规则，且没有任何形状规则的pattern含中文字符（中文词只能来自摘要表）；②codebase/gate-words.json 两条规则齐全、条数不低于下限（品牌 6／过程 12，防表被偷偷删小）、每条记录字段形状合法（crc 整数、hash16 长度 16、length 正）、每条规则同时有拉丁与中文词；③docs/workflow.md 已写新口径（提到 gate-words.json 与 ./sdd gate）且旧句\"检查 project、codebase…\"已删。断言全在代码里，命令自身不含任何被拦词明文"
+    },
+    {
+      "id": "V-004",
+      "requirements": [
+        "REQ-403"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "bash",
+        "-c",
+        "cargo test --workspace"
+      ],
+      "note": "夹具中性化不改语义的护栏：本包改的两处测试串（config.rs 的 ai_endpoint_accepts_both_forms 两处同串、protect.rs 的 identity_roundtrip_keeps_every_byte 一处邮箱）都必须只换假值不动断言。全仓测试基线 927 passed / 0 failed / 7 ignored（2026-12-07 16:10 现跑）不得回退；若某条断言依赖旧的假值形状，这里即红，按停止条件 6 停手报告而不是改断言凑绿"
+    },
+    {
+      "id": "V-005",
+      "requirements": [
+        "REQ-406"
+      ],
+      "repo": "ice-translator",
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "required": true,
+      "note": "业务确认格（无 command，按引擎规则只能 record）：用户 2026-12-07 要求「所有的文件都要检查」「我的意思是 扫描范围扩大」，需要他本人确认三件事——①扩大后的覆盖面是否就是他说的\"所有文件\"（工作区可见文件＋暂存区，.gitignore 掉的本机数据不在内）；②未推笔 92eb483 在历史里留下的旧明文是否接受现状（Q-001，重写历史属高危，本包不动）；③第三方许可清单 NOTICE 是否另起一包（Q-003）。确认前不 transition VERIFIED、不 accept"
+    }
+  ]
+}

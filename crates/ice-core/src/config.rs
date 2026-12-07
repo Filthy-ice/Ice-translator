@@ -882,10 +882,10 @@ mod tests {
             cfg.endpoint(),
             "https://api.example.com/v1/chat/completions"
         );
-        cfg.base_url = "https://gateway.internal/v1/chat/completions".into();
+        cfg.base_url = "https://gateway.example.net/v1/chat/completions".into();
         assert_eq!(
             cfg.endpoint(),
-            "https://gateway.internal/v1/chat/completions"
+            "https://gateway.example.net/v1/chat/completions"
         );
     }
 

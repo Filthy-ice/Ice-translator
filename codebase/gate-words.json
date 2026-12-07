@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "note": "门禁词表只存单向摘要（crc32 索引＋sha256 前 16 位复核）；增删用 ./sdd gate，明文不落盘。",
+  "rules": {
+    "third-party-brand": [
+      {
+        "script": "latin",
+        "length": 6,
+        "crc": 3398288844,
+        "hash16": "e4af92f0c588fc9e"
+      },
+      {
+        "script": "latin",
+        "length": 8,
+        "crc": 3925585845,
+        "hash16": "388f018ba0dbe196"
+      },
+      {
+        "script": "latin",
+        "length": 6,
+        "crc": 126724340,
+        "hash16": "62902cc4be09029c"
+      },
+      {
+        "script": "latin",
+        "length": 6,
+        "crc": 925057000,
+        "hash16": "883cb52303f88c5b"
+      },
+      {
+        "script": "cjk",
+        "length": 4,
+        "crc": 1842106115,
+        "hash16": "c17cd2af08654558"
+      },
+      {
+        "script": "cjk",
+        "length": 2,
+        "crc": 1489294318,
+        "hash16": "3323cf19435ca519"
+      }
+    ],
+    "reverse-engineering": [
+      {
+        "script": "latin",
+        "length": 9,
+        "crc": 2239419293,
+        "hash16": "7921dbe73aa1ca3f"
+      },
+      {
+        "script": "latin",
+        "length": 10,
+        "crc": 384229350,
+        "hash16": "2953cf040ff1092f"
+      },
+      {
+        "script": "latin",
+        "length": 11,
+        "crc": 3143543562,
+        "hash16": "a0aab0a2df04188c"
+      },
+      {
+        "script": "latin",
+        "length": 10,
+        "crc": 3794954935,
+        "hash16": "bdb318b29afe983c"
+      },
+      {
+        "script": "latin",
+        "length": 13,
+        "crc": 3071791436,
+        "hash16": "4177feb5ae8e08fe"
+      },
+      {
+        "script": "latin",
+        "length": 11,
+        "crc": 75294929,
+        "hash16": "2593a77419264920"
+      },
+      {
+        "script": "latin",
+        "length": 12,
+        "crc": 1762514022,
+        "hash16": "1f8feb9447fe3359"
+      },
+      {
+        "script": "latin",
+        "length": 13,
+        "crc": 1452917537,
+        "hash16": "de908bad6c07d680"
+      },
+      {
+        "script": "latin",
+        "length": 12,
+        "crc": 2648269111,
+        "hash16": "4494df45cd10f0e8"
+      },
+      {
+        "script": "latin",
+        "length": 11,
+        "crc": 276673694,
+        "hash16": "27c6264b4ccc2bdf"
+      },
+      {
+        "script": "latin",
+        "length": 13,
+        "crc": 3612358145,
+        "hash16": "48ad74cbd34d19c0"
+      },
+      {
+        "script": "cjk",
+        "length": 3,
+        "crc": 3125362421,
+        "hash16": "217ee84acce8271d"
+      },
+      {
+        "script": "cjk",
+        "length": 2,
+        "crc": 2688387359,
+        "hash16": "90e19e03892468ee"
+      }
+    ]
+  }
+}

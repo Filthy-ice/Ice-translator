@@ -1,0 +1,210 @@
+{
+  "schema_version": 1,
+  "id": "CHG-023",
+  "title": "敏感信息门禁覆盖全仓文件（含 crates/ 与 tools/），拦截词表改摘要存放",
+  "version": "v0.1",
+  "status": "IMPLEMENTING",
+  "kind": "feature",
+  "repos": [
+    "ice-translator"
+  ],
+  "questions": [
+    {
+      "id": "Q-001",
+      "blocking": false,
+      "resolution": "本包只保证 HEAD 侧脱明文：词表改摘要后新提交不再含明文。未推笔 92eb483 留下的旧明文在 git 对象里，重写历史（交互式 rebase／压缩）属高危且需用户单独点头，默认不动；推送前若不定夺则整段历史公开时会带出旧版词表",
+      "source": "features/CHG-023/spec.md 未决问题 Q-001；全历史 blob 扫描（/tmp/ip_scan_all.py，2026-12-07）＋git rev-list --objects origin/main 可达性分档"
+    },
+    {
+      "id": "Q-002",
+      "blocking": false,
+      "resolution": "不入库规则。/Users/filthy-ice/… 是本机用户目录、filthy-ice 是用户自己的 handle，属本人信息而非第三方内容；139 处命中里 116 处在已公开范围（多为证据附件日志原文）。发布前若要清一遍绝对路径，另起一包做，本包不为此放宽形状规则也不回头改已录证据",
+      "source": "同一扫描的个人路径分档；用户身份见 GitHub handle Filthy-ice（本机记忆）"
+    },
+    {
+      "id": "Q-003",
+      "blocking": false,
+      "resolution": "另起一包。egui 内置字体（OFL-1.1＋Ubuntu font licence）与根证书（CDLA-Permissive-2.0）随二进制发布有附文本义务，仓内目前无 NOTICE／第三方许可清单；这属发布物工程，混进门禁包会让\"只动工具\"的边界失效，本包不产出清单",
+      "source": "依赖许可账扫描 2026-12-07；features/CHG-023/spec.md 未决问题 Q-003"
+    },
+    {
+      "id": "Q-004",
+      "blocking": false,
+      "resolution": "二进制降为提示清单不等于放行。assets/icon/icon-1024.png 的出处用户 2026-12-07 已裁定（本会话内原话「图标是我让你生成的……绝对是没有版权的」，仓内无留痕按裁定记账）；形状命中（私钥头/完整令牌）仍是硬阻断，其余进 ./sdd scan 的人工核对清单并附摘要，换图即换摘要可追",
+      "source": "用户 2026-12-07 会话内裁定；features/CHG-023/spec.md REQ-404"
+    }
+  ],
+  "history": [
+    {
+      "at": "2026-12-07T10:40:10+00:00",
+      "action": "new",
+      "detail": "本地草稿"
+    },
+    {
+      "at": "2026-12-07T10:54:08+00:00",
+      "action": "transition",
+      "detail": "CLARIFIED"
+    },
+    {
+      "at": "2026-12-07T10:54:08+00:00",
+      "action": "transition",
+      "detail": "SPEC_REVIEW"
+    },
+    {
+      "at": "2026-12-07T10:54:15+00:00",
+      "action": "approve",
+      "detail": {
+        "hash": "a82eda83c189cf2e217f8cde08aa3ceb5fc210bb761da891b4095ecc6921fc8d",
+        "version": "v0.1",
+        "by": "ice",
+        "reference": "用户 2026-12-07 会话内指令「所有的文件都要检查。有必要的话就重新计算然后审批。」与两条强调「我的意思是 扫描范围扩大」；批准口径同 CHG-022（当场批、accept 由用户本人签）",
+        "at": "2026-12-07T10:54:15+00:00",
+        "snapshot": "approvals/v0.1-a82eda83c189cf2e217f8cde08aa3ceb5fc210bb761da891b4095ecc6921fc8d.md",
+        "scope": "local-delivery",
+        "context_hash": "2132f2e0669c05bc45e9f5bdceb977b45c6119607394aa78ae347fc138cfb272",
+        "branches": {
+          "ice-translator": "main"
+        }
+      }
+    },
+    {
+      "at": "2026-12-07T10:54:15+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-023",
+        "version": "v0.1",
+        "spec_hash": "a82eda83c189cf2e217f8cde08aa3ceb5fc210bb761da891b4095ecc6921fc8d"
+      }
+    },
+    {
+      "at": "2026-12-07T10:54:16+00:00",
+      "action": "seal-plan",
+      "detail": "de3cae9aeb4f05f76a9da951d0e6128fb50ecdc9d1403dae9f4aa8f963e009a9"
+    },
+    {
+      "at": "2026-12-07T10:54:17+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-12-07T11:04:03+00:00",
+      "action": "replan",
+      "detail": "只修 Design/tasks 里与实现不符的措辞（gate_index 以阻断项而非 None 表达装载失败；删掉未实现的 gate_stats()），扫描范围与验收判据未变"
+    },
+    {
+      "at": "2026-12-07T11:04:50+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-023",
+        "version": "v0.1",
+        "spec_hash": "a82eda83c189cf2e217f8cde08aa3ceb5fc210bb761da891b4095ecc6921fc8d"
+      }
+    },
+    {
+      "at": "2026-12-07T11:04:52+00:00",
+      "action": "seal-plan",
+      "detail": "af854e8666dd6b7f6c050c192823d453a5e970d85fd71ea8320802375b8144b2"
+    },
+    {
+      "at": "2026-12-07T11:04:52+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-12-07T11:04:57+00:00",
+      "action": "task-done",
+      "detail": "T-001"
+    },
+    {
+      "at": "2026-12-07T11:04:58+00:00",
+      "action": "task-done",
+      "detail": "T-002"
+    },
+    {
+      "at": "2026-12-07T11:04:58+00:00",
+      "action": "task-done",
+      "detail": "T-003"
+    },
+    {
+      "at": "2026-12-07T11:04:58+00:00",
+      "action": "task-done",
+      "detail": "T-004"
+    },
+    {
+      "at": "2026-12-07T11:04:58+00:00",
+      "action": "task-done",
+      "detail": "T-005"
+    },
+    {
+      "at": "2026-12-07T11:04:58+00:00",
+      "action": "task-done",
+      "detail": "T-006"
+    },
+    {
+      "at": "2026-12-07T11:04:58+00:00",
+      "action": "task-done",
+      "detail": "T-007"
+    },
+    {
+      "at": "2026-12-07T11:04:58+00:00",
+      "action": "task-done",
+      "detail": "T-008"
+    },
+    {
+      "at": "2026-12-07T11:04:58+00:00",
+      "action": "task-done",
+      "detail": "T-009"
+    },
+    {
+      "at": "2026-12-07T11:05:02+00:00",
+      "action": "task-done",
+      "detail": "T-009"
+    },
+    {
+      "at": "2026-12-07T11:05:07+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-001",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T11:05:09+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-002",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T11:05:10+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-003",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T11:05:18+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-004",
+        "result": "passed"
+      }
+    }
+  ],
+  "approval": {
+    "hash": "a82eda83c189cf2e217f8cde08aa3ceb5fc210bb761da891b4095ecc6921fc8d",
+    "version": "v0.1",
+    "by": "ice",
+    "reference": "用户 2026-12-07 会话内指令「所有的文件都要检查。有必要的话就重新计算然后审批。」与两条强调「我的意思是 扫描范围扩大」；批准口径同 CHG-022（当场批、accept 由用户本人签）",
+    "at": "2026-12-07T10:54:15+00:00",
+    "snapshot": "approvals/v0.1-a82eda83c189cf2e217f8cde08aa3ceb5fc210bb761da891b4095ecc6921fc8d.md",
+    "scope": "local-delivery",
+    "context_hash": "2132f2e0669c05bc45e9f5bdceb977b45c6119607394aa78ae347fc138cfb272",
+    "branches": {
+      "ice-translator": "main"
+    }
+  },
+  "plan_hash": "af854e8666dd6b7f6c050c192823d453a5e970d85fd71ea8320802375b8144b2"
+}
