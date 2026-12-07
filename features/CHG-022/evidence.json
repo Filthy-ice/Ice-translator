@@ -467,6 +467,110 @@
       "summary": "用户 2026-12-07 14:08 逐字验收「可以了。没问题」，走查格 W-6.12 已登记 docs/06-test-cases.md:356；随本次勘误重批在新基线下重录（日志行未改）",
       "artifact": "evidence/0018-V-004.txt",
       "artifact_hash": "0f72da121469980e6c787d56864e7d988b29c9ec3e3a0a966a2920b789192aef"
+    },
+    {
+      "at": "2026-12-07T11:05:45+00:00",
+      "verification": "V-001",
+      "requirements": [
+        "REQ-301",
+        "REQ-302",
+        "REQ-303"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "99699644c1b2759f47ccad89a694cdc18797fdec",
+        "tree_hash": "0ab98af3563c64e6cbc3b27e272bd32866ec3ac710660fb0a638fb1eecfe7fb5",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-022",
+        "version": "v0.1",
+        "spec_hash": "846fa2f9c2c230e527797708d2e0f244b8973baaad485bde557029efc8c2dc56"
+      },
+      "plan_hash": "4ce8f44789b6f6afa0ac61730d0bd9be06318d3e8c29b782e74e54050f19ca07",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"cargo test -p ice-app --bins system::selection::tests::a_deliberate_box_drag_is_never_taken_as_the_whole_window -- --exact\"] exit=0",
+      "artifact": "evidence/0019-V-001.txt",
+      "artifact_hash": "84f1b12e32ef964ed69011c48d1df0a19c96cb38144ede6b35c7727a4e31aa9d"
+    },
+    {
+      "at": "2026-12-07T11:05:46+00:00",
+      "verification": "V-002",
+      "requirements": [
+        "REQ-301",
+        "REQ-304"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "99699644c1b2759f47ccad89a694cdc18797fdec",
+        "tree_hash": "0ab98af3563c64e6cbc3b27e272bd32866ec3ac710660fb0a638fb1eecfe7fb5",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-022",
+        "version": "v0.1",
+        "spec_hash": "846fa2f9c2c230e527797708d2e0f244b8973baaad485bde557029efc8c2dc56"
+      },
+      "plan_hash": "4ce8f44789b6f6afa0ac61730d0bd9be06318d3e8c29b782e74e54050f19ca07",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"cargo test -p ice-app --bins system::selection::tests::the_window_take_asks_the_shared_click_criterion_at_release -- --exact\"] exit=0",
+      "artifact": "evidence/0020-V-002.txt",
+      "artifact_hash": "9dcc9ecdb0f5158e25a6123c023a2eaf7548d7ad4d10b598aa45a12e1154e12d"
+    },
+    {
+      "at": "2026-12-07T11:05:46+00:00",
+      "verification": "V-003",
+      "requirements": [
+        "REQ-304"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "99699644c1b2759f47ccad89a694cdc18797fdec",
+        "tree_hash": "0ab98af3563c64e6cbc3b27e272bd32866ec3ac710660fb0a638fb1eecfe7fb5",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-022",
+        "version": "v0.1",
+        "spec_hash": "846fa2f9c2c230e527797708d2e0f244b8973baaad485bde557029efc8c2dc56"
+      },
+      "plan_hash": "4ce8f44789b6f6afa0ac61730d0bd9be06318d3e8c29b782e74e54050f19ca07",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"! grep -Rn 'held < 0.5' crates/ice-app/src | grep -v 'body.contains' && echo 单击判据已合一\"] exit=0",
+      "artifact": "evidence/0021-V-003.txt",
+      "artifact_hash": "b0f8bb670ad8769bcbfe971822e184971718e9cccff2672c94e54d95d8a52284"
+    },
+    {
+      "at": "2026-12-07T11:05:56+00:00",
+      "verification": "V-004",
+      "requirements": [
+        "REQ-302",
+        "REQ-303"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "99699644c1b2759f47ccad89a694cdc18797fdec",
+        "tree_hash": "0ab98af3563c64e6cbc3b27e272bd32866ec3ac710660fb0a638fb1eecfe7fb5",
+        "dirty": true
+      },
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "baseline": {
+        "change": "CHG-022",
+        "version": "v0.1",
+        "spec_hash": "846fa2f9c2c230e527797708d2e0f244b8973baaad485bde557029efc8c2dc56"
+      },
+      "plan_hash": "4ce8f44789b6f6afa0ac61730d0bd9be06318d3e8c29b782e74e54050f19ca07",
+      "result": "passed",
+      "summary": "用户 2026-12-07 14:08 逐字验收「可以了。没问题」，走查格 W-6.12 已登记 docs/06-test-cases.md:356；随 CHG-023 扩大扫描范围后的新树基线重录（日志行未改）",
+      "artifact": "evidence/0022-V-004.txt",
+      "artifact_hash": "0f72da121469980e6c787d56864e7d988b29c9ec3e3a0a966a2920b789192aef"
     }
   ]
 }

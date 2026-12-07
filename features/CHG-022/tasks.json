@@ -61,7 +61,7 @@
     },
     {
       "id": "T-005",
-      "title": "后补台账与证据链收口（REQ-301~304）：本包 features/CHG-022/ 四件（spec/design/tasks/traceability）＋plan-stamp/seal-plan/transition IMPLEMENTING；三条带 command 的验证逐条 ./sdd check 跑绿（V-001/V-002/V-003）；V-004 本轮不 record（等用户看过候选日志行定稿文案，spec Q-003）；全程不改 crates/、docs/ 与 CHG-021 文件，不自批、不 push",
+      "title": "后补台账与证据链收口（REQ-301~304）：本包 features/CHG-022/ 四件（spec/design/tasks/traceability）＋plan-stamp/seal-plan/transition IMPLEMENTING；三条带 command 的验证逐条 ./sdd check 跑绿（V-001/V-002/V-003）；V-004 已按用户 12-07 14:08 当场验收 record（候选日志行经他看过后定稿，spec Q-003 已结）；全程不改 crates/、docs/ 与 CHG-021 文件，不自批、不 push",
       "requirements": [
         "REQ-301",
         "REQ-302",

@@ -412,6 +412,53 @@
         "verification": "V-004",
         "result": "passed"
       }
+    },
+    {
+      "at": "2026-12-07T11:05:40+00:00",
+      "action": "replan",
+      "detail": "台账两处文案与实况不符（V-004 已于 12-07 16:10 依用户当场验收 record；CHG-023 扩大扫描范围动了 tools/ 与 crates/ 使 tree_hash 过期）：只改 tasks/traceability 的说明文字，spec 正文与批准不动，证据在新基线下重跑重录"
+    },
+    {
+      "at": "2026-12-07T11:05:45+00:00",
+      "action": "seal-plan",
+      "detail": "4ce8f44789b6f6afa0ac61730d0bd9be06318d3e8c29b782e74e54050f19ca07"
+    },
+    {
+      "at": "2026-12-07T11:05:45+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-12-07T11:05:45+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-001",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T11:05:46+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-002",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T11:05:46+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-003",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T11:05:56+00:00",
+      "action": "record",
+      "detail": {
+        "verification": "V-004",
+        "result": "passed"
+      }
     }
   ],
   "approval": {
@@ -427,5 +474,5 @@
       "ice-translator": "main"
     }
   },
-  "plan_hash": "8f651f3649154a547ffe890af99f36d98260c6e92fa78c7b13023844d6900886"
+  "plan_hash": "4ce8f44789b6f6afa0ac61730d0bd9be06318d3e8c29b782e74e54050f19ca07"
 }
