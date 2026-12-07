@@ -25,7 +25,7 @@
       "id": "Q-003",
       "blocking": false,
       "resolution": "已登记（随本次重批同步）。V-004 真机证据已以 /tmp/src-c22-v004.txt（/tmp/ice-1207j.log 本机 14:07–14:08 那一轮原文抽取）record 为 passed，附件 evidence/0010-V-004.txt；用户验收逐字在 docs/06-test-cases.md:356（本机 12-07 14:08「可以了。没问题」），日志行只作旁证、与验收分列。转 VERIFIED 仍随验收另轮走",
-      "source": "用户 2026-12-08 会话内点头「重批」；docs/06-test-cases.md:356（W-6.12）"
+      "source": "用户 2026-12-07 会话内点头「重批」；docs/06-test-cases.md:356（W-6.12）"
     }
   ],
   "history": [
@@ -339,20 +339,93 @@
         "verification": "V-004",
         "result": "passed"
       }
+    },
+    {
+      "at": "2026-12-07T08:09:40+00:00",
+      "action": "SPEC_DEVIATION",
+      "detail": "台账勘误：建包时多处现查日期误写为 2026-12-08，实为 2026-12-07 下午；正文统一改回并在包首登记勘误说明"
+    },
+    {
+      "at": "2026-12-07T08:09:41+00:00",
+      "action": "approve",
+      "detail": {
+        "hash": "846fa2f9c2c230e527797708d2e0f244b8973baaad485bde557029efc8c2dc56",
+        "version": "v0.1",
+        "by": "ice",
+        "reference": "docs/06-test-cases.md",
+        "at": "2026-12-07T08:09:41+00:00",
+        "snapshot": "approvals/v0.1-846fa2f9c2c230e527797708d2e0f244b8973baaad485bde557029efc8c2dc56.md",
+        "scope": "local-delivery",
+        "context_hash": "ea6dd13105e757e8eded2941c8793d01562077aa09cb07cbfbe0acaa02b9212a",
+        "branches": {
+          "ice-translator": "main"
+        }
+      }
+    },
+    {
+      "at": "2026-12-07T08:09:41+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-022",
+        "version": "v0.1",
+        "spec_hash": "846fa2f9c2c230e527797708d2e0f244b8973baaad485bde557029efc8c2dc56"
+      }
+    },
+    {
+      "at": "2026-12-07T08:09:43+00:00",
+      "action": "seal-plan",
+      "detail": "8f651f3649154a547ffe890af99f36d98260c6e92fa78c7b13023844d6900886"
+    },
+    {
+      "at": "2026-12-07T08:09:43+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-12-07T08:09:53+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-001",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T08:09:53+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-002",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T08:09:53+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-003",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T08:10:00+00:00",
+      "action": "record",
+      "detail": {
+        "verification": "V-004",
+        "result": "passed"
+      }
     }
   ],
   "approval": {
-    "hash": "cec44644012abe65c5be23c5f4f76cd42385c0506a582dcb41ce9de70bc5bf0e",
+    "hash": "846fa2f9c2c230e527797708d2e0f244b8973baaad485bde557029efc8c2dc56",
     "version": "v0.1",
     "by": "ice",
     "reference": "docs/06-test-cases.md",
-    "at": "2026-12-07T08:06:49+00:00",
-    "snapshot": "approvals/v0.1-cec44644012abe65c5be23c5f4f76cd42385c0506a582dcb41ce9de70bc5bf0e.md",
+    "at": "2026-12-07T08:09:41+00:00",
+    "snapshot": "approvals/v0.1-846fa2f9c2c230e527797708d2e0f244b8973baaad485bde557029efc8c2dc56.md",
     "scope": "local-delivery",
-    "context_hash": "7361fb5b5892a9352993d7ad98e0055a2aa7fe621968c711bf19e6276b57f0ce",
+    "context_hash": "ea6dd13105e757e8eded2941c8793d01562077aa09cb07cbfbe0acaa02b9212a",
     "branches": {
       "ice-translator": "main"
     }
   },
-  "plan_hash": "485f0c28cac47c47ddfd2911848c529b1474a0a7c940062ca18371b9944a2849"
+  "plan_hash": "8f651f3649154a547ffe890af99f36d98260c6e92fa78c7b13023844d6900886"
 }

@@ -2,7 +2,7 @@
   "baseline": {
     "change": "CHG-022",
     "version": "v0.1",
-    "spec_hash": "cec44644012abe65c5be23c5f4f76cd42385c0506a582dcb41ce9de70bc5bf0e"
+    "spec_hash": "846fa2f9c2c230e527797708d2e0f244b8973baaad485bde557029efc8c2dc56"
   },
   "tasks": [
     {
@@ -19,7 +19,7 @@
     },
     {
       "id": "T-002",
-      "title": "无头行为判据五组读数（REQ-302/303）：selection.rs:6972 a_deliberate_box_drag_is_never_taken_as_the_whole_window——①0.384秒/788.5点与0.30秒/300点不许吞成整窗（有意的框选交出框内画面）；②0.10秒/6点、0.90秒/20点仍整扇窗直选（2026-11-23 第一格不回归，判成单击仍可取窗）；③0.20秒/110点快甩仍直选、0.10秒/160点大块不许；④离窗48点外不直选；⑤同一笔在直选与还框两条路判得一样。2026-12-08 本机跑 1 passed / 0 failed",
+      "title": "无头行为判据五组读数（REQ-302/303）：selection.rs:6972 a_deliberate_box_drag_is_never_taken_as_the_whole_window——①0.384秒/788.5点与0.30秒/300点不许吞成整窗（有意的框选交出框内画面）；②0.10秒/6点、0.90秒/20点仍整扇窗直选（2026-11-23 第一格不回归，判成单击仍可取窗）；③0.20秒/110点快甩仍直选、0.10秒/160点大块不许；④离窗48点外不直选；⑤同一笔在直选与还框两条路判得一样。2026-12-07 本机跑 1 passed / 0 failed",
       "requirements": [
         "REQ-302",
         "REQ-303"
@@ -32,7 +32,7 @@
     },
     {
       "id": "T-003",
-      "title": "接线与字面量核查（REQ-301/304）：selection.rs:7023 the_window_take_asks_the_shared_click_criterion_at_release——用 implementation_lines（system/mod.rs:62，截掉 #[cfg(test)] 并滤注释行）钉四件事：产出段无 held < 0.5 字面量、expand(48.0) 出现次数=1、let box_side = next.rect.map_or(0.0 在（:2636，必须排在 settle_tap 改动 rect 之前量）、直选调用形状 window_take_on_release(held as f32, box_side, here, wr) 与还框 let tap = counts_as_single_click(held_sec, side) 都在。红的是接线不是数字。2026-12-08 本机跑 1 passed / 0 failed",
+      "title": "接线与字面量核查（REQ-301/304）：selection.rs:7023 the_window_take_asks_the_shared_click_criterion_at_release——用 implementation_lines（system/mod.rs:62，截掉 #[cfg(test)] 并滤注释行）钉四件事：产出段无 held < 0.5 字面量、expand(48.0) 出现次数=1、let box_side = next.rect.map_or(0.0 在（:2636，必须排在 settle_tap 改动 rect 之前量）、直选调用形状 window_take_on_release(held as f32, box_side, here, wr) 与还框 let tap = counts_as_single_click(held_sec, side) 都在。红的是接线不是数字。2026-12-07 本机跑 1 passed / 0 failed",
       "requirements": [
         "REQ-301",
         "REQ-304"

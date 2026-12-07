@@ -363,6 +363,110 @@
       "summary": "真机 W-6.12 三格（本机 12-07 14:07–14:08，/tmp/ice-1207j.log）：啪一下 0.013／0.117 秒、块 0 点仍整扇窗直选；利落拖出 0.594～1.022 秒、块 710.9～1277.5 点五笔全部判成框选、交出的是拖出的那块。用户 14:08 逐字认「可以了。没问题」，已登记在 docs/06-test-cases.md:356。边界：缺陷时代 0.384 秒那一格本轮未复现，由无头判据 selection.rs:6978 与接线核查锁住，不写成用户复现过。随 12-08 重批在新基线下重录",
       "artifact": "evidence/0014-V-004.txt",
       "artifact_hash": "0f72da121469980e6c787d56864e7d988b29c9ec3e3a0a966a2920b789192aef"
+    },
+    {
+      "at": "2026-12-07T08:09:53+00:00",
+      "verification": "V-001",
+      "requirements": [
+        "REQ-301",
+        "REQ-302",
+        "REQ-303"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "b515d787d8e2f03f7e04d706756123237adc9176",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-022",
+        "version": "v0.1",
+        "spec_hash": "846fa2f9c2c230e527797708d2e0f244b8973baaad485bde557029efc8c2dc56"
+      },
+      "plan_hash": "8f651f3649154a547ffe890af99f36d98260c6e92fa78c7b13023844d6900886",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"cargo test -p ice-app --bins system::selection::tests::a_deliberate_box_drag_is_never_taken_as_the_whole_window -- --exact\"] exit=0",
+      "artifact": "evidence/0015-V-001.txt",
+      "artifact_hash": "19c50a9f1858c5adf6856d09e5d36500f5746e332b68c34ff5cc0be0a97c7177"
+    },
+    {
+      "at": "2026-12-07T08:09:53+00:00",
+      "verification": "V-002",
+      "requirements": [
+        "REQ-301",
+        "REQ-304"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "b515d787d8e2f03f7e04d706756123237adc9176",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-022",
+        "version": "v0.1",
+        "spec_hash": "846fa2f9c2c230e527797708d2e0f244b8973baaad485bde557029efc8c2dc56"
+      },
+      "plan_hash": "8f651f3649154a547ffe890af99f36d98260c6e92fa78c7b13023844d6900886",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"cargo test -p ice-app --bins system::selection::tests::the_window_take_asks_the_shared_click_criterion_at_release -- --exact\"] exit=0",
+      "artifact": "evidence/0016-V-002.txt",
+      "artifact_hash": "f787dc026b3606646c0cadcfbf944ca5560b1b23080e9dac8554d5f19a3d5d61"
+    },
+    {
+      "at": "2026-12-07T08:09:53+00:00",
+      "verification": "V-003",
+      "requirements": [
+        "REQ-304"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "b515d787d8e2f03f7e04d706756123237adc9176",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-022",
+        "version": "v0.1",
+        "spec_hash": "846fa2f9c2c230e527797708d2e0f244b8973baaad485bde557029efc8c2dc56"
+      },
+      "plan_hash": "8f651f3649154a547ffe890af99f36d98260c6e92fa78c7b13023844d6900886",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"! grep -Rn 'held < 0.5' crates/ice-app/src | grep -v 'body.contains' && echo 单击判据已合一\"] exit=0",
+      "artifact": "evidence/0017-V-003.txt",
+      "artifact_hash": "b0f8bb670ad8769bcbfe971822e184971718e9cccff2672c94e54d95d8a52284"
+    },
+    {
+      "at": "2026-12-07T08:10:00+00:00",
+      "verification": "V-004",
+      "requirements": [
+        "REQ-302",
+        "REQ-303"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "b515d787d8e2f03f7e04d706756123237adc9176",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "baseline": {
+        "change": "CHG-022",
+        "version": "v0.1",
+        "spec_hash": "846fa2f9c2c230e527797708d2e0f244b8973baaad485bde557029efc8c2dc56"
+      },
+      "plan_hash": "8f651f3649154a547ffe890af99f36d98260c6e92fa78c7b13023844d6900886",
+      "result": "passed",
+      "summary": "用户 2026-12-07 14:08 逐字验收「可以了。没问题」，走查格 W-6.12 已登记 docs/06-test-cases.md:356；随本次勘误重批在新基线下重录（日志行未改）",
+      "artifact": "evidence/0018-V-004.txt",
+      "artifact_hash": "0f72da121469980e6c787d56864e7d988b29c9ec3e3a0a966a2920b789192aef"
     }
   ]
 }

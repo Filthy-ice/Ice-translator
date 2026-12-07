@@ -2,7 +2,7 @@
   "baseline": {
     "change": "CHG-022",
     "version": "v0.1",
-    "spec_hash": "cec44644012abe65c5be23c5f4f76cd42385c0506a582dcb41ce9de70bc5bf0e"
+    "spec_hash": "846fa2f9c2c230e527797708d2e0f244b8973baaad485bde557029efc8c2dc56"
   },
   "design": [
     {
@@ -39,7 +39,7 @@
         "-c",
         "cargo test -p ice-app --bins system::selection::tests::a_deliberate_box_drag_is_never_taken_as_the_whole_window -- --exact"
       ],
-      "note": "无头行为判据（selection.rs:6972）：五组读数钉住三格语义——①利落拖出的大块（0.384 秒/788.5 点、0.30 秒/300 点）绝不被当成取整窗；②几乎没挪动（0.10 秒/6 点）与慢点没拖块（0.90 秒/20 点）仍整扇窗直选（2026-11-23 那两格不回归）；③快甩 ≤0.25 秒且 ≤120 点仍单击、块 160 点不许；④抬手离窗 48 点外不直选；⑤同一笔在直选与还框两条路判得一样（合一的行为面锁）。命令用 --bins 形态：ice-app 是 bin-only 包，无 lib target。2026-12-08 本机预跑 1 passed / 0 failed；--exact 配完整路径防子串误纳"
+      "note": "无头行为判据（selection.rs:6972）：五组读数钉住三格语义——①利落拖出的大块（0.384 秒/788.5 点、0.30 秒/300 点）绝不被当成取整窗；②几乎没挪动（0.10 秒/6 点）与慢点没拖块（0.90 秒/20 点）仍整扇窗直选（2026-11-23 那两格不回归）；③快甩 ≤0.25 秒且 ≤120 点仍单击、块 160 点不许；④抬手离窗 48 点外不直选；⑤同一笔在直选与还框两条路判得一样（合一的行为面锁）。命令用 --bins 形态：ice-app 是 bin-only 包，无 lib target。2026-12-07 本机预跑 1 passed / 0 failed；--exact 配完整路径防子串误纳"
     },
     {
       "id": "V-002",
@@ -56,7 +56,7 @@
         "-c",
         "cargo test -p ice-app --bins system::selection::tests::the_window_take_asks_the_shared_click_criterion_at_release -- --exact"
       ],
-      "note": "接线核查（selection.rs:7023）：implementation_lines 只读产出段（截掉 #[cfg(test)]、滤注释行），钉四件事——产出段无 \"held < 0.5\" 字面量；expand(48.0) 出现次数钉为 1（48 点容差唯一出处）；let box_side = next.rect.map_or(0.0 在（取值必须排在 settle_tap 改动 rect 之前，:2636）；直选调用带 box_side 参数且还框一支问同一条判据（漏参数＝退回只看时长，两条路各写一套数即红）。这条兜的是『判据函数还在但调用点没问它』一族回退——行为测试照样绿，红的是接线不是数字。2026-12-08 本机预跑 1 passed / 0 failed"
+      "note": "接线核查（selection.rs:7023）：implementation_lines 只读产出段（截掉 #[cfg(test)]、滤注释行），钉四件事——产出段无 \"held < 0.5\" 字面量；expand(48.0) 出现次数钉为 1（48 点容差唯一出处）；let box_side = next.rect.map_or(0.0 在（取值必须排在 settle_tap 改动 rect 之前，:2636）；直选调用带 box_side 参数且还框一支问同一条判据（漏参数＝退回只看时长，两条路各写一套数即红）。这条兜的是『判据函数还在但调用点没问它』一族回退——行为测试照样绿，红的是接线不是数字。2026-12-07 本机预跑 1 passed / 0 failed"
     },
     {
       "id": "V-003",
@@ -72,7 +72,7 @@
         "-c",
         "! grep -Rn 'held < 0.5' crates/ice-app/src | grep -v 'body.contains' && echo 单击判据已合一"
       ],
-      "note": "独立静态核查（与 V-002 互为第二人视角，防核查夹具被改瞎）：REQ-301 的字面判据——crates/ice-app/src 里 held < 0.5 只许命中守卫判据自己写的那条字面串（selection.rs:7026 的 body.contains 一行），产出段命中即红。命令先 grep 全 src 再管道滤掉 body.contains 行：与 CHG-021 V-002 同一课——裸 grep 会把守卫自身的字面量当成违规报红，所以限定到『非该判据字面行』，被滤的只有核查自身的引用；真机旧判据的写法（held < 0.5 && …）无论怎么接都会被留下并触发失败。无产出＝过（取反 exit 0），过则打印固定语。2026-12-08 本机预跑 exit=0 且全仓仅 :7026 一处命中"
+      "note": "独立静态核查（与 V-002 互为第二人视角，防核查夹具被改瞎）：REQ-301 的字面判据——crates/ice-app/src 里 held < 0.5 只许命中守卫判据自己写的那条字面串（selection.rs:7026 的 body.contains 一行），产出段命中即红。命令先 grep 全 src 再管道滤掉 body.contains 行：与 CHG-021 V-002 同一课——裸 grep 会把守卫自身的字面量当成违规报红，所以限定到『非该判据字面行』，被滤的只有核查自身的引用；真机旧判据的写法（held < 0.5 && …）无论怎么接都会被留下并触发失败。无产出＝过（取反 exit 0），过则打印固定语。2026-12-07 本机预跑 exit=0 且全仓仅 :7026 一处命中"
     },
     {
       "id": "V-004",

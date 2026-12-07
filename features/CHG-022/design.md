@@ -1,12 +1,12 @@
 Change: CHG-022
 Version: v0.1
-Spec-Hash: cec44644012abe65c5be23c5f4f76cd42385c0506a582dcb41ce9de70bc5bf0e
+Spec-Hash: 846fa2f9c2c230e527797708d2e0f244b8973baaad485bde557029efc8c2dc56
 
 # CHG-022 · Design
 
 ## 实现方案
 
-仓库 `ice-translator`，分支 `main`（按 `codebase/repositories.json` 登记）；修复代码已随 commit `eda5631`（待批队列 233，2026-12-07 14:15）落地，本包 2026-12-08 后补规格，**代码净增量 0**，全部改动集中在一个文件的判定出处：`crates/ice-app/src/system/selection.rs`。行号取 2026-12-08 现查（HEAD `0a67c2f`）。
+仓库 `ice-translator`，分支 `main`（按 `codebase/repositories.json` 登记）；修复代码已随 commit `eda5631`（待批队列 233，2026-12-07 14:15）落地，本包 2026-12-07 后补规格，**代码净增量 0**，全部改动集中在一个文件的判定出处：`crates/ice-app/src/system/selection.rs`。行号取 2026-12-07 现查（HEAD `0a67c2f`）。
 
 **核心区分（全包的命门）**：D-59 不是"单击阈值定得不准"，而是**同一件事在两处各写了一套判据**。框选那一支（`settle_tap`）从 2026-11-23 起就按"块尺寸为主、时长为辅"收敛了（`CLICK_TAP_MAX_PT=24` `:76`、`CLICK_TAP_MAX_SEC=0.25` `:83`、`CLICK_TAP_FLICK_PT=120` `:86`）；取窗那一支却在调用点自己硬编码一句"按住 < 0.5 秒"，**根本不问手上下拖出来的块有多大**（`git show eda5631` 的减行：`saved_window.is_some_and(|wr| held < 0.5 && wr.expand(48.0).contains(here));`）。于是同一笔利落框选在两套判据下结论相反——框选说"拖拽"、取窗说"单击"——取窗赢，整扇窗被交出去。合一的修法是**让抬手只有一条问话**，而不是去调 0.5 这个数。
 
@@ -56,4 +56,4 @@ Spec-Hash: cec44644012abe65c5be23c5f4f76cd42385c0506a582dcb41ce9de70bc5bf0e
 
 ## 验证层次
 
-本地无头两条：行为判据（五组读数三格语义）与接线核查（字面量＋形状），已各 1 passed；全仓 `cargo test --workspace` 927 passed / 0 failed / 7 ignored 不回退（2026-12-08 现跑）。静态一条：产出段 `held < 0.5` 归零的独立 grep（V-003）。真机一格：W-6.12 三格判据（V-004，`BUSINESS_CONFIRMED`）——用户 12-07 14:08 已认，`/tmp/ice-1207j.log` 只作旁证；0.384 秒那一格**只有无头证据**，登记文案不许越界（spec 事实 8）。合成按键唤不醒热键（事实 7），这类格子只能他本人按。
+本地无头两条：行为判据（五组读数三格语义）与接线核查（字面量＋形状），已各 1 passed；全仓 `cargo test --workspace` 927 passed / 0 failed / 7 ignored 不回退（2026-12-07 现跑）。静态一条：产出段 `held < 0.5` 归零的独立 grep（V-003）。真机一格：W-6.12 三格判据（V-004，`BUSINESS_CONFIRMED`）——用户 12-07 14:08 已认，`/tmp/ice-1207j.log` 只作旁证；0.384 秒那一格**只有无头证据**，登记文案不许越界（spec 事实 8）。合成按键唤不醒热键（事实 7），这类格子只能他本人按。
