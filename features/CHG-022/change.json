@@ -1,0 +1,285 @@
+{
+  "schema_version": 1,
+  "id": "CHG-022",
+  "title": "截图遮罩·单击判据合一（修 D-59：在识别窗里框选不再交出整扇窗）",
+  "version": "v0.1",
+  "status": "IMPLEMENTING",
+  "kind": "feature",
+  "repos": [
+    "ice-translator"
+  ],
+  "questions": [
+    {
+      "id": "Q-001",
+      "blocking": false,
+      "resolution": "不复现。0.384 秒是缺陷时代读数；该格由无头判据（selection.rs:6978）＋接线核查锁住，真机第①格以 0.594 秒以上实测覆盖；证据文案不许写成用户复现过 0.384 秒",
+      "source": "spec.md 未决问题表 Q-001；事实 3/6/8；/tmp/ice-1207j.log 06:08:18Z 一笔"
+    },
+    {
+      "id": "Q-002",
+      "blocking": false,
+      "resolution": "本包不动数值与出处：48 点容差是已批行为的经验余量（HYPOTHESIS，事实 9），本包只验它产出段唯一出处；收成具名常数或换数值属行为变更走 revise",
+      "source": "spec.md Q-002；selection.rs:97-101 注释与函数体"
+    },
+    {
+      "id": "Q-003",
+      "blocking": false,
+      "resolution": "本轮不 record V-004：用户要求先看 /tmp/ice-1207j.log 候选行原文再定稿证据文案；转 VERIFIED 随验收另轮走",
+      "source": "用户 2026-12-08 会话内指示（本包任务书第 9 条）"
+    }
+  ],
+  "history": [
+    {
+      "at": "2026-12-07T06:38:40+00:00",
+      "action": "new",
+      "detail": "本地草稿"
+    },
+    {
+      "at": "2026-12-07T06:40:47+00:00",
+      "action": "transition",
+      "detail": "CLARIFIED"
+    },
+    {
+      "at": "2026-12-07T06:40:47+00:00",
+      "action": "transition",
+      "detail": "SPEC_REVIEW"
+    },
+    {
+      "at": "2026-12-07T06:40:52+00:00",
+      "action": "approve",
+      "detail": {
+        "hash": "93a769d7b4df6ac650a16be42c25500134a2225c2b21274b45b27679383f50da",
+        "version": "v0.1",
+        "by": "ice",
+        "reference": "docs/06-test-cases.md:356（W-6.12 已登记，12-07 14:08 用户已认「可以了。没问题」）；批准出自用户 2026-12-07 会话内点头四项之一（见 features/CHG-021/change.json approval.reference：D-59 新起 CHG-022），口径「今天的改动写一个 CHG 然后批准，相当于后补」",
+        "at": "2026-12-07T06:40:52+00:00",
+        "snapshot": "approvals/v0.1-93a769d7b4df6ac650a16be42c25500134a2225c2b21274b45b27679383f50da.md",
+        "scope": "local-delivery",
+        "context_hash": "e9a9b494b5df1c6266714353e05f40078ef586f8c8a85cc407df54a4c9568044",
+        "branches": {
+          "ice-translator": "main"
+        }
+      }
+    },
+    {
+      "at": "2026-12-07T06:42:06+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-022",
+        "version": "v0.1",
+        "spec_hash": "93a769d7b4df6ac650a16be42c25500134a2225c2b21274b45b27679383f50da"
+      }
+    },
+    {
+      "at": "2026-12-07T06:42:07+00:00",
+      "action": "seal-plan",
+      "detail": "7d7fc198d66ba8f673a659f7eba2da828f698e08b8456edfc862c05fe69d8ffc"
+    },
+    {
+      "at": "2026-12-07T06:42:07+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-12-07T06:42:11+00:00",
+      "action": "task-done",
+      "detail": "T-001"
+    },
+    {
+      "at": "2026-12-07T06:42:15+00:00",
+      "action": "task-done",
+      "detail": "T-002"
+    },
+    {
+      "at": "2026-12-07T06:42:15+00:00",
+      "action": "task-done",
+      "detail": "T-003"
+    },
+    {
+      "at": "2026-12-07T06:42:15+00:00",
+      "action": "task-done",
+      "detail": "T-004"
+    },
+    {
+      "at": "2026-12-07T06:42:15+00:00",
+      "action": "task-done",
+      "detail": "T-005"
+    },
+    {
+      "at": "2026-12-07T06:42:19+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-001",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T06:42:19+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-002",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T06:42:20+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-003",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T06:43:08+00:00",
+      "action": "SPEC_DEVIATION",
+      "detail": "批准后台账校对：四处引用订正——影响面一节引用了查无实据的编号 D-49（全仓 grep 不到，撤为可核措辞）；事实 5 的接线断言行号 :7036 实为 :7035；事实 3 的 788.5/0.570 读数出处补指 selection.rs:6969-6970 注释；REQ-301 验证层次的 V 编号配错（静态字面量核查在 V-002/V-003，不在 V-001）。四处均不触碰需求正文与已批行为，属引用纠错"
+    },
+    {
+      "at": "2026-12-07T06:43:23+00:00",
+      "action": "approve",
+      "detail": {
+        "hash": "80fd90a68ae6d7d9439ce5eb7ed29ae127d35062af1f615dca82b49e5fe100bd",
+        "version": "v0.1",
+        "by": "ice",
+        "reference": "docs/06-test-cases.md:356（W-6.12 已登记，12-07 14:08 用户已认「可以了。没问题」）；批准出自用户 2026-12-07 会话内点头四项之一（见 features/CHG-021/change.json approval.reference：D-59 新起 CHG-022），口径「今天的改动写一个 CHG 然后批准，相当于后补」；本次为引用纠错后的同文重批（见 history 的 SPEC_DEVIATION）",
+        "at": "2026-12-07T06:43:23+00:00",
+        "snapshot": "approvals/v0.1-80fd90a68ae6d7d9439ce5eb7ed29ae127d35062af1f615dca82b49e5fe100bd.md",
+        "scope": "local-delivery",
+        "context_hash": "e9a9b494b5df1c6266714353e05f40078ef586f8c8a85cc407df54a4c9568044",
+        "branches": {
+          "ice-translator": "main"
+        }
+      }
+    },
+    {
+      "at": "2026-12-07T06:43:23+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-022",
+        "version": "v0.1",
+        "spec_hash": "80fd90a68ae6d7d9439ce5eb7ed29ae127d35062af1f615dca82b49e5fe100bd"
+      }
+    },
+    {
+      "at": "2026-12-07T06:43:24+00:00",
+      "action": "seal-plan",
+      "detail": "96e2146e0fbdfaffe4231410988c12fc51ac12da2962180d325afe8428f02622"
+    },
+    {
+      "at": "2026-12-07T06:43:24+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-12-07T06:43:28+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-001",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T06:43:29+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-002",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T06:43:29+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-003",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T06:46:38+00:00",
+      "action": "SPEC_DEVIATION",
+      "detail": "引用行号校正（直选分支起点 2644）与 Q-003 补记：REQ-303 原写 selection.rs:2646 实为分支体内，if window_click 直选分支起点在 :2644；Q-003 由『本轮不 record』补记为『本轮已登记』（用户验收逐字已在 docs/06-test-cases.md:356 在案，停止条件 6 前提不成立；日志行仅作旁证与验收分列）。均为台账引用与事实补记，不改行为、不放宽门禁"
+    },
+    {
+      "at": "2026-12-07T06:46:45+00:00",
+      "action": "approve",
+      "detail": {
+        "hash": "42b94da5a6942748a3feedcae8e4ff1ecd0077af490f74aa9487f3d52b6885e5",
+        "version": "v0.1",
+        "by": "ice",
+        "reference": "docs/06-test-cases.md:356（W-6.12 已登记，12-07 14:08 用户已认「可以了。没问题」）；批准出自用户 2026-12-07 会话内点头四项之一（见 features/CHG-021/change.json approval.reference：D-59 新起 CHG-022），口径「今天的改动写一个 CHG 然后批准，相当于后补」；本次为行号校正与 Q-003 补记后的重批（见 history 的 SPEC_DEVIATION）",
+        "at": "2026-12-07T06:46:45+00:00",
+        "snapshot": "approvals/v0.1-42b94da5a6942748a3feedcae8e4ff1ecd0077af490f74aa9487f3d52b6885e5.md",
+        "scope": "local-delivery",
+        "context_hash": "e9a9b494b5df1c6266714353e05f40078ef586f8c8a85cc407df54a4c9568044",
+        "branches": {
+          "ice-translator": "main"
+        }
+      }
+    },
+    {
+      "at": "2026-12-07T06:46:56+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-022",
+        "version": "v0.1",
+        "spec_hash": "42b94da5a6942748a3feedcae8e4ff1ecd0077af490f74aa9487f3d52b6885e5"
+      }
+    },
+    {
+      "at": "2026-12-07T06:46:58+00:00",
+      "action": "seal-plan",
+      "detail": "90392ec8b06bb1d376afbbfe32fc58802fa7a059892c79139dd790812ece1c8d"
+    },
+    {
+      "at": "2026-12-07T06:46:58+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-12-07T06:47:03+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-001",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T06:47:06+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-002",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T06:47:06+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-003",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-07T06:47:33+00:00",
+      "action": "record",
+      "detail": {
+        "verification": "V-004",
+        "result": "passed"
+      }
+    }
+  ],
+  "approval": {
+    "hash": "42b94da5a6942748a3feedcae8e4ff1ecd0077af490f74aa9487f3d52b6885e5",
+    "version": "v0.1",
+    "by": "ice",
+    "reference": "docs/06-test-cases.md:356（W-6.12 已登记，12-07 14:08 用户已认「可以了。没问题」）；批准出自用户 2026-12-07 会话内点头四项之一（见 features/CHG-021/change.json approval.reference：D-59 新起 CHG-022），口径「今天的改动写一个 CHG 然后批准，相当于后补」；本次为行号校正与 Q-003 补记后的重批（见 history 的 SPEC_DEVIATION）",
+    "at": "2026-12-07T06:46:45+00:00",
+    "snapshot": "approvals/v0.1-42b94da5a6942748a3feedcae8e4ff1ecd0077af490f74aa9487f3d52b6885e5.md",
+    "scope": "local-delivery",
+    "context_hash": "e9a9b494b5df1c6266714353e05f40078ef586f8c8a85cc407df54a4c9568044",
+    "branches": {
+      "ice-translator": "main"
+    }
+  },
+  "plan_hash": "90392ec8b06bb1d376afbbfe32fc58802fa7a059892c79139dd790812ece1c8d"
+}

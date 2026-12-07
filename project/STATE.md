@@ -21,4 +21,5 @@
 | [CHG-018](../features/CHG-018/spec.md) | v0.1 | IMPLEMENTING | 遮罩文字标注支持多行：回车换行、失焦落字，落墨按行排版 |
 | [CHG-019](../features/CHG-019/spec.md) | v0.1 | IMPLEMENTING | 截图冻结帧改进程内 ScreenCaptureKit 一次性抓屏（现路 320ms/两屏 → 探针 30ms/屏），并去掉临时 PNG 落盘 |
 | [CHG-020](../features/CHG-020/spec.md) | v0.2 | IMPLEMENTING | macOS 应用外壳：最小 .app 打包 |
-| [CHG-021](../features/CHG-021/spec.md) | v0.1 | DESIGNED | 遮罩抬到系统菜单弹层之上、屏顶探出一截，一轮只留一个选框（改口 CHG-010 REQ-101/102） |
+| [CHG-021](../features/CHG-021/spec.md) | v0.2 | IMPLEMENTING | 遮罩抬到系统菜单弹层之上、屏顶探出一截，一轮只留一个选框（改口 CHG-010 REQ-101/102） |
+| [CHG-022](../features/CHG-022/spec.md) | v0.1 | IMPLEMENTING | 截图遮罩·单击判据合一（修 D-59：在识别窗里框选不再交出整扇窗） |

@@ -1,0 +1,264 @@
+{
+  "events": [
+    {
+      "at": "2026-12-07T06:42:19+00:00",
+      "verification": "V-001",
+      "requirements": [
+        "REQ-301",
+        "REQ-302",
+        "REQ-303"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "0a67c2f2e1d12960ffc774e5e594cc85b35d6f29",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-022",
+        "version": "v0.1",
+        "spec_hash": "93a769d7b4df6ac650a16be42c25500134a2225c2b21274b45b27679383f50da"
+      },
+      "plan_hash": "7d7fc198d66ba8f673a659f7eba2da828f698e08b8456edfc862c05fe69d8ffc",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"cargo test -p ice-app --bins system::selection::tests::a_deliberate_box_drag_is_never_taken_as_the_whole_window -- --exact\"] exit=0",
+      "artifact": "evidence/0001-V-001.txt",
+      "artifact_hash": "9c846cb8153760239753ded35506b6653f4eeb86900fc9d68403634974c6e144"
+    },
+    {
+      "at": "2026-12-07T06:42:19+00:00",
+      "verification": "V-002",
+      "requirements": [
+        "REQ-301",
+        "REQ-304"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "0a67c2f2e1d12960ffc774e5e594cc85b35d6f29",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-022",
+        "version": "v0.1",
+        "spec_hash": "93a769d7b4df6ac650a16be42c25500134a2225c2b21274b45b27679383f50da"
+      },
+      "plan_hash": "7d7fc198d66ba8f673a659f7eba2da828f698e08b8456edfc862c05fe69d8ffc",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"cargo test -p ice-app --bins system::selection::tests::the_window_take_asks_the_shared_click_criterion_at_release -- --exact\"] exit=0",
+      "artifact": "evidence/0002-V-002.txt",
+      "artifact_hash": "9dcc9ecdb0f5158e25a6123c023a2eaf7548d7ad4d10b598aa45a12e1154e12d"
+    },
+    {
+      "at": "2026-12-07T06:42:20+00:00",
+      "verification": "V-003",
+      "requirements": [
+        "REQ-304"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "0a67c2f2e1d12960ffc774e5e594cc85b35d6f29",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-022",
+        "version": "v0.1",
+        "spec_hash": "93a769d7b4df6ac650a16be42c25500134a2225c2b21274b45b27679383f50da"
+      },
+      "plan_hash": "7d7fc198d66ba8f673a659f7eba2da828f698e08b8456edfc862c05fe69d8ffc",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"! grep -Rn 'held < 0.5' crates/ice-app/src | grep -v 'body.contains' && echo 单击判据已合一\"] exit=0",
+      "artifact": "evidence/0003-V-003.txt",
+      "artifact_hash": "b0f8bb670ad8769bcbfe971822e184971718e9cccff2672c94e54d95d8a52284"
+    },
+    {
+      "at": "2026-12-07T06:43:28+00:00",
+      "verification": "V-001",
+      "requirements": [
+        "REQ-301",
+        "REQ-302",
+        "REQ-303"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "0a67c2f2e1d12960ffc774e5e594cc85b35d6f29",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-022",
+        "version": "v0.1",
+        "spec_hash": "80fd90a68ae6d7d9439ce5eb7ed29ae127d35062af1f615dca82b49e5fe100bd"
+      },
+      "plan_hash": "96e2146e0fbdfaffe4231410988c12fc51ac12da2962180d325afe8428f02622",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"cargo test -p ice-app --bins system::selection::tests::a_deliberate_box_drag_is_never_taken_as_the_whole_window -- --exact\"] exit=0",
+      "artifact": "evidence/0004-V-001.txt",
+      "artifact_hash": "af0bd19a7f0d84c92b8f79c19fa9844394a82907c45bc6b1c84a814998109582"
+    },
+    {
+      "at": "2026-12-07T06:43:29+00:00",
+      "verification": "V-002",
+      "requirements": [
+        "REQ-301",
+        "REQ-304"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "0a67c2f2e1d12960ffc774e5e594cc85b35d6f29",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-022",
+        "version": "v0.1",
+        "spec_hash": "80fd90a68ae6d7d9439ce5eb7ed29ae127d35062af1f615dca82b49e5fe100bd"
+      },
+      "plan_hash": "96e2146e0fbdfaffe4231410988c12fc51ac12da2962180d325afe8428f02622",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"cargo test -p ice-app --bins system::selection::tests::the_window_take_asks_the_shared_click_criterion_at_release -- --exact\"] exit=0",
+      "artifact": "evidence/0005-V-002.txt",
+      "artifact_hash": "9dcc9ecdb0f5158e25a6123c023a2eaf7548d7ad4d10b598aa45a12e1154e12d"
+    },
+    {
+      "at": "2026-12-07T06:43:29+00:00",
+      "verification": "V-003",
+      "requirements": [
+        "REQ-304"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "0a67c2f2e1d12960ffc774e5e594cc85b35d6f29",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-022",
+        "version": "v0.1",
+        "spec_hash": "80fd90a68ae6d7d9439ce5eb7ed29ae127d35062af1f615dca82b49e5fe100bd"
+      },
+      "plan_hash": "96e2146e0fbdfaffe4231410988c12fc51ac12da2962180d325afe8428f02622",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"! grep -Rn 'held < 0.5' crates/ice-app/src | grep -v 'body.contains' && echo 单击判据已合一\"] exit=0",
+      "artifact": "evidence/0006-V-003.txt",
+      "artifact_hash": "b0f8bb670ad8769bcbfe971822e184971718e9cccff2672c94e54d95d8a52284"
+    },
+    {
+      "at": "2026-12-07T06:47:03+00:00",
+      "verification": "V-001",
+      "requirements": [
+        "REQ-301",
+        "REQ-302",
+        "REQ-303"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "0a67c2f2e1d12960ffc774e5e594cc85b35d6f29",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-022",
+        "version": "v0.1",
+        "spec_hash": "42b94da5a6942748a3feedcae8e4ff1ecd0077af490f74aa9487f3d52b6885e5"
+      },
+      "plan_hash": "90392ec8b06bb1d376afbbfe32fc58802fa7a059892c79139dd790812ece1c8d",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"cargo test -p ice-app --bins system::selection::tests::a_deliberate_box_drag_is_never_taken_as_the_whole_window -- --exact\"] exit=0",
+      "artifact": "evidence/0007-V-001.txt",
+      "artifact_hash": "96915ca307a5da699224708e32a10aa5c762e78d10f97fce6e905e1b63e79675"
+    },
+    {
+      "at": "2026-12-07T06:47:06+00:00",
+      "verification": "V-002",
+      "requirements": [
+        "REQ-301",
+        "REQ-304"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "0a67c2f2e1d12960ffc774e5e594cc85b35d6f29",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-022",
+        "version": "v0.1",
+        "spec_hash": "42b94da5a6942748a3feedcae8e4ff1ecd0077af490f74aa9487f3d52b6885e5"
+      },
+      "plan_hash": "90392ec8b06bb1d376afbbfe32fc58802fa7a059892c79139dd790812ece1c8d",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"cargo test -p ice-app --bins system::selection::tests::the_window_take_asks_the_shared_click_criterion_at_release -- --exact\"] exit=0",
+      "artifact": "evidence/0008-V-002.txt",
+      "artifact_hash": "9dcc9ecdb0f5158e25a6123c023a2eaf7548d7ad4d10b598aa45a12e1154e12d"
+    },
+    {
+      "at": "2026-12-07T06:47:06+00:00",
+      "verification": "V-003",
+      "requirements": [
+        "REQ-304"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "0a67c2f2e1d12960ffc774e5e594cc85b35d6f29",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-022",
+        "version": "v0.1",
+        "spec_hash": "42b94da5a6942748a3feedcae8e4ff1ecd0077af490f74aa9487f3d52b6885e5"
+      },
+      "plan_hash": "90392ec8b06bb1d376afbbfe32fc58802fa7a059892c79139dd790812ece1c8d",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"! grep -Rn 'held < 0.5' crates/ice-app/src | grep -v 'body.contains' && echo 单击判据已合一\"] exit=0",
+      "artifact": "evidence/0009-V-003.txt",
+      "artifact_hash": "b0f8bb670ad8769bcbfe971822e184971718e9cccff2672c94e54d95d8a52284"
+    },
+    {
+      "at": "2026-12-07T06:47:33+00:00",
+      "verification": "V-004",
+      "requirements": [
+        "REQ-302",
+        "REQ-303"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "0a67c2f2e1d12960ffc774e5e594cc85b35d6f29",
+        "tree_hash": "e7e690a4c1970393130d4f94229375a9d7cad20bd2795cb36e77b5d48d5b44b2",
+        "dirty": true
+      },
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "baseline": {
+        "change": "CHG-022",
+        "version": "v0.1",
+        "spec_hash": "42b94da5a6942748a3feedcae8e4ff1ecd0077af490f74aa9487f3d52b6885e5"
+      },
+      "plan_hash": "90392ec8b06bb1d376afbbfe32fc58802fa7a059892c79139dd790812ece1c8d",
+      "result": "passed",
+      "summary": "真机 W-6.12 三格（本机 12-07 14:07–14:08，/tmp/ice-1207j.log）：啪一下 0.013／0.117 秒、块 0 点仍整扇窗直选；利落拖出 0.594～1.022 秒、块 710.9～1277.5 点五笔全部判成框选、交出的是拖出的那块。用户 14:08 逐字认「可以了。没问题」，已登记在 docs/06-test-cases.md:356。边界：缺陷时代 0.384 秒那一格本轮未复现，由无头判据 selection.rs:6978 与接线核查锁住，不写成用户复现过",
+      "artifact": "evidence/0010-V-004.txt",
+      "artifact_hash": "0f72da121469980e6c787d56864e7d988b29c9ec3e3a0a966a2920b789192aef"
+    }
+  ]
+}
