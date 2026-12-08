@@ -47,6 +47,10 @@ SECRETS = {
     # "某截图工具 / 同类工具"。
     'tool-invocation': re.compile(r'(?i)\botool\s+-'),
 }
+# 第三方许可原文必须逐字保留（发布义务），上游文本里偶见的联系邮箱/电话不是本仓泄漏：
+# 豁免只给这一份生成文件、只给联系方式类两条规则；机密类形状与词表规则照查。
+VERBATIM_EXEMPT = {'THIRD_PARTY_NOTICES.md': ('email', 'phone-cn')}
+
 GATE_FILE = 'codebase/gate-words.json'
 GATE_RULES = ('third-party-brand', 'reverse-engineering')
 GATE_SALT = b'ice-gate:'
@@ -392,10 +396,11 @@ def match_words(line, index):
 
 
 def text_findings(rel, content, index):
+    exempt = VERBATIM_EXEMPT.get(rel, ())
     findings = []
     for n, line in enumerate(content.splitlines(), 1):
         for name, regex in SECRETS.items():
-            if regex.search(line):
+            if name not in exempt and regex.search(line):
                 # Only location/rule; never print the sensitive value.
                 findings.append(f'{rel}:{n}: {name}')
         for name in match_words(line, index):
@@ -476,6 +481,40 @@ def scan(root, notes=None):
     return findings
 
 
+def history_findings(root, index):
+    """全历史只查词表两类规则：当前文件靠 scan()，中间版本与提交说明靠这里。
+
+    形状规则不跑——旧版门禁源码里的规则字面量是历史事实，不是泄漏。
+    """
+    findings = []
+    paths = {}
+    for line in git(root, 'rev-list', '--objects', '--all').decode('utf-8', 'replace').splitlines():
+        sha, _, path = line.partition(' ')
+        paths.setdefault(sha, path)
+    proc = subprocess.Popen(['git', '-C', str(root), 'cat-file', '--batch'], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    for sha, path in paths.items():
+        proc.stdin.write(sha.encode() + b'\n')
+        proc.stdin.flush()
+        head = proc.stdout.readline().split()
+        data = proc.stdout.read(int(head[2]))
+        proc.stdout.read(1)
+        if head[1] == b'commit':
+            rel, lines = f'提交 {sha[:7]}', data.partition(b'\n\n')[2].decode('utf-8', 'replace').splitlines()
+        elif head[1] == b'blob':
+            content = decode_text(data)
+            if content is None:
+                continue
+            rel, lines = path or sha[:7], content.splitlines()
+        else:
+            continue
+        for n, line in enumerate(lines, 1):
+            for name in match_words(line, index):
+                findings.append(f'{rel}:{n}: {name}')
+    proc.stdin.close()
+    proc.wait()
+    return findings
+
+
 def gate_pass(root):
     """每条写路径共用同一个门禁入口：扫一次，阻断项原文交给 require。"""
     findings = scan(root)
@@ -548,6 +587,12 @@ def execute(root, a):
             print('二进制待人工核对：' + note)
         require(not findings, '\n'.join(findings))
         print('敏感信息基线扫描通过（不能替代完整 DLP/Gitleaks）')
+        return
+    if a.cmd == 'scan-history':
+        index, findings = gate_index(root)
+        findings += history_findings(root, index)
+        require(not findings, '\n'.join(findings))
+        print('全历史词扫描通过（全部本地引用可达的 blob 与提交说明，只查词表两类规则）')
         return
     if a.cmd == 'gate':
         require(a.rule in GATE_RULES, 'gate 规则只能是 ' + ' / '.join(GATE_RULES))
@@ -784,7 +829,7 @@ def parser():
     for cmd in ('status', 'hash', 'plan-stamp', 'seal-plan', 'refresh'):
         c = sub.add_parser(cmd); c.add_argument('id')
     c = sub.add_parser('validate'); c.add_argument('id', nargs='?'); c.add_argument('--offline', action='store_true', help='仅查存档，不校验本机业务源码；适用于 CI 和迁移')
-    sub.add_parser('scan'); sub.add_parser('index')
+    sub.add_parser('scan'); sub.add_parser('scan-history'); sub.add_parser('index')
     c = sub.add_parser('gate'); c.add_argument('action', choices=['list', 'add', 'drop']); c.add_argument('rule', nargs='?'); c.add_argument('term', nargs='?')
     for cmd in ('approve', 'accept'):
         c = sub.add_parser(cmd); c.add_argument('id'); c.add_argument('--hash', required=True); c.add_argument('--by', required=True); c.add_argument('--reference', required=True)
@@ -806,7 +851,7 @@ def main(argv=None):
             print('工作区已初始化')
             return 0
         root = root_for(a.root)
-        if a.cmd in ('status', 'hash', 'validate', 'scan'):
+        if a.cmd in ('status', 'hash', 'validate', 'scan', 'scan-history'):
             return execute(root, a) or 0
         with locked(root):
             return execute(root, a) or 0

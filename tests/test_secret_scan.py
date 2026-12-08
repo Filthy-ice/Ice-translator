@@ -5,6 +5,7 @@
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -201,6 +202,18 @@ class Shapes(Workspace):
         self.assertEqual(sdd.text_findings('a.rs', redacted, {}), [])
         self.assertEqual(sdd.text_findings('a.rs', template, {}), [])
 
+    def test_verbatim_exemption_is_path_and_rule_scoped(self):
+        # 邮箱与手机号字面量一律运行时拼接：测试文件自己不得携带真实形状
+        mail = 'mail' + '@x.io'
+        phone = '13' + '800138000'
+        key_head = '"-----BEGIN OPENSSH ' + 'PRIVATE KEY-----"'
+        index, _ = sdd.gate_index(self.root)
+        self.assertEqual(sdd.text_findings('THIRD_PARTY_NOTICES.md', mail, index), [])
+        self.assertEqual(sdd.text_findings('THIRD_PARTY_NOTICES.md', phone, index), [])
+        self.assertEqual(sdd.text_findings('docs/x.md', mail, index), ['docs/x.md:1: email'])
+        self.assertEqual(sdd.text_findings('THIRD_PARTY_NOTICES.md', key_head, index),
+                         ['THIRD_PARTY_NOTICES.md:1: private-key'])
+
 
 class Binary(Workspace):
     def test_private_key_bytes_block(self):
@@ -263,6 +276,36 @@ class StagedHook(Workspace):
         scanned = {f for f in sdd.scan(self.root) if f.startswith('crates/both.rs')}
         self.assertTrue(staged)
         self.assertEqual(staged, scanned)
+
+    def test_history_reports_word_removed_later(self):
+        content = f'{LATIN}\n' + '-----BEGIN OPENSSH ' + 'PRIVATE KEY-----\n'
+        self.put('docs/old.md', content)
+        self.git('add', 'docs/old.md')
+        self.git('commit', '-qm', 'add old note')
+        self.put('docs/old.md', 'neutral text\n')
+        self.git('add', 'docs/old.md')
+        self.git('commit', '-qm', 'neutralize old note')
+        self.assertEqual(sdd.scan(self.root), [])
+        index, problems = sdd.gate_index(self.root)
+        self.assertEqual(problems, [])
+        hits = sdd.history_findings(self.root, index)
+        matched = [h for h in hits if h.startswith('docs/old.md') and h.endswith(': third-party-brand')]
+        self.assertEqual(len(matched), 1, hits)
+        self.assertFalse(any('private-key' in h for h in hits), hits)
+
+    def test_history_reports_commit_message(self):
+        self.put('docs/note.md', 'clean\n')
+        self.git('add', 'docs/note.md')
+        self.git('commit', '-qm', f'refer {LATIN} here')
+        index, problems = sdd.gate_index(self.root)
+        self.assertEqual(problems, [])
+        hits = sdd.history_findings(self.root, index)
+        self.assertTrue(any(re.fullmatch(r'提交 [0-9a-f]{7}:1: third-party-brand', h) for h in hits), hits)
+
+    def test_history_clean_is_empty(self):
+        index, problems = sdd.gate_index(self.root)
+        self.assertEqual(problems, [])
+        self.assertEqual(sdd.history_findings(self.root, index), [])
 
 
 if __name__ == '__main__':

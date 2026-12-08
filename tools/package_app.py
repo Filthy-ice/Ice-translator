@@ -23,6 +23,7 @@ APP_NAME = "IceTranslator"
 EXECUTABLE = "ice-translator"
 # 和 tools/setup_local_signing.sh 里的 CERT_NAME 是同一个字符串的两处写法，改一边要改两边。
 SIGN_IDENTITY = "IceTranslator Local Code Signing"
+NOTICE_FILE = "THIRD_PARTY_NOTICES.md"
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -85,6 +86,17 @@ def designated_requirement(bundle: Path) -> str:
     sys.exit(f"读不到 designated requirement：{(out.stdout + out.stderr).strip()}")
 
 
+def copy_notices(bundle: Path) -> Path:
+    """把第三方许可清单装进壳里。必须在签名之前调用——签完再放文件等于白签。"""
+    source = ROOT / NOTICE_FILE
+    if not source.is_file():
+        sys.exit(f"{source} 不存在——先 python3 tools/third_party_notices.py 生成")
+    target = bundle / "Contents" / "Resources" / NOTICE_FILE
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, target)
+    return target
+
+
 def package(binary: Path, out_dir: Path) -> tuple[str, str]:
     version = cargo_version()
     bundle = out_dir / f"{APP_NAME}.app"
@@ -98,6 +110,7 @@ def package(binary: Path, out_dir: Path) -> tuple[str, str]:
     with open(bundle / "Contents" / "Info.plist", "wb") as handle:
         plistlib.dump(build_plist(version), handle)
 
+    notice = copy_notices(bundle)
     identity = signing_identity()
     cmd = ["codesign", "--force", "--sign", identity, "--identifier", BUNDLE_ID]
     if identity != "-":
@@ -111,11 +124,11 @@ def package(binary: Path, out_dir: Path) -> tuple[str, str]:
         # 而"这二进制签不了"恰恰是要当场看到的那一行。
         sys.exit(f"codesign 失败（退出码 {signed.returncode}）："
                  f"{(signed.stdout + signed.stderr).strip()}")
-    verify(bundle, version, identity)
+    verify(bundle, version, identity, notice)
     return version, identity
 
 
-def verify(bundle: Path, version: str, identity: str) -> None:
+def verify(bundle: Path, version: str, identity: str, notice: Path) -> None:
     """自己回读产物：版本号与身份对不上就当场失败，不留到用户那边才发现。"""
     detail = subprocess.run(["codesign", "-dv", str(bundle)], capture_output=True, text=True)
     signed_as = dict(
@@ -127,6 +140,8 @@ def verify(bundle: Path, version: str, identity: str) -> None:
         plist = plistlib.load(handle)
     if plist["CFBundleShortVersionString"] != version:
         sys.exit("Info.plist 的版本与 Cargo.toml 对不上")
+    if notice.read_bytes() != (ROOT / NOTICE_FILE).read_bytes():
+        sys.exit("壳里的第三方许可清单与仓内不一致")
     requirement = designated_requirement(bundle)
     if identity != "-" and "certificate leaf" not in requirement:
         sys.exit(
@@ -143,6 +158,7 @@ def main() -> None:
     bundle = args.out / (APP_NAME + ".app")
     version, identity = package(args.bin, args.out)
     print(f"{bundle}  CFBundleShortVersionString={version}  CFBundleVersion=1")
+    print(f"随包附带：{bundle}/Contents/Resources/{NOTICE_FILE}")
     print(f"签名身份：{identity if identity != '-' else 'adhoc（没有可锚的证书）'}")
     print(f"系统认的那条要求：{designated_requirement(bundle)}")
     print("起它：open 它，别放 /tmp（那里 LaunchServices 反查不到地址，权限面板列不出这一行）")

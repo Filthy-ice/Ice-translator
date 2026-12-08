@@ -132,3 +132,8 @@ Incident 使用 templates/incident.md 在 incidents/INC-ID/ 保存时间线、�
 提交钩子 `tools/check_staged.py` 与 `scan` 共用同一范围口径与同一匹配函数：暂存区里每一个新增/修改/重命名的文件都过，不再只挑台账目录。
 这是基线规则，不是完整 DLP；真实工单 ID、自定义内部域名、分段或未知格式凭据仍需业务侧检查，可用 Gitleaks/DLP 增强。不要把真实账号、内部链接、凭证或未经脱敏的原始日志放入 Git。
 提交/PR 写 CHANGE-ID@version + Spec SHA-256；代码仓库照各自习惯提交，SDD 工程单独提交。工具不自动提交/推送/部署，也不改业务仓库的指令或配置。
+
+## 第三方许可清单与全历史词扫描
+
+`THIRD_PARTY_NOTICES.md` 是生成物：`python3 tools/third_party_notices.py` 按 `Cargo.lock` 重生成（macOS 两个目标的发布构建会编译到的第三方 crate，含构建期依赖），`python3 tools/third_party_notices.py --check` 重生成后与仓内文件逐字节比对，依赖变了清单没跟上即红；`tools/package_app.py` 在签名前把它带进 `.app/Contents/Resources/` 并回读核对。清单里的上游许可原文逐字保留，门禁只对这一个文件豁免邮箱与手机号两条联系方式规则（`tools/sdd.py` 的 `VERBATIM_EXEMPT`），机密类形状与词表规则照查。
+`./sdd scan-history` 只读地把全部本地引用可达的 blob 与提交说明过一遍词表两类规则：当前文件靠 `./sdd scan`，中间版本与提交说明靠它；形状规则不跑（旧版门禁源码里的规则字面量是历史事实）。改过历史或推送前跑一次。
