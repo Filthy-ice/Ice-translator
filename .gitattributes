@@ -8,3 +8,6 @@
 # 原始命令输出保留行尾空白，避免为了格式检查改写已封存的证据附件。
 /features/**/evidence/*.txt -whitespace
 /quick/**/evidence/*.txt -whitespace
+
+# 第三方许可清单里是上游许可原文，按原始行尾入库；它参与 --check 的逐字节比对
+/THIRD_PARTY_NOTICES.md -text
