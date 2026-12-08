@@ -1,12 +1,12 @@
 Change: CHG-023
-Version: v0.1
-Spec-Hash: a82eda83c189cf2e217f8cde08aa3ceb5fc210bb761da891b4095ecc6921fc8d
+Version: v0.3
+Spec-Hash: 65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee
 
 # CHG-023 · Design
 
 ## 实现方案
 
-仓库 `ice-translator`，分支 `main`（按 `codebase/repositories.json` 登记）。本包只动**门禁工具、一份新增词表、两处测试夹具、一段文档**，不碰任何生产行为。包尚未批准，故本节写函数/文件名而不写行号——行号以本包落地提交（待批队列新笔）为准，`tasks.json` 的 `code_refs` 指到文件。
+仓库 `ice-translator`，分支 `main`（按 `codebase/repositories.json` 登记）。本包只动**门禁工具、一份新增词表、两处测试夹具、文档、一份许可清单生成器与随包附带**，不碰任何生产行为。包尚未批准，故本节写函数/文件名而不写行号——行号以本包落地提交（待批队列新笔）为准，`tasks.json` 的 `code_refs` 指到文件。
 
 命门有两处，都不是"加个循环"：
 
@@ -34,8 +34,13 @@ Spec-Hash: a82eda83c189cf2e217f8cde08aa3ceb5fc210bb761da891b4095ecc6921fc8d
 | `crates/ice-providers/src/protect.rs` 的 `identity_roundtrip_keeps_every_byte` | 夹具里的邮箱域名换成保留域 `example.com` | 该测试验"逐字节还原"，邮箱域名不参与断言；`example.com` 是邮箱规则白名单内的保留域 |
 | `tests/test_secret_scan.py`（新增） | 门禁机制回归（`tests/` 是本仓 Python 测试目录，与 `tests/test_workflow.py` 并列） | 门禁的回归必须独立于真实词表内容，否则改词表等于改测试 |
 | `docs/workflow.md` 的敏感信息段 | 改写为实况：范围（工作区可见文件＋暂存区，含 `crates/` 与 `tools/`）、二进制口径、词表摘要化与 `./sdd gate` 入口、空表必拦、`otool` 带参数这类形状判据仍在代码里 | 旧句"检查 project、codebase、features… 的文本"是当前唯一的范围说明，留着就是假安心 |
+| `tools/third_party_notices.py`（新增） | 按 `Cargo.lock` 生成／校验 `THIRD_PARTY_NOTICES.md`（范围、去重、退出码见 REQ-407） | 清单是发布义务：必须可复现、防漂移，不靠手抄 |
+| `THIRD_PARTY_NOTICES.md`（新增，生成物） | 表头说明＋crate 表＋许可全文 | 随仓入库，发布包从这里取 |
+| `tools/sdd.py` 的 `VERBATIM_EXEMPT` 与 `history_findings()`／`scan-history` | 见 REQ-407、REQ-408 | 豁免与历史扫描都只有一个出处，`scan()` 与钩子共用 |
+| `tools/package_app.py` 的 `copy_notices()` | 签名前把清单复制进 `.app/Contents/Resources/`，`verify()` 回读比对 | 签完再放文件等于白签 |
+| `tests/test_third_party_notices.py`（新增） | 清单完整性、随包附带、豁免边界 | 与 `tests/test_secret_scan.py` 并列 |
 
-**关键约束**：形状类规则只收紧不放宽（占位符豁免限定在明确前缀，绝不用"删掉整条规则"消误报）；测试与台账一律用**合成词**；不改 `crates/` 的生产代码路径；不 push、不改历史、不自批 accept。
+**关键约束**：形状类规则只收紧不放宽（占位符豁免限定在明确前缀，绝不用"删掉整条规则"消误报）；测试与台账一律用**合成词**；不改 `crates/` 的生产代码路径；不 push、不自批 accept；历史重写只按用户单独裁定在仓库外完成（已于 2026-12-08 执行）。
 
 ## REQ-401 实现与验证
 
@@ -75,11 +80,27 @@ Spec-Hash: a82eda83c189cf2e217f8cde08aa3ceb5fc210bb761da891b4095ecc6921fc8d
 
 验证：V-005（业务确认：用户核对改造后的门禁实况是否满足"所有提交的文件都要检查"，并给 Q-001（历史里未推笔的旧明文）与是否另起 NOTICE 包定方向）。
 
+## REQ-407 实现与验证
+
+`tools/third_party_notices.py`：两次 `cargo metadata --format-version 1 --locked --offline --filter-platform <aarch64-apple-darwin | x86_64-apple-darwin>` 取并集；工作区成员＝`source` 为空的包；沿 `resolve.nodes[].deps` 中 `dep_kinds` 不含 `dev` 的边求可达闭包（拿不到 `resolve` 时退化为"锁文件里所有非成员包"，宁多勿漏）。每个 crate 取 `license`、`repository`、`manifest_path` 所在目录及一层子目录下的许可文件（名字里带 `licen[cs]e`、`copying`、`copyright`、`notice`、`unlicense`、`patents`、`ofl`、`ufl` 字样的非代码文件，名字本身叫 `licenses` 一类的子目录整个都算，外加 `license_file` 指向的文件）；上游源码包里没放许可文件的组件只列其声明的许可标识，生成器把"只有声明、全表没有任何组件附全文"的许可标识打到输出与表头里，供人工补；文本按归一化后的内容摘要去重，依次编号为 `L1…Ln`，每份全文放在一个围栏代码块里（围栏长度取"全文里最长反引号串＋1，至少 4"）。非 UTF-8 的许可文件按 Latin-1 无损转码后收录。输出固定表头说明（生成物、勿手改、重生成命令、范围口径含构建期依赖），表格按 crate 名排序。`--check` 重生成到内存与仓内文件逐字节比对。退出码：0 通过；1 清单与锁文件不一致；2 有 crate 既无许可标识又无许可文件。
+
+`tools/sdd.py` 加一张按路径的豁免表 `VERBATIM_EXEMPT = {'THIRD_PARTY_NOTICES.md': ('email', 'phone-cn')}`，`text_findings` 对命中的路径跳过这两条规则——`scan()` 与提交钩子共用这个出口，所以两条路一致。豁免只有这一行常量，不许在别处再开按位置的口子。
+
+`tools/package_app.py` 加 `copy_notices(bundle)`：源文件缺失即退出并提示重生成命令；复制到 `Contents/Resources/THIRD_PARTY_NOTICES.md`；`package()` 在写完 `Info.plist` 之后、`codesign` 之前调用；`verify()` 回读比对。
+
+验证：V-006（`--check` 通过，证明清单与锁文件一致、无缺许可信息的 crate）；V-007（表格含内置字体 crate `epaint_default_fonts` 且指向存在的全文锚点——它随二进制分发、负有附文本义务；根证书 crate 不在 macOS 发布图内、不在清单里；每个 crate 行许可标识非空、随包复制逐字节相同、缺源文件非零退出、复制先于签名）；V-001 新增豁免用例（同一行联系方式写在清单文件里不报、写在别的文件里照报；清单文件里出现私钥头照报）。
+
+## REQ-408 实现与验证
+
+`tools/sdd.py` 加 `history_findings(root, index)`：`git rev-list --objects --all` 给出对象与路径（提交说明另按 `git log --format=%H%x00%B%x00%x02 --all` 取），blob 用 `cat-file --batch` 逐个取字节，过 `decode_text` 的才跑 `match_words`；提交说明按行跑同一函数。CLI 加只读子命令 `scan-history`（与 `scan` 同列，不进写锁），打印命中清单并 `require(not findings)`。性能口径：本仓 335 笔提交、约 2081 个 blob，全量一遍应在数秒内完成；超过 30 秒即停下报告耗时。
+
+验证：V-008（本仓全历史零命中）；V-001 新增用例（临时 git 仓里先把一个合成词写进文件提交、再在下一笔删掉——`scan()` 为空而 `history_findings` 必须报出该路径；提交说明里写合成词也要报；干净历史返回空）。
+
 ## 影响与回滚
 
-涉及文件：`tools/sdd.py`、`tools/check_staged.py`、`tests/test_secret_scan.py`（新增）、`codebase/gate-words.json`（新增）、`crates/ice-core/src/config.rs`（一处测试夹具、两处同串）、`crates/ice-providers/src/protect.rs`（一处测试夹具）、`docs/workflow.md`，以及台账 `features/CHG-023/`。
+涉及文件：`tools/sdd.py`、`tools/check_staged.py`、`tests/test_secret_scan.py`（新增）、`codebase/gate-words.json`（新增）、`crates/ice-core/src/config.rs`（一处测试夹具、两处同串）、`crates/ice-providers/src/protect.rs`（一处测试夹具）、`docs/workflow.md`，以及 `tests/test_third_party_notices.py`（新增）、`tools/third_party_notices.py`（新增）、`THIRD_PARTY_NOTICES.md`（新增，生成物）、`tools/package_app.py`，以及台账 `features/CHG-023/`。
 
-兼容性：无配置项、无数据迁移、无依赖变化；`./sdd` 子命令新增 `gate`，其余不变。**副作用要说清**：改动落在 `tools/` 与 `crates/`，这两处不在指纹排除的台账名单（`LEDGER`）内 ⇒ `tree_hash` 变化 ⇒ CHG-021 的 8 条与 CHG-022 的 4 条已录证据按引擎规则一并过期，须在新基线下重跑 `check`／重 `record`（正是用户 2026-12-07「有必要的话就重新计算然后审批」那一句）。本次一并把 CHG-022 台账里两处已过期的说法（`tasks.json` T-005 与 `traceability.json` V-004 note 里那句"本轮不 record"）改成实况：走 `replan → seal-plan → IMPLEMENTING → 重跑证据`，不改它的 spec 正文、不动批准哈希。
+兼容性：无配置项、无数据迁移、无依赖变化；`./sdd` 子命令新增 `gate`，其余不变。**副作用要说清**：改动落在 `tools/` 与 `crates/`，这两处不在指纹排除的台账名单（`LEDGER`）内 ⇒ `tree_hash` 变化 ⇒ CHG-021 的 8 条与 CHG-022 的 4 条已录证据按引擎规则一并过期，须在新基线下重跑 `check`／重 `record`（正是用户 2026-12-07「有必要的话就重新计算然后审批」那一句）。本次一并把 CHG-022 台账里两处已过期的说法（`tasks.json` T-005 与 `traceability.json` V-004 note 里那句"本轮不 record"）改成实况：走 `replan → seal-plan → IMPLEMENTING → 重跑证据`，不改它的 spec 正文、不动批准哈希。 v0.2 又动了 `tools/`、`tests/` 与根目录清单 ⇒ CHG-021（8 条）与 CHG-022（4 条）证据再过期一次，同样在新基线下重跑重录。
 
 回滚条件：新范围把某个**真实**内容误判成阻断且中性化解决不了（停止条件 1）；或 `./sdd validate` 相对基线明显变慢超过 3 倍（停止条件 3，基线耗时在落地时实测登记）。回滚方法：`git revert` 本包提交即可——形状规则只收紧未放宽、词表是新增文件、夹具只换假字符串，回滚不留半截状态；证据重跑属台账，revert 后 CHG-021/022 回到旧 `tree_hash` 自然自洽。
 

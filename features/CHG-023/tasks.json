@@ -1,8 +1,8 @@
 {
   "baseline": {
     "change": "CHG-023",
-    "version": "v0.1",
-    "spec_hash": "a82eda83c189cf2e217f8cde08aa3ceb5fc210bb761da891b4095ecc6921fc8d"
+    "version": "v0.3",
+    "spec_hash": "65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee"
   },
   "tasks": [
     {
@@ -114,6 +114,71 @@
     {
       "id": "T-009",
       "title": "文档写清实况：docs/workflow.md 的敏感信息段改写为范围＝工作区可见文件＋暂存区（含 crates/ 与 tools/）、二进制字节级口径与提示清单、词表摘要存放与 ./sdd gate 维护入口、空表必拦、形状判据仍在代码里、仍是兜底不是完整 DLP；删除旧的\"只检查 project/codebase/… 目录\"口径句",
+      "requirements": [
+        "REQ-406"
+      ],
+      "repo": "ice-translator",
+      "status": "done",
+      "code_refs": [
+        "docs/workflow.md",
+        "docs/05-dev-guide.md"
+      ]
+    },
+    {
+      "id": "T-010",
+      "title": "许可清单生成器：新增 tools/third_party_notices.py（cargo metadata --locked --offline 两个 macOS 目标取并集、自工作区成员沿非 dev 边求可达闭包、许可文件逐字收录并按内容去重、--check 逐字节比对、缺许可信息非零退出），生成仓库根目录 THIRD_PARTY_NOTICES.md",
+      "requirements": [
+        "REQ-407"
+      ],
+      "repo": "ice-translator",
+      "status": "done",
+      "code_refs": [
+        "tools/third_party_notices.py",
+        "THIRD_PARTY_NOTICES.md"
+      ]
+    },
+    {
+      "id": "T-011",
+      "title": "门禁豁免与历史扫描：tools/sdd.py 加 VERBATIM_EXEMPT（仅 THIRD_PARTY_NOTICES.md 的 email/phone-cn 两条）与 history_findings()，新增只读子命令 ./sdd scan-history（只跑词表两类规则，含提交说明）",
+      "requirements": [
+        "REQ-407",
+        "REQ-408"
+      ],
+      "repo": "ice-translator",
+      "status": "done",
+      "code_refs": [
+        "tools/sdd.py"
+      ]
+    },
+    {
+      "id": "T-012",
+      "title": "随包附带：tools/package_app.py 加 copy_notices()，签名前复制进 Contents/Resources/，verify() 回读逐字节比对",
+      "requirements": [
+        "REQ-407"
+      ],
+      "repo": "ice-translator",
+      "status": "done",
+      "code_refs": [
+        "tools/package_app.py"
+      ]
+    },
+    {
+      "id": "T-013",
+      "title": "回归测试：新增 tests/test_third_party_notices.py（清单完整性、内置字体组件在列并附全文、随包复制、缺文件退出、复制先于签名）；tests/test_secret_scan.py 加历史扫描与豁免边界用例",
+      "requirements": [
+        "REQ-407",
+        "REQ-408"
+      ],
+      "repo": "ice-translator",
+      "status": "done",
+      "code_refs": [
+        "tests/test_third_party_notices.py",
+        "tests/test_secret_scan.py"
+      ]
+    },
+    {
+      "id": "T-014",
+      "title": "文档：docs/workflow.md 增第三方许可清单与 scan-history 一段；docs/05-dev-guide.md 命令清单补两行",
       "requirements": [
         "REQ-406"
       ],

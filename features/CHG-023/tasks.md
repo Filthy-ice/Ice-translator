@@ -1,6 +1,6 @@
 Change: CHG-023
-Version: v0.1
-Spec-Hash: a82eda83c189cf2e217f8cde08aa3ceb5fc210bb761da891b4095ecc6921fc8d
+Version: v0.3
+Spec-Hash: 65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee
 
 # Tasks（由 tasks.json 生成，勿直接修改）
 - [x] T-001 扫描范围扩大到工作区可见文件：tools/sdd.py 新增 scan_targets(root)（git ls-files --cached --others --exclude-standard；非 git 工作区退化 rglob 并排除 .git/target/dist/.DS_Store 与符号链接），scan(root) 改用它并删除 SPEC_DIRS 目录白名单；approve/seal-plan/transition VERIFIED/accept/无参 validate 五条写路径改走同一个 gate_pass(root)，消掉原 require(not scan(root), '\n'.join(scan(root))) 的整仓双扫 | ice-translator | REQ-401
@@ -20,4 +20,14 @@ Spec-Hash: a82eda83c189cf2e217f8cde08aa3ceb5fc210bb761da891b4095ecc6921fc8d
 - [x] T-008 机制回归测试：新增 tests/test_secret_scan.py（临时 git 仓用例：未 add 的 crates/x.rs 令牌必须被抓、被忽略目录不得报、非 git 工作区退化仍覆盖；合成词摘要表五组用例（整词命中、大小写不敏感、邻词与连写不误报、中文合成词嵌长句仍命中、清空表报阻断）；占位符与真实形状对照；二进制私钥头阻断与普通图片只出提示；staged 钩子端到端与 scan 同路径） | ice-translator | REQ-401, REQ-402, REQ-403, REQ-404, REQ-405
   Code/Test: tests/test_secret_scan.py
 - [x] T-009 文档写清实况：docs/workflow.md 的敏感信息段改写为范围＝工作区可见文件＋暂存区（含 crates/ 与 tools/）、二进制字节级口径与提示清单、词表摘要存放与 ./sdd gate 维护入口、空表必拦、形状判据仍在代码里、仍是兜底不是完整 DLP；删除旧的"只检查 project/codebase/… 目录"口径句 | ice-translator | REQ-406
+  Code/Test: docs/workflow.md, docs/05-dev-guide.md
+- [x] T-010 许可清单生成器：新增 tools/third_party_notices.py（cargo metadata --locked --offline 两个 macOS 目标取并集、自工作区成员沿非 dev 边求可达闭包、许可文件逐字收录并按内容去重、--check 逐字节比对、缺许可信息非零退出），生成仓库根目录 THIRD_PARTY_NOTICES.md | ice-translator | REQ-407
+  Code/Test: tools/third_party_notices.py, THIRD_PARTY_NOTICES.md
+- [x] T-011 门禁豁免与历史扫描：tools/sdd.py 加 VERBATIM_EXEMPT（仅 THIRD_PARTY_NOTICES.md 的 email/phone-cn 两条）与 history_findings()，新增只读子命令 ./sdd scan-history（只跑词表两类规则，含提交说明） | ice-translator | REQ-407, REQ-408
+  Code/Test: tools/sdd.py
+- [x] T-012 随包附带：tools/package_app.py 加 copy_notices()，签名前复制进 Contents/Resources/，verify() 回读逐字节比对 | ice-translator | REQ-407
+  Code/Test: tools/package_app.py
+- [x] T-013 回归测试：新增 tests/test_third_party_notices.py（清单完整性、内置字体组件在列并附全文、随包复制、缺文件退出、复制先于签名）；tests/test_secret_scan.py 加历史扫描与豁免边界用例 | ice-translator | REQ-407, REQ-408
+  Code/Test: tests/test_third_party_notices.py, tests/test_secret_scan.py
+- [x] T-014 文档：docs/workflow.md 增第三方许可清单与 scan-history 一段；docs/05-dev-guide.md 命令清单补两行 | ice-translator | REQ-406
   Code/Test: docs/workflow.md, docs/05-dev-guide.md

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "id": "CHG-023",
-  "title": "敏感信息门禁覆盖全仓文件（含 crates/ 与 tools/），拦截词表改摘要存放",
-  "version": "v0.1",
-  "status": "IMPLEMENTING",
+  "title": "敏感信息门禁覆盖全仓文件，拦截词表改摘要存放，补第三方许可清单与全历史词扫描",
+  "version": "v0.3",
+  "status": "VERIFIED",
   "kind": "feature",
   "repos": [
     "ice-translator"
@@ -12,8 +12,8 @@
     {
       "id": "Q-001",
       "blocking": false,
-      "resolution": "本包只保证 HEAD 侧脱明文：词表改摘要后新提交不再含明文。未推笔 92eb483 留下的旧明文在 git 对象里，重写历史（交互式 rebase／压缩）属高危且需用户单独点头，默认不动；推送前若不定夺则整段历史公开时会带出旧版词表",
-      "source": "features/CHG-023/spec.md 未决问题 Q-001；全历史 blob 扫描（/tmp/ip_scan_all.py，2026-12-07）＋git rev-list --objects origin/main 可达性分档"
+      "resolution": "已结（2026-12-08）：用户裁定「所有文件里都不能携带对方整体名称，如果有就所有的都要改掉然后强推」。已推范围（origin/main）与远端 feat/linux-port 本就零命中；未推的 92 笔在仓库外演练两轮、逐笔核对通过后重写（词换占位、最新文件树不变），正常推送即可、无需强推；推送由用户本人执行",
+      "source": "用户 2026-12-08 会话内原话；features/CHG-023/spec.md 事实 9"
     },
     {
       "id": "Q-002",
@@ -24,8 +24,8 @@
     {
       "id": "Q-003",
       "blocking": false,
-      "resolution": "另起一包。egui 内置字体（OFL-1.1＋Ubuntu font licence）与根证书（CDLA-Permissive-2.0）随二进制发布有附文本义务，仓内目前无 NOTICE／第三方许可清单；这属发布物工程，混进门禁包会让\"只动工具\"的边界失效，本包不产出清单",
-      "source": "依赖许可账扫描 2026-12-07；features/CHG-023/spec.md 未决问题 Q-003"
+      "resolution": "已结（2026-12-08）：用户答复「一起做」，第三方许可清单并入本包（REQ-407），随包附带由打包脚本保证",
+      "source": "用户 2026-12-08 会话内原话；features/CHG-023/spec.md REQ-407"
     },
     {
       "id": "Q-004",
@@ -191,20 +191,196 @@
         "verification": "V-004",
         "result": "passed"
       }
+    },
+    {
+      "at": "2026-12-08T04:52:40+00:00",
+      "action": "revise",
+      "detail": "用户 2026-12-08 三条答复：覆盖面确认；未推历史里的旧词按裁定重写；第三方许可清单并入本包"
+    },
+    {
+      "at": "2026-12-08T04:58:23+00:00",
+      "action": "approve",
+      "detail": {
+        "hash": "ebc8c215b2c758f50508bcd77c34005fa5375e29ef80d3ac96624c5bda1512a3",
+        "version": "v0.2",
+        "by": "ice",
+        "reference": "用户 2026-12-08 会话内三条答复「1. 是的」「2. 所有文件里都不能携带对方整体名称，如果有就所有的都要改掉然后强推。」「3. 一起做」；批准口径同 v0.1（当场批、accept 由用户本人签）",
+        "at": "2026-12-08T04:58:23+00:00",
+        "snapshot": "approvals/v0.2-ebc8c215b2c758f50508bcd77c34005fa5375e29ef80d3ac96624c5bda1512a3.md",
+        "scope": "local-delivery",
+        "context_hash": "225d79d4e27cede617ebf913c5a7245f7d55f27270ba345c68ee73fcb9a4ad30",
+        "branches": {
+          "ice-translator": "main"
+        }
+      }
+    },
+    {
+      "at": "2026-12-08T04:58:23+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-023",
+        "version": "v0.2",
+        "spec_hash": "ebc8c215b2c758f50508bcd77c34005fa5375e29ef80d3ac96624c5bda1512a3"
+      }
+    },
+    {
+      "at": "2026-12-08T04:58:25+00:00",
+      "action": "seal-plan",
+      "detail": "4de9a51e53ec5b4c56828b5a6548d05a491596a782bd45363285532e75249705"
+    },
+    {
+      "at": "2026-12-08T04:58:25+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-12-08T05:12:50+00:00",
+      "action": "revise",
+      "detail": "事实核对：根证书组件只在非 macOS 目标被引入、不随发布包分发；许可文件发现规则补字体许可缩写"
+    },
+    {
+      "at": "2026-12-08T05:16:28+00:00",
+      "action": "approve",
+      "detail": {
+        "hash": "65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee",
+        "version": "v0.3",
+        "by": "ice",
+        "reference": "v0.3 只勘误事实 10 并补事实 12（根证书组件不在 macOS 发布图内），行为条款 REQ-401~408 未变；沿用用户 2026-12-08 三条答复「1. 是的」「2. 所有文件里都不能携带对方整体名称，如果有就所有的都要改掉然后强推。」「3. 一起做」；批准口径同前（当场批、accept 由用户本人签）",
+        "at": "2026-12-08T05:16:28+00:00",
+        "snapshot": "approvals/v0.3-65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee.md",
+        "scope": "local-delivery",
+        "context_hash": "225d79d4e27cede617ebf913c5a7245f7d55f27270ba345c68ee73fcb9a4ad30",
+        "branches": {
+          "ice-translator": "main"
+        }
+      }
+    },
+    {
+      "at": "2026-12-08T05:16:32+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-023",
+        "version": "v0.3",
+        "spec_hash": "65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee"
+      }
+    },
+    {
+      "at": "2026-12-08T05:16:34+00:00",
+      "action": "seal-plan",
+      "detail": "30edf45d046203f7afda69651de872bce3863f241bd5594611117a1b92af2b7e"
+    },
+    {
+      "at": "2026-12-08T05:16:34+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-12-08T05:23:18+00:00",
+      "action": "task-done",
+      "detail": "T-010"
+    },
+    {
+      "at": "2026-12-08T05:23:18+00:00",
+      "action": "task-done",
+      "detail": "T-011"
+    },
+    {
+      "at": "2026-12-08T05:23:18+00:00",
+      "action": "task-done",
+      "detail": "T-012"
+    },
+    {
+      "at": "2026-12-08T05:23:18+00:00",
+      "action": "task-done",
+      "detail": "T-013"
+    },
+    {
+      "at": "2026-12-08T05:23:18+00:00",
+      "action": "task-done",
+      "detail": "T-014"
+    },
+    {
+      "at": "2026-12-08T05:23:23+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-001",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-08T05:23:25+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-002",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-08T05:23:25+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-003",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-08T05:23:34+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-004",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-08T05:23:35+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-006",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-08T05:23:36+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-007",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-08T05:23:48+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-008",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-08T05:23:58+00:00",
+      "action": "record",
+      "detail": {
+        "verification": "V-005",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-08T05:25:14+00:00",
+      "action": "transition",
+      "detail": "VERIFIED"
     }
   ],
   "approval": {
-    "hash": "a82eda83c189cf2e217f8cde08aa3ceb5fc210bb761da891b4095ecc6921fc8d",
-    "version": "v0.1",
+    "hash": "65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee",
+    "version": "v0.3",
     "by": "ice",
-    "reference": "用户 2026-12-07 会话内指令「所有的文件都要检查。有必要的话就重新计算然后审批。」与两条强调「我的意思是 扫描范围扩大」；批准口径同 CHG-022（当场批、accept 由用户本人签）",
-    "at": "2026-12-07T10:54:15+00:00",
-    "snapshot": "approvals/v0.1-a82eda83c189cf2e217f8cde08aa3ceb5fc210bb761da891b4095ecc6921fc8d.md",
+    "reference": "v0.3 只勘误事实 10 并补事实 12（根证书组件不在 macOS 发布图内），行为条款 REQ-401~408 未变；沿用用户 2026-12-08 三条答复「1. 是的」「2. 所有文件里都不能携带对方整体名称，如果有就所有的都要改掉然后强推。」「3. 一起做」；批准口径同前（当场批、accept 由用户本人签）",
+    "at": "2026-12-08T05:16:28+00:00",
+    "snapshot": "approvals/v0.3-65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee.md",
     "scope": "local-delivery",
-    "context_hash": "2132f2e0669c05bc45e9f5bdceb977b45c6119607394aa78ae347fc138cfb272",
+    "context_hash": "225d79d4e27cede617ebf913c5a7245f7d55f27270ba345c68ee73fcb9a4ad30",
     "branches": {
       "ice-translator": "main"
     }
   },
-  "plan_hash": "af854e8666dd6b7f6c050c192823d453a5e970d85fd71ea8320802375b8144b2"
+  "plan_hash": "30edf45d046203f7afda69651de872bce3863f241bd5594611117a1b92af2b7e"
 }

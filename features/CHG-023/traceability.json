@@ -1,8 +1,8 @@
 {
   "baseline": {
     "change": "CHG-023",
-    "version": "v0.1",
-    "spec_hash": "a82eda83c189cf2e217f8cde08aa3ceb5fc210bb761da891b4095ecc6921fc8d"
+    "version": "v0.3",
+    "spec_hash": "65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee"
   },
   "design": [
     {
@@ -28,6 +28,14 @@
     {
       "requirement": "REQ-406",
       "section": "## REQ-406 实现与验证"
+    },
+    {
+      "requirement": "REQ-407",
+      "section": "## REQ-407 实现与验证"
+    },
+    {
+      "requirement": "REQ-408",
+      "section": "## REQ-408 实现与验证"
     }
   ],
   "verifications": [
@@ -112,7 +120,55 @@
       "kind": "BUSINESS_CONFIRMED",
       "environment": "business",
       "required": true,
-      "note": "业务确认格（无 command，按引擎规则只能 record）：用户 2026-12-07 要求「所有的文件都要检查」「我的意思是 扫描范围扩大」，需要他本人确认三件事——①扩大后的覆盖面是否就是他说的\"所有文件\"（工作区可见文件＋暂存区，.gitignore 掉的本机数据不在内）；②未推笔 92eb483 在历史里留下的旧明文是否接受现状（Q-001，重写历史属高危，本包不动）；③第三方许可清单 NOTICE 是否另起一包（Q-003）。确认前不 transition VERIFIED、不 accept"
+      "note": "业务确认格（无 command，按引擎规则只能 record）：用户 2026-12-08 逐条答复——①覆盖面「是的」；②「所有文件里都不能携带对方整体名称，如果有就所有的都要改掉然后强推。」（已执行：未推历史在仓库外演练核对后重写，正常推送即可）；③第三方许可清单「一起做」"
+    },
+    {
+      "id": "V-006",
+      "requirements": [
+        "REQ-407"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "python3",
+        "-B",
+        "tools/third_party_notices.py",
+        "--check"
+      ],
+      "note": "清单与锁文件一致的防漂移核对：重生成后与仓内 THIRD_PARTY_NOTICES.md 逐字节比对；有 crate 既无许可标识又无许可文件时同样非零退出；输出里列出只有声明、没有任何组件附全文的许可标识"
+    },
+    {
+      "id": "V-007",
+      "requirements": [
+        "REQ-407"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "python3",
+        "-B",
+        "tests/test_third_party_notices.py"
+      ],
+      "note": "清单完整性与随包附带：表格含 epaint_default_fonts（随二进制分发的内置字体）且指向存在的全文锚点、每个 crate 行许可标识非空；copy_notices 复制后逐字节相同、缺源文件非零退出、package() 里复制先于 codesign"
+    },
+    {
+      "id": "V-008",
+      "requirements": [
+        "REQ-408"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "./sdd",
+        "scan-history"
+      ],
+      "note": "全历史词扫描零命中（2026-12-08 未推历史重写落地后的读数；已推范围与远端 feat/linux-port 分支另有只读扫描确认零命中）"
     }
   ]
 }
