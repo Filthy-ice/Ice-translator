@@ -1,0 +1,45 @@
+# CHG-021 V-007 真机证据 · 走查格 W-6.10（D-54 定案：遮罩压在系统浮层之上＋屏顶探出一截）
+# 用户原话（本机时刻；日志时间戳为 UTC，+8 换算）
+#   11:23 「现在可以了」——同一条消息里报了跨屏两个框（D-58，见 V-008）
+#   前置反馈：「是不出现苹果菜单了，但是有个问题，左上角我拖动，选框也不出来」「试了，只要鼠标贴着屏幕最上面就不行」
+
+## 一、层级读数（本机窗口列表观察器，只读 CGWindowListCopyWindowInfo，不要权限）
+layer=101 pid=16240 owner=IceTranslator name=
+layer=101 pid=18801 owner=IceTranslator name=
+layer=101 pid=3988 owner=IceTranslator name=
+layer=20 pid=8197 owner=程序坞 name=Dock
+layer=25 pid=10324 owner=LinkedNotesUIService name=Window
+layer=25 pid=26885 owner=IceTranslator name=IceTranslato
+layer=25 pid=8204 owner=控制中心 name=
+
+## 二、顶边外溢 10 点后，贴边与贴角起笔全部拿到按下并成框（遮罩窗 level=102）
+# 构建：11:17 起 pid 40151（/tmp/ice-1207g.log）；复核：11:27 起 pid 57484（/tmp/ice-1207h.log）
+2026-12-07T03:22:02.780824Z DEBUG ice_translator::system::selection: 遮罩：按下时的原生读数 here=[0.7 0.7] level=102 frame=-1920,-120 1920x1210 key=true active=true effective=NSApplicationPresentationOptions(0)
+2026-12-07T03:22:05.881455Z DEBUG ice_translator::system::selection: 遮罩：按下时的原生读数 here=[889.8 0.0] level=102 frame=-1920,-120 1920x1210 key=true active=true effective=NSApplicationPresentationOptions(0)
+2026-12-07T03:22:07.707367Z DEBUG ice_translator::system::selection: 遮罩：按下时的原生读数 here=[68.5 0.0] level=102 frame=0,0 1920x1090 key=true active=true effective=NSApplicationPresentationOptions(0)
+2026-12-07T03:22:05.073987Z DEBUG ice_translator::system::selection: 遮罩：抬手 块=782.5点 按住=2.293秒 → 框选
+2026-12-07T03:22:06.990903Z DEBUG ice_translator::system::selection: 遮罩：抬手 块=389.0点 按住=1.110秒 → 框选
+2026-12-07T03:22:09.555704Z DEBUG ice_translator::system::selection: 遮罩：抬手 块=787.7点 按住=1.849秒 → 框选
+2026-12-07T03:47:42.321443Z DEBUG ice_translator::system::selection: 遮罩：按下时的原生读数 here=[6.2 9.6] level=102 frame=-1920,-120 1920x1210 key=true active=true effective=NSApplicationPresentationOptions(0)
+2026-12-07T03:47:42.861892Z DEBUG ice_translator::system::selection: 遮罩：抬手 块=997.3点 按住=0.541秒 → 框选
+2026-12-07T03:47:43.898339Z DEBUG ice_translator::system::selection: 遮罩：按下时的原生读数 here=[0.0 0.0] level=102 frame=-1920,-120 1920x1210 key=true active=true effective=NSApplicationPresentationOptions(0)
+2026-12-07T03:47:45.563173Z DEBUG ice_translator::system::selection: 遮罩：抬手 块=1003.5点 按住=1.665秒 → 框选
+2026-12-07T03:47:48.285328Z DEBUG ice_translator::system::selection: 遮罩：按下时的原生读数 here=[1918.4 0.0] level=102 frame=0,0 1920x1090 key=true active=true effective=NSApplicationPresentationOptions(0)
+2026-12-07T03:47:49.446794Z DEBUG ice_translator::system::selection: 遮罩：抬手 块=819.0点 按住=1.161秒 → 框选
+
+## 三、按下那一刻系统表现选项归零（截图期不再动菜单栏与 Dock）
+g 版 effective=0 的按下读数条数: 8
+h 版 effective=0 的按下读数条数: 16
+h 版「遮罩期菜单栏」旧日志行数（应为 0，该路已删）: 0
+
+## 四、我们自己的 pid 在 101 层仍会出现应用菜单弹层（说明菜单是被按下唤起的）
+layer=101 pid=16240 owner=IceTranslator name= bounds=-1914,31 253x305
+layer=101 pid=16240 owner=IceTranslator name= bounds=6,31 253x305
+layer=101 pid=86900 owner=IceTranslator name= bounds=-1914,31 253x305
+layer=101 pid=86900 owner=IceTranslator name= bounds=6,31 253x305
+# 这一档在幕布（102）之下，看不见也不吃拖拽——正是抬层要的效果；11:23 他确认不弹了、框照常
+
+## 五、无异常
+g 版 panic+ERROR: 0
+h 版 panic+ERROR: 0
+2026-12-07T03:22:27.948073Z  INFO ice_translator::app: 遮罩：取消
