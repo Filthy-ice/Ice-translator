@@ -81,3 +81,15 @@ Spec-Hash: 846fa2f9c2c230e527797708d2e0f244b8973baaad485bde557029efc8c2dc56
 
 - 2026-12-08T05:25:01+00:00 V-004 **passed** BUSINESS_CONFIRMED/business
   用户 2026-12-07 14:08 逐字验收「可以了。没问题」，走查格 W-6.12 已登记 docs/06-test-cases.md:356；随 CHG-023 扩大扫描范围后的新树基线重录（日志行未改）（随 CHG-023 v0.2/v0.3 再动 tools/ 与 tests/ 后的新树基线重录，原文未改）；附件：evidence/0026-V-004.txt；Spec：846fa2f9c2c230e527797708d2e0f244b8973baaad485bde557029efc8c2dc56
+
+- 2026-12-08T05:55:29+00:00 V-001 **passed** VERIFIED_CODE/local
+  argv=["bash", "-c", "cargo test -p ice-app --bins system::selection::tests::a_deliberate_box_drag_is_never_taken_as_the_whole_window -- --exact"] exit=0；附件：evidence/0027-V-001.txt；Spec：846fa2f9c2c230e527797708d2e0f244b8973baaad485bde557029efc8c2dc56
+
+- 2026-12-08T05:55:29+00:00 V-002 **passed** VERIFIED_CODE/local
+  argv=["bash", "-c", "cargo test -p ice-app --bins system::selection::tests::the_window_take_asks_the_shared_click_criterion_at_release -- --exact"] exit=0；附件：evidence/0028-V-002.txt；Spec：846fa2f9c2c230e527797708d2e0f244b8973baaad485bde557029efc8c2dc56
+
+- 2026-12-08T05:55:30+00:00 V-003 **passed** VERIFIED_CODE/local
+  argv=["bash", "-c", "! grep -Rn 'held < 0.5' crates/ice-app/src | grep -v 'body.contains' && echo 单击判据已合一"] exit=0；附件：evidence/0029-V-003.txt；Spec：846fa2f9c2c230e527797708d2e0f244b8973baaad485bde557029efc8c2dc56
+
+- 2026-12-08T05:55:45+00:00 V-004 **passed** BUSINESS_CONFIRMED/business
+  用户 2026-12-07 14:08 逐字验收「可以了。没问题」，走查格 W-6.12 已登记 docs/06-test-cases.md:356；随 CHG-023 扩大扫描范围后的新树基线重录（日志行未改）（随许可清单按原始行尾入库后的新树基线重录，原文未改）；附件：evidence/0030-V-004.txt；Spec：846fa2f9c2c230e527797708d2e0f244b8973baaad485bde557029efc8c2dc56
