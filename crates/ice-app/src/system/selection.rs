@@ -2087,6 +2087,14 @@ fn commit_text_input(
     }
 }
 
+/// ⌘C 的**复制事件载体**（界面层转译出的 `Event::Copy`，CHG-024 v0.2 REQ-502）过不过这道门：
+/// 手里真有框、宽高格没拿焦点、文字输入框没开着——开着就让给输入框（TextEdit 自己吃复制，
+/// 规格明写 SHALL NOT 被抢）。手里没框也不许替用户猜一块全屏当"这张图"。
+/// 按键事件那支（⌘C 以按键出现的平台）的门仍在原分支里，两支同一出口。
+fn copy_ready(ts: &ToolState, has_rect: bool) -> bool {
+    !ts.size_focused && ts.text_input.is_none() && has_rect
+}
+
 fn viewport_of(display: u8) -> egui::ViewportId {
     egui::ViewportId::from_hash_of(Id::NULL.with("ice-selection.mask").with(display))
 }
@@ -2395,6 +2403,14 @@ pub fn show(ctx: &egui::Context, screen: &MaskScreen) {
                     {
                         // 复制的是落完字的成品：开着的输入先落层
                         commit_text_input(&mut ts, &objects, ann_field);
+                        next.rect.map(|rect| MaskOut::ConfirmCopy { display, rect })
+                    }
+                    // **界面层转译出来的复制事件**（CHG-024 v0.2 REQ-502）：⌘C 在 macOS 上
+                    // 以 `Event::Copy` 出现、不再以按键事件入列，上一支等不到它——同一出口
+                    // 在这里接住。文字输入框开着时**不动**（让给输入框），宽高格拿着焦点同理，
+                    // 门与判据都收在 [`copy_ready`] 一处。
+                    egui::Event::Copy if copy_ready(&ts, next.rect.is_some()) => {
+                        // 门保证没有开着的输入，无需落字，直接同一出口
                         next.rect.map(|rect| MaskOut::ConfirmCopy { display, rect })
                     }
                     _ => None,
@@ -5923,6 +5939,26 @@ mod tests {
         assert_eq!(toggle_aspect(None, (500.0, 0.0)), None);
         // 默认未锁；`ToolState` 每轮新建 ⇒ 新一轮截图自动复位
         assert_eq!(ToolState::default().aspect_lock, None);
+    }
+
+    /// **复制事件的门**（CHG-024 v0.2 REQ-502）：手里有框、宽高格没拿焦点、
+    /// 文字输入框没开着——三关少一关都不复制，输入开着就归输入框。
+    #[test]
+    fn the_copy_event_gate_requires_a_rect_and_a_free_keyboard() {
+        let mut ts = ToolState::default();
+        assert!(
+            copy_ready(&ts, true),
+            "默认态（无输入、无宽高焦点）手里有框就该复制"
+        );
+        assert!(
+            !copy_ready(&ts, false),
+            "手里没框不许替用户猜一块全屏当这张图"
+        );
+        ts.text_input = Some((pos2(10.0, 10.0), "正在打".to_string()));
+        assert!(!copy_ready(&ts, true), "文字框开着要让给输入框，不被抢");
+        ts.text_input = None;
+        ts.size_focused = true;
+        assert!(!copy_ready(&ts, true), "宽高格拿着焦点同样让");
     }
 
     /// 形状核查：锁按钮那颗不许拿字符当图标（D-5 那族）、激活底不许实心白（D-48 那族），

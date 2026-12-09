@@ -182,6 +182,25 @@ pub fn key_intent(key: Key, modifiers: Modifiers) -> Option<PinIntent> {
     }
 }
 
+/// 事件 → 意图（CHG-024 v0.2，REQ-502）：[`key_intent`] 之外**再认界面层转译出来的复制事件**。
+///
+/// 界面层默认把 ⌘C 转译成 [`egui::Event::Copy`]、不再把它当 C 键入列（egui-winit 0.37
+/// `clipboard_shortcuts`），所以贴图窗只等 `Event::Key{C}` 从第一天起就等不到 ⌘C。这里给
+/// `Copy` 派的就是药丸「复制」那颗同一个 [`PinIntent::CopyImage`]——同一个意图、同一条路。
+/// `Cut` **不**派（复制与剪切是两回事，本窗没有剪切按钮）；按键那支保留，兼容不走转译的平台。
+pub fn event_intent(event: &egui::Event) -> Option<PinIntent> {
+    match event {
+        egui::Event::Key {
+            key,
+            pressed: true,
+            modifiers,
+            ..
+        } => key_intent(*key, *modifiers),
+        egui::Event::Copy => Some(PinIntent::CopyImage),
+        _ => None,
+    }
+}
+
 /// 这一帧要不要给窗口发"改尺寸"命令。
 ///
 /// `ViewportBuilder` 的尺寸只在**创建那一帧**生效（事实 26），所以收放带子之后只能靠
@@ -612,7 +631,7 @@ pub fn show(ctx: &egui::Context, pin: &crate::state::Pin, hint: Option<bool>) {
                         modifiers,
                         ..
                     } => {
-                        let intent = key_intent(*key, *modifiers);
+                        let intent = event_intent(e);
                         // CHG-024 REQ-503：按下沿留一行取证——键名、修饰键、焦点、派出的
                         // 意图。字段只有键名与布尔，不含图像、剪贴板或用户打出的任何文字。
                         tracing::info!(
@@ -622,6 +641,16 @@ pub fn show(ctx: &egui::Context, pin: &crate::state::Pin, hint: Option<bool>) {
                             modifiers.ctrl,
                             modifiers.shift,
                             focused
+                        );
+                        intent
+                    }
+                    // CHG-024 v0.2 REQ-502：界面层把 ⌘C 转译成 `Event::Copy`（不再以按键
+                    // 事件入列），这一支才是 macOS 上 ⌘C 真正到达的形态；派的就是药丸
+                    // 「复制」那颗的 `CopyImage`。日志照按键那行的格式留一行（REQ-503）。
+                    egui::Event::Copy => {
+                        let intent = event_intent(e);
+                        tracing::info!(
+                            "贴图按键 copy事件 focused={focused} -> {intent:?}"
                         );
                         intent
                     }
@@ -969,6 +998,45 @@ mod tests {
         // 带修饰的 Delete 不抢
         assert_eq!(key_intent(Key::Delete, cmd), None);
         assert_eq!(key_intent(Key::A, none), None);
+    }
+
+    /// **事件矩阵（CHG-024 v0.2 REQ-502）**：界面层转译出来的复制事件派「复制图像」意图；
+    /// ⌘C 键那支保留（兼容不走转译的平台）；⌥C、剪切事件不派；esc 照旧关窗。
+    #[test]
+    fn the_copy_event_derives_the_copy_intent_like_the_pill_button() {
+        let cmd = Modifiers {
+            command: true,
+            ..Modifiers::NONE
+        };
+        let alt = Modifiers {
+            alt: true,
+            ..Modifiers::NONE
+        };
+        let key = |key: Key, modifiers: Modifiers| {
+            Some(egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            })
+        };
+        // ⌘C 在 macOS 上的真实形态：界面层转译出来的复制事件 → 药丸「复制」同一个意图
+        assert_eq!(event_intent(&egui::Event::Copy), Some(PinIntent::CopyImage));
+        // 带 Command 的 C 键那支保留：不走转译的平台上它仍是 ⌘C 的载体
+        assert_eq!(
+            event_intent(&key(Key::C, cmd).unwrap()),
+            Some(PinIntent::CopyImage)
+        );
+        // ⌥C 不派（输入法组合一律不抢的老纪律）
+        assert_eq!(event_intent(&key(Key::C, alt).unwrap()), None);
+        // 剪切事件不派：复制与剪切是两回事
+        assert_eq!(event_intent(&egui::Event::Cut), None);
+        // esc 照旧关窗
+        assert_eq!(
+            event_intent(&key(Key::Escape, Modifiers::NONE).unwrap()),
+            Some(PinIntent::Close)
+        );
     }
 
     /// 带子四颗与右键菜单四项**发same的意图**：一条 `from_action` 映射，两处不各写一遍。

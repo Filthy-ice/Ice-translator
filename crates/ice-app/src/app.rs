@@ -2457,6 +2457,17 @@ pub fn build_translator(config: &Config, key: Option<String>) -> Translator {
     translator
 }
 
+impl IceApp {
+    /// 主窗收在托盘时，重绘请求只跑逻辑层不跑界面层（eframe：隐藏且无可见子视口）；贴图建窗与识别结果消费都在界面层，所以建好贴图后点名要一帧。
+    fn request_ui_pass_while_hidden(ctx: &egui::Context) {
+        ctx.send_viewport_cmd_to(
+            egui::ViewportId::ROOT,
+            egui::ViewportCommand::RequestPaintWhileHidden,
+        );
+        crate::system::wake_root(ctx);
+    }
+}
+
 impl eframe::App for IceApp {
     /// CHG-011 三格透明开关里的**清屏那一格**（事实 19）：eframe 默认返回 `(12,12,12,180)`，
     /// 带七成不透明，而 wgpu 那条路对**每一扇窗**都用这一份——不覆写，药丸那道缝里就是"七成
@@ -2488,7 +2499,14 @@ impl eframe::App for IceApp {
         if self.state.take_restore_accessory() && !crate::system::tray::set_policy(false) {
             tracing::warn!("遮罩收尾：激活策略没切回 accessory，Dock 磁贴这次不会消失");
         }
+        let new_pins = !self.state.pins_new.is_empty();
         self.run_effects(ctx, effects);
+        // CHG-024 v0.2 REQ-504：这一轮有新贴图入列就点名要一帧界面刷新。贴图建窗（pin::show）
+        // 与识别结果消费（jobs::drain）都在界面层，根窗收在托盘时不发这条命令，
+        // 第一张贴图要等用户的下一次输入才画出来。根窗本来可见时这条命令无副作用。
+        if new_pins {
+            Self::request_ui_pass_while_hidden(ctx);
+        }
         // 浮空提示活着且主窗收着：每帧补一次"隐藏也画"的请求，并按淡出步长续期。
         // RequestPaintWhileHidden 画完一帧就被 eframe 消费掉，所以必须每帧重发——
         // 只发一次的话第二帧起又回到"不跑 pass"，浮窗就停在那儿不淡也不收。
@@ -2641,6 +2659,26 @@ mod tests {
             KeyState::Missing,
             None,
         )
+    }
+
+    /// CHG-024 v0.2 REQ-504：逻辑层点名要的那一帧，必须真的带着"隐藏态下请求绘制"这条命令
+    /// 下到根视口——托盘态下没有它，贴图建窗与识别结果落账都要等下一次输入。
+    /// （egui 0.37 逻辑帧的出口是 `run_logic` 的 `LogicOutput.viewport_commands`，
+    /// 按 id 分表，这里断言根视口名下带着这条命令。）
+    #[test]
+    fn requesting_a_ui_pass_while_hidden_sends_the_command_to_the_root_viewport() {
+        let ctx = egui::Context::default();
+        let out = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+            IceApp::request_ui_pass_while_hidden(ctx);
+        });
+        assert!(
+            out.viewport_commands
+                .get(&egui::ViewportId::ROOT)
+                .is_some_and(|cmds| cmds
+                    .iter()
+                    .any(|c| matches!(c, egui::ViewportCommand::RequestPaintWhileHidden))),
+            "点名要的一帧没下到根视口的输出命令里"
+        );
     }
 
     #[test]
