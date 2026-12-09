@@ -115,8 +115,7 @@ pub fn pin_layout(image_px: Vec2, scale: f32) -> PinLayout {
 /// 一张贴图能对外发出的**全部意图**。带子里的按钮、右键菜单里的四项动作加那颗阴影勾选、
 /// 键盘那几颗、文字层那一次拖选，几处都只能落到这八种之一——矩阵一旦分叉，"点按钮有效、
 /// 按键没反应"这类只对一半的缺陷就回来了（图钉那次是两条通道，本包同一条纪律：一个枚举、一处映射）。
-/// （不派 `Eq`：CHG-024 的 [`PinIntent::Moved`] 带的是 `Pos2`，浮点没有全序等价。）
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PinIntent {
     Translate,
     CopyImage,
@@ -140,10 +139,6 @@ pub enum PinIntent {
     Redo,
     /// Delete/Backspace：删掉当前选中的标注对象
     DeleteAnno,
-    /// CHG-024 REQ-501：本窗读到的左上角跟状态层记的落点不一样了（用户拖过、或系统
-    /// 给默认位摆过）＝把最新位置上报给状态层改写。位置的唯一出处仍是状态层：这一条
-    /// 只上报读数，本模块不存坐标、也不发移动窗口的指令（模块规矩第 3 条不变）。
-    Moved(Pos2),
 }
 
 impl PinIntent {
@@ -393,8 +388,9 @@ impl Display<'_> {
 }
 
 /// 这张贴图的视口号。**唯一一处构造点**：`show` 用它、发起截图前收起窗也用它——
-/// 两边各算一次 hash，一旦算法改动就会"收起了另一扇窗"，而那在测试里看不出来
-pub fn viewport_id(id: u64) -> egui::ViewportId {
+/// 两边各算一次 hash，一旦算法改动就会"收起了另一扇窗"，而那在测试里看不出来。
+/// 关闭出口（`app.rs`）从 egui 视口登记表读此刻位置也要用到它（CHG-024 REQ-501）。
+pub(crate) fn viewport_id(id: u64) -> egui::ViewportId {
     egui::ViewportId::from_hash_of(Id::NULL.with("ice-translator.pin").with(id))
 }
 
@@ -416,6 +412,15 @@ fn sel_start_key(id: u64) -> Id {
 
 fn size_key(id: u64) -> Id {
     Id::NULL.with("ice-translator.pin.window_size").with(id)
+}
+
+/// 建窗诊断日志"只打一次"的标记键：固定串＋号，存在 egui data 里（不进状态层、
+/// 也不攒任何坐标）。`miss`＝这张头一次因图片未就绪没建窗；`ok`＝这张头一次建出窗。
+fn build_log_key(id: u64, tag: &str) -> Id {
+    Id::NULL
+        .with("ice-translator.pin.build-log")
+        .with(tag)
+        .with(id)
 }
 
 /// 建/取这一帧要用的纹理。同一格（同来源、同文件）只解一次码。
@@ -508,8 +513,8 @@ pub fn take_intents(ctx: &egui::Context, id: u64) -> Vec<PinIntent> {
 /// 图片，`window_size` 只随 ppp 变（挪到另一块屏那一刻自纠），不再随收放变。带子展开时
 /// 这一帧的回调顺带把自己所在屏的位置推给药丸窗（`pill::follow`，**不绕主窗**）。
 ///
-/// 首张落在哪儿：**由状态层给**（`pin.at` = 确认那一刻选区的全局左上角），本模块不猜、
-/// 也不攒坐标。给不出（「打开上一次」、满了之后 F3 补钉那两张）就照旧让系统按默认位摆，
+/// 首张落在哪儿：**由状态层给**（`pin.at`＝确认那一刻选区的全局左上角；「打开上一次」则是关闭那一刻记下的位置），本模块不猜、
+/// 也不攒坐标。给不出（满了之后 F3 补钉那一张）就照旧让系统按默认位摆，
 /// 用户靠拖动定位（实测拖得动、位置读 `outer_rect` 跟得上，事实 29/32）。
 ///
 /// 这一格兑现的是 CHG-009 REQ-001 那句"选完**原地**钉成一张浮在屏幕上的图"：系统框选那个
@@ -517,17 +522,42 @@ pub fn take_intents(ctx: &egui::Context, id: u64) -> Vec<PinIntent> {
 /// 自绘遮罩（CHG-010）交得出矩形，就该钉回用户框住的那一块。
 /// 每帧传的仍是同一个值——egui 只在 builder 的 `position` **变了**的时候才发位置命令，
 /// 所以用户拖动之后窗不会被弹回原地（攒一份"我们以为它在哪"的坐标仍然是禁止的）。
+/// 位置簿记只在**关闭那一刻**读一次（在 `app.rs` 的关闭出口，见 CHG-024 REQ-501），本模块每帧不改 `pin.at`——
+/// 改了就会和系统拖窗打架（2026-12-09 真机：拖动一直抽搐）。
 pub fn show(ctx: &egui::Context, pin: &crate::state::Pin, hint: Option<bool>) {
     let id = pin.id;
     let band_open = pin.band_open;
-    // 状态层记的落点（这一帧的快照）：跟本帧读到的外框左上角对账用（见闭包末尾 `Moved`）
-    let pin_at = pin.at;
     // 这一帧这张的药丸带不带首用提示（REQ-005）：只影响药丸窗按多大的可见物体去量翻转/落点。
     // 提示本体画在药丸窗里（`pill::show`），贴图窗自己恒等于图片，不受它影响。
     let hint_present = hint.is_some();
     let Some(visual) = visual_of(ctx, pin) else {
+        // 一次性诊断（info、不含任何图像内容）：这张头一次因为图片未就绪没建窗才打一行，
+        // 后面那些帧不刷屏。「按了恢复要再等一下才出来」那类时序问题靠这两行对表。
+        let first_miss = ctx.data_mut(|d| {
+            if d.get_temp::<bool>(build_log_key(id, "miss")).is_some() {
+                false
+            } else {
+                d.insert_temp(build_log_key(id, "miss"), true);
+                true
+            }
+        });
+        if first_miss {
+            tracing::info!("贴图建窗：图片未就绪 id={id}（本帧不建窗）");
+        }
         return;
     };
+    // 头一次拿到图、真的建出窗的那一帧打一行（号与出生落点）
+    let first_build = ctx.data_mut(|d| {
+        if d.get_temp::<bool>(build_log_key(id, "ok")).is_some() {
+            false
+        } else {
+            d.insert_temp(build_log_key(id, "ok"), true);
+            true
+        }
+    });
+    if first_build {
+        tracing::info!("贴图建窗：首次建窗 id={id} at={:?}", pin.at);
+    }
     // ppp 取当前这一帧的：挪到另一块屏上时会跟着变，下一帧的 `InnerSize` 就自纠
     let scale = ctx.pixels_per_point();
     let layout = pin_layout(visual.px, scale);
@@ -697,21 +727,14 @@ pub fn show(ctx: &egui::Context, pin: &crate::state::Pin, hint: Option<bool>) {
         // 文字层那句手势说明留在**图片本体**的悬停里（REQ-002：不进药丸）
         area.on_hover_text(TEXT_LAYER_TIP);
 
-        // 本视口的外框**每帧读一次**（模块规矩第 3 条：位置只从 `outer_rect` 读）。两个用途：
-        // 1. 带子展开、且这扇药丸**还没被系统绑成子窗**时，把外框现推给药丸窗（不绕主窗）。
-        //    绑上之后位置由系统按固定偏移带着走，那里不再推。
-        // 2. CHG-024 REQ-501：左上角跟状态层记的落点不一样了（用户拖过、或系统给默认位
-        //    摆过）＝发一条 [`PinIntent::Moved`]，由 `app.rs` 转交状态层改写。关掉那一刻
-        //    簿记里落的就是最新位置，「打开上一次」因此回得到原位。
+        // 本视口的外框**每帧读一次**（模块规矩第 3 条：位置只从 `outer_rect` 读）。用途只剩
+        // 一个：带子展开、且这扇药丸**还没被系统绑成子窗**时，把外框现推给药丸窗（不绕主窗）。
+        // 绑上之后位置由系统按固定偏移带着走，这里不再推。位置簿记只在关闭那一刻读一次
+        // （CHG-024 REQ-501），那一读在 `app.rs` 的关闭出口，这里每帧的读数不回写、不发位置指令。
         let outer = child.input(|i| i.viewport().outer_rect);
         if band_open && !pill::is_attached(&root, id) {
             if let (Some(screen), Some(rect)) = (pill::screen_of(&root), outer) {
                 pill::follow(&root, id, rect, screen, hint_present);
-            }
-        }
-        if let Some(rect) = outer {
-            if Some(rect.min) != pin_at {
-                local.push(PinIntent::Moved(rect.min));
             }
         }
         if !local.is_empty() {

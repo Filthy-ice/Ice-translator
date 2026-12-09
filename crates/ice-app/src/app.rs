@@ -327,6 +327,9 @@ impl IceApp {
                             // 落点用簿记里记下的那份（CHG-024 REQ-501）：关掉那一刻在哪，
                             // 恢复就回到哪；从历史档补的没有落点，照旧让系统摆。
                             let id = self.state.pin_from_history(path.clone(), at);
+                            // 时序取证（info）：入状态在几点、带着哪个落点。与贴图窗那两行
+                            // 「贴图建窗」对表，用来查「按了 F6 要再按一次才出来」。
+                            tracing::info!("恢复贴图：入状态 id={id} at={at:?}");
                             if let Some(dir) = self.shots_dir.as_ref() {
                                 if let Some(anno) = anno_store::load_sidecar(dir, &path) {
                                     self.state.attach_anno(id, anno);
@@ -1759,7 +1762,7 @@ impl IceApp {
                 crate::system::pill::clear_positioned(ctx, pin.id);
             }
             for intent in crate::system::pin::take_intents(ctx, pin.id) {
-                self.apply_pin_intent(pin.id, intent, effects);
+                self.apply_pin_intent(ctx, pin.id, intent, effects);
             }
         }
         // 首用提示那两条意图（勾选翻一下 / 知道了）走**全局**槽，落到状态层就地做完——
@@ -1776,12 +1779,27 @@ impl IceApp {
         }
     }
 
+    /// 关闭那一刻读一次这张贴图窗此刻的外框左上角（CHG-024 REQ-501）。取不到回 `None`。
+    ///
+    /// egui 0.37 的 `Context::viewport_for` 底下是 `viewports.entry(id).or_default()`
+    /// （`egui-0.37.0/src/context.rs` 的 `Ctxt::viewport_for`）：视口不存在时 reader **照样被调**，
+    /// 拿到的是一份默认 `ViewportState`，其 `input.viewport().outer_rect` 天然是 `None`——
+    /// 所以"窗还没建出来／已经没了"自然落 `None`，调用方回落出生落点，不用另判存在性。
+    /// 这是全应用唯一一处"窗位置进状态层"的读数：其余任何帧都不读它来改 `pin.at`。
+    fn window_origin(ctx: &egui::Context, id: u64) -> Option<egui::Pos2> {
+        let viewport = crate::system::pin::viewport_id(id);
+        ctx.viewport_for(viewport, |state| {
+            state.input.viewport().outer_rect.map(|rect| rect.min)
+        })
+    }
+
     /// 一张贴图发出来的意图落到**既有**通道上（本包不开第二条实现）。
     ///
     /// 关这张与收放带子是纯状态的事，就地做完；复制、保存、翻译只出意图——它们要碰
     /// 剪贴板、原生面板和网络，那些都在 `run_effects` 里，视图这一层一个字都不碰系统。
     fn apply_pin_intent(
         &mut self,
+        ctx: &egui::Context,
         id: u64,
         intent: crate::system::pin::PinIntent,
         effects: &mut Effects,
@@ -1789,12 +1807,11 @@ impl IceApp {
         use crate::system::pin::PinIntent;
         match intent {
             PinIntent::Close => {
-                self.state.close_pin(id);
-            }
-            // CHG-024 REQ-501：贴图窗读到自己的左上角跟状态层记的不一样了（拖过/系统摆
-            // 过默认位）＝转交状态层改写。这里只转交，位置的唯一出处仍是状态层。
-            PinIntent::Moved(at) => {
-                self.state.set_pin_at(id, at);
+                // CHG-024 REQ-501：位置只在**关闭那一刻**读一次——此刻这扇窗还在 egui
+                // 登记表里，读它外框左上角随路径进簿记；此后任何帧都不再改 `pin.at`、
+                // 也不向窗口发位置指令（拖动完全交给系统）。
+                let at = Self::window_origin(ctx, id);
+                self.state.close_pin(id, at);
             }
             PinIntent::CopyImage => effects.copy_pin = Some(id),
             PinIntent::SaveImage => effects.save_pin = Some(id),
@@ -5209,14 +5226,15 @@ mod tests {
         }
         let mut app = app(dir.path(), state);
 
+        let ctx = egui::Context::default();
         let mut none = Effects::default();
-        app.apply_pin_intent(1, crate::system::pin::PinIntent::Copy, &mut none);
+        app.apply_pin_intent(&ctx, 1, crate::system::pin::PinIntent::Copy, &mut none);
         assert_eq!(none.copy_pin, Some(1), "没选中就是复制这张图");
         assert!(none.copy.is_none());
 
         app.state.set_pin_selection(1, vec![1, 0]);
         let mut picked = Effects::default();
-        app.apply_pin_intent(1, crate::system::pin::PinIntent::Copy, &mut picked);
+        app.apply_pin_intent(&ctx, 1, crate::system::pin::PinIntent::Copy, &mut picked);
         assert_eq!(picked.copy_pin, None, "有选中时不许同时发图像那条");
         assert_eq!(
             picked.copy.as_deref(),
@@ -5238,8 +5256,10 @@ mod tests {
         assert_eq!(state.pins[0].selected, vec![0, 1]);
         assert_eq!(state.pins[1].selected, vec![0]);
         let mut app = app(dir.path(), state);
+        let ctx = egui::Context::default();
         let mut effects = Effects::default();
         app.apply_pin_intent(
+            &ctx,
             1,
             crate::system::pin::PinIntent::Select(Vec::new()),
             &mut effects,
@@ -5330,7 +5350,7 @@ mod tests {
         );
 
         // 关掉那张之后两条出路都得说"没处取"，而不是拿文件里那份红图顶上
-        state.close_pin(id);
+        state.close_pin(id, None);
         assert!(pin_displayed(&state, id).is_none());
         assert_eq!(
             save_pin_image(&state, id, out.to_str().unwrap()).0,
@@ -5352,9 +5372,15 @@ mod tests {
         let mut state = plain_state();
         let pin = state.push_pin(file.clone(), None);
         let mut app = app(dir.path(), state);
+        let ctx = egui::Context::default();
         let mut effects = Effects::default();
 
-        app.apply_pin_intent(pin, crate::system::pin::PinIntent::Close, &mut effects);
+        app.apply_pin_intent(
+            &ctx,
+            pin,
+            crate::system::pin::PinIntent::Close,
+            &mut effects,
+        );
         assert!(app.state.pins.is_empty());
         assert_eq!(
             std::fs::read(&file).unwrap(),
@@ -5366,7 +5392,7 @@ mod tests {
 
         // 再关一次：那张本来就不在了，界面上不该说"已关闭"
         let mut again = Effects::default();
-        app.apply_pin_intent(pin, crate::system::pin::PinIntent::Close, &mut again);
+        app.apply_pin_intent(&ctx, pin, crate::system::pin::PinIntent::Close, &mut again);
         assert!(again.copy_pin.is_none());
     }
 
@@ -5379,14 +5405,25 @@ mod tests {
             state.push_pin(dir.path().join(name), None);
         }
         let mut app = app(dir.path(), state);
+        let ctx = egui::Context::default();
         let mut effects = Effects::default();
 
         // 默认两张都是纯图片（CHG-016 v0.3 REQ-007）：空格开**那一张**的工具，再按一次收回去
-        app.apply_pin_intent(2, crate::system::pin::PinIntent::ToggleBand, &mut effects);
+        app.apply_pin_intent(
+            &ctx,
+            2,
+            crate::system::pin::PinIntent::ToggleBand,
+            &mut effects,
+        );
         assert!(app.state.pins[1].band_open, "空格要把第二张的工具唤出来");
         assert!(!app.state.pins[0].band_open, "第一张被牵连了");
 
-        app.apply_pin_intent(2, crate::system::pin::PinIntent::ToggleBand, &mut effects);
+        app.apply_pin_intent(
+            &ctx,
+            2,
+            crate::system::pin::PinIntent::ToggleBand,
+            &mut effects,
+        );
         assert!(
             !app.state.pins[1].band_open,
             "工具开着再按空格＝收回到纯图片，这条开关逻辑本来就有，别改丢"
@@ -5511,7 +5548,7 @@ mod tests {
 
         let mut app = app(dir.path(), plain_state());
         let pin = app.state.pin_from_history(shots.join("1.png"), None);
-        app.state.close_pin(pin);
+        app.state.close_pin(pin, None);
         assert!(
             !app.state.browse_requeue.is_empty(),
             "先真的让簿记里记着一张关掉的图"
@@ -5594,7 +5631,7 @@ mod tests {
             .find(|pin| pin.path == shots.join("1.png"))
             .unwrap()
             .id;
-        app.state.close_pin(closed);
+        app.state.close_pin(closed, None);
         app.run(
             Action::ReopenLast,
             SwitchSource::Shortcut,
