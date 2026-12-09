@@ -2,13 +2,21 @@
   "schema_version": 1,
   "id": "CHG-024",
   "title": "贴图两件事：「打开上一次」回到关闭前的位置；点图按 ⌘C 直接复制",
-  "version": "v0.1",
+  "version": "v0.2",
   "status": "IMPLEMENTING",
   "kind": "feature",
   "repos": [
     "ice-translator"
   ],
-  "questions": [],
+  "questions": [
+    {
+      "id": "Q-001",
+      "blocking": false,
+      "question": "⌘C 的真实卡点。先出带日志的构建，用户真机复现后按读数定修法；修法若要改产品口径另报。来源：事实 6。",
+      "resolution": "已结（2026-12-09）：界面层把 ⌘C 转译成\"复制\"事件、不再当 C 键入列，贴图窗与遮罩的按键分派只等 C 键，所以 ⌘C 从未派生复制意图；修法＝事件分派认这个\"复制\"事件",
+      "source": "egui-winit 0.37 源码（clipboard_shortcuts 与 is_copy_command）＋真机日志 /tmp/ice-20261209.log；features/CHG-024/spec.md 事实 8"
+    }
+  ],
   "history": [
     {
       "at": "2026-12-09T03:16:27+00:00",
@@ -127,20 +135,92 @@
         "verification": "V-002",
         "result": "passed"
       }
+    },
+    {
+      "at": "2026-12-09T10:12:53+00:00",
+      "action": "revise",
+      "detail": "用户 2026-12-09 追加：「还有现在的回复上一张截图按键很不灵敏，我按了好几次才出来。」与「每帧回写位置你怎么敢的？我都说了，关闭的时候更新最后的位置，其他时候想怎么拖动怎么拖动。」——补托盘态即现一条要求；⌘C 与位置簿记的病根查实入账"
+    },
+    {
+      "at": "2026-12-09T10:17:47+00:00",
+      "action": "approve",
+      "detail": {
+        "hash": "91341da55245f223bd10f5122aca512942f21721699ba2bd5a975afac900916a",
+        "version": "v0.2",
+        "by": "ice",
+        "reference": "用户 2026-12-09 会话内原话：「现在点图像本身ctrl+c还是不能直接复制。」「还有现在的回复上一张截图按键很不灵敏，我按了好几次才出来。」「每帧回写位置你怎么敢的？我都说了，关闭的时候更新最后的位置，其他时候想怎么拖动怎么拖动。」；批准口径同前（当场批、accept 由用户本人签）",
+        "at": "2026-12-09T10:17:47+00:00",
+        "snapshot": "approvals/v0.2-91341da55245f223bd10f5122aca512942f21721699ba2bd5a975afac900916a.md",
+        "scope": "local-delivery",
+        "context_hash": "59994969bac30b3340e7f3007d85f3c96f9d52693f72dfd6c5a2fb89751abb39",
+        "branches": {
+          "ice-translator": "main"
+        }
+      }
+    },
+    {
+      "at": "2026-12-09T10:17:50+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-024",
+        "version": "v0.2",
+        "spec_hash": "91341da55245f223bd10f5122aca512942f21721699ba2bd5a975afac900916a"
+      }
+    },
+    {
+      "at": "2026-12-09T10:17:52+00:00",
+      "action": "seal-plan",
+      "detail": "b8af02c5983173cffdda3feda7f1cfa6a92e61fb9b406be815567b2e34ce7d67"
+    },
+    {
+      "at": "2026-12-09T10:17:53+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-12-09T10:30:48+00:00",
+      "action": "task-done",
+      "detail": "T-005"
+    },
+    {
+      "at": "2026-12-09T10:30:48+00:00",
+      "action": "task-done",
+      "detail": "T-006"
+    },
+    {
+      "at": "2026-12-09T10:30:48+00:00",
+      "action": "task-done",
+      "detail": "T-007"
+    },
+    {
+      "at": "2026-12-09T10:30:56+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-001",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-09T10:31:28+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-002",
+        "result": "passed"
+      }
     }
   ],
   "approval": {
-    "hash": "c1bcef0caa9b7c6b95e7efb20448b4f8e910098ac622814c229dbea4b2598a51",
-    "version": "v0.1",
+    "hash": "91341da55245f223bd10f5122aca512942f21721699ba2bd5a975afac900916a",
+    "version": "v0.2",
     "by": "ice",
-    "reference": "用户 2026-12-09 会话内报缺陷两句「按键恢复历史截图不应该全堆积在一起，应该在关闭之前的位置，而且再次关闭/esc也要保存新的位置。」「现在点图像本身ctrl+c还是不能直接复制。」并答「是Command」；批准口径同前（当场批、accept 由用户本人签）",
-    "at": "2026-12-09T03:20:34+00:00",
-    "snapshot": "approvals/v0.1-c1bcef0caa9b7c6b95e7efb20448b4f8e910098ac622814c229dbea4b2598a51.md",
+    "reference": "用户 2026-12-09 会话内原话：「现在点图像本身ctrl+c还是不能直接复制。」「还有现在的回复上一张截图按键很不灵敏，我按了好几次才出来。」「每帧回写位置你怎么敢的？我都说了，关闭的时候更新最后的位置，其他时候想怎么拖动怎么拖动。」；批准口径同前（当场批、accept 由用户本人签）",
+    "at": "2026-12-09T10:17:47+00:00",
+    "snapshot": "approvals/v0.2-91341da55245f223bd10f5122aca512942f21721699ba2bd5a975afac900916a.md",
     "scope": "local-delivery",
-    "context_hash": "1d9b0d12bd527eef058a602f023adec7aa127f51895be6d3a3501ba0155a68e5",
+    "context_hash": "59994969bac30b3340e7f3007d85f3c96f9d52693f72dfd6c5a2fb89751abb39",
     "branches": {
       "ice-translator": "main"
     }
   },
-  "plan_hash": "2d02213044342e1eba3ddfa5d87f4c3e642dddd2715ff0648e0bbef72aa3e6cd"
+  "plan_hash": "b8af02c5983173cffdda3feda7f1cfa6a92e61fb9b406be815567b2e34ce7d67"
 }

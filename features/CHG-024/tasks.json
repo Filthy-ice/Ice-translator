@@ -1,8 +1,8 @@
 {
   "baseline": {
     "change": "CHG-024",
-    "version": "v0.1",
-    "spec_hash": "c1bcef0caa9b7c6b95e7efb20448b4f8e910098ac622814c229dbea4b2598a51"
+    "version": "v0.2",
+    "spec_hash": "91341da55245f223bd10f5122aca512942f21721699ba2bd5a975afac900916a"
   },
   "tasks": [
     {
@@ -59,13 +59,40 @@
     },
     {
       "id": "T-005",
-      "title": "⌘C 修法与无头用例：按真机日志读数定修法后实施（读数出来前不动代码）",
+      "title": "⌘C 修法：贴图窗的事件分派认界面层的\"复制\"事件（带焦点即派复制意图，与点「复制」同一个意图），保留对带 Command 的 C 键的判读；截图遮罩同一处缺口一并补上，文字输入框带焦点时不抢；配无头用例",
       "requirements": [
         "REQ-502"
       ],
       "repo": "ice-translator",
-      "status": "todo",
-      "code_refs": []
+      "status": "done",
+      "code_refs": [
+        "crates/ice-app/src/system/pin.rs",
+        "crates/ice-app/src/system/selection.rs"
+      ]
+    },
+    {
+      "id": "T-006",
+      "title": "托盘态唤醒：逻辑层发现新贴图入列时发\"隐藏态下请求绘制\"并叫醒根视口，贴图建窗与识别结果落账不再等下一次输入；配无头用例",
+      "requirements": [
+        "REQ-504"
+      ],
+      "repo": "ice-translator",
+      "status": "done",
+      "code_refs": [
+        "crates/ice-app/src/app.rs"
+      ]
+    },
+    {
+      "id": "T-007",
+      "title": "文档：docs/06-test-cases.md 加 W-24.3（托盘态下恢复即现）",
+      "requirements": [
+        "REQ-504"
+      ],
+      "repo": "ice-translator",
+      "status": "done",
+      "code_refs": [
+        "docs/06-test-cases.md"
+      ]
     }
   ]
 }

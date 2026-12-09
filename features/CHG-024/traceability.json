@@ -1,8 +1,8 @@
 {
   "baseline": {
     "change": "CHG-024",
-    "version": "v0.1",
-    "spec_hash": "c1bcef0caa9b7c6b95e7efb20448b4f8e910098ac622814c229dbea4b2598a51"
+    "version": "v0.2",
+    "spec_hash": "91341da55245f223bd10f5122aca512942f21721699ba2bd5a975afac900916a"
   },
   "design": [
     {
@@ -16,6 +16,10 @@
     {
       "requirement": "REQ-503",
       "section": "## REQ-503 实现与验证"
+    },
+    {
+      "requirement": "REQ-504",
+      "section": "## REQ-504 实现与验证"
     }
   ],
   "verifications": [
@@ -23,7 +27,9 @@
       "id": "V-001",
       "requirements": [
         "REQ-501",
-        "REQ-503"
+        "REQ-502",
+        "REQ-503",
+        "REQ-504"
       ],
       "repo": "ice-translator",
       "kind": "VERIFIED_CODE",
@@ -40,7 +46,9 @@
       "id": "V-002",
       "requirements": [
         "REQ-501",
-        "REQ-503"
+        "REQ-502",
+        "REQ-503",
+        "REQ-504"
       ],
       "repo": "ice-translator",
       "kind": "VERIFIED_CODE",
@@ -74,6 +82,17 @@
       "environment": "business",
       "required": true,
       "note": "业务确认格（无 command，只能 record）：用户真机走查 W-24.2——点图像本身按 ⌘C，到别处粘贴得到该贴图；附真机日志读数与据此定下的修法"
+    },
+    {
+      "id": "V-005",
+      "requirements": [
+        "REQ-504"
+      ],
+      "repo": "ice-translator",
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "required": true,
+      "note": "业务确认格（无 command，只能 record）：用户真机走查 W-24.3——主窗收托盘、关掉所有贴图后按「打开上一次」，贴图窗立即出现，不用再按一次"
     }
   ]
 }
