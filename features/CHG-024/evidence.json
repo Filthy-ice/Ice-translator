@@ -1,0 +1,56 @@
+{
+  "events": [
+    {
+      "at": "2026-12-09T03:34:20+00:00",
+      "verification": "V-001",
+      "requirements": [
+        "REQ-501",
+        "REQ-503"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "3d22de5678b9aa38170ddc0d919b5bafd2833f75",
+        "tree_hash": "f48f5f9cb04110f5ee16f6f5684cb616742ccbbd4c7d26a82caecb211f26fc35",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-024",
+        "version": "v0.1",
+        "spec_hash": "c1bcef0caa9b7c6b95e7efb20448b4f8e910098ac622814c229dbea4b2598a51"
+      },
+      "plan_hash": "7f73458d54dbcebc043d952c7994d71c1adde12cd8565941d591eda82bb7e115",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"test\", \"--workspace\"] exit=0",
+      "artifact": "evidence/0001-V-001.txt",
+      "artifact_hash": "8b72934a8157005013f3d797d469f4d671020040d3340d4791eaf708e9b8cdd5"
+    },
+    {
+      "at": "2026-12-09T03:34:22+00:00",
+      "verification": "V-002",
+      "requirements": [
+        "REQ-501",
+        "REQ-503"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "3d22de5678b9aa38170ddc0d919b5bafd2833f75",
+        "tree_hash": "f48f5f9cb04110f5ee16f6f5684cb616742ccbbd4c7d26a82caecb211f26fc35",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-024",
+        "version": "v0.1",
+        "spec_hash": "c1bcef0caa9b7c6b95e7efb20448b4f8e910098ac622814c229dbea4b2598a51"
+      },
+      "plan_hash": "7f73458d54dbcebc043d952c7994d71c1adde12cd8565941d591eda82bb7e115",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings\"] exit=0",
+      "artifact": "evidence/0002-V-002.txt",
+      "artifact_hash": "060bbe3cd135a5a808c2da97bcda283e1d413650d7a295afe8a034168faa94df"
+    }
+  ]
+}

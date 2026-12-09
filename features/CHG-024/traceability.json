@@ -1,0 +1,79 @@
+{
+  "baseline": {
+    "change": "CHG-024",
+    "version": "v0.1",
+    "spec_hash": "c1bcef0caa9b7c6b95e7efb20448b4f8e910098ac622814c229dbea4b2598a51"
+  },
+  "design": [
+    {
+      "requirement": "REQ-501",
+      "section": "## REQ-501 实现与验证"
+    },
+    {
+      "requirement": "REQ-502",
+      "section": "## REQ-502 实现与验证"
+    },
+    {
+      "requirement": "REQ-503",
+      "section": "## REQ-503 实现与验证"
+    }
+  ],
+  "verifications": [
+    {
+      "id": "V-001",
+      "requirements": [
+        "REQ-501",
+        "REQ-503"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "cargo",
+        "test",
+        "--workspace"
+      ],
+      "note": "全仓无头测试：基线 927 passed / 0 failed / 7 ignored（2026-12-08）只增不减"
+    },
+    {
+      "id": "V-002",
+      "requirements": [
+        "REQ-501",
+        "REQ-503"
+      ],
+      "repo": "ice-translator",
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "required": true,
+      "command": [
+        "bash",
+        "-c",
+        "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings"
+      ],
+      "note": "格式与静态检查干净"
+    },
+    {
+      "id": "V-003",
+      "requirements": [
+        "REQ-501"
+      ],
+      "repo": "ice-translator",
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "required": true,
+      "note": "业务确认格（无 command，只能 record）：用户真机走查 W-24.1——连着恢复两张各回关闭前位置；拖动后 Esc 再恢复是新位置"
+    },
+    {
+      "id": "V-004",
+      "requirements": [
+        "REQ-502"
+      ],
+      "repo": "ice-translator",
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "required": true,
+      "note": "业务确认格（无 command，只能 record）：用户真机走查 W-24.2——点图像本身按 ⌘C，到别处粘贴得到该贴图；附真机日志读数与据此定下的修法"
+    }
+  ]
+}

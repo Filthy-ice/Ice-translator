@@ -1,0 +1,71 @@
+{
+  "baseline": {
+    "change": "CHG-024",
+    "version": "v0.1",
+    "spec_hash": "c1bcef0caa9b7c6b95e7efb20448b4f8e910098ac622814c229dbea4b2598a51"
+  },
+  "tasks": [
+    {
+      "id": "T-001",
+      "title": "位置簿记：state.rs 的已关闭队列改成「路径＋落点」并新增改写落点的入口，close_pin 记下关闭那一刻的落点、next_browse 带出落点；pin.rs 在已读外框那一处发现左上角变了就发「贴图移动了」意图（不存坐标、不发移动指令）；app.rs 处理该意图并让「打开上一次」把落点传给建窗",
+      "requirements": [
+        "REQ-501"
+      ],
+      "repo": "ice-translator",
+      "status": "done",
+      "code_refs": [
+        "crates/ice-app/src/state.rs",
+        "crates/ice-app/src/system/pin.rs",
+        "crates/ice-app/src/app.rs"
+      ]
+    },
+    {
+      "id": "T-002",
+      "title": "位置用例：关闭后队首带落点、恢复的落点等于关闭前、落点改写后再关闭用新落点；既有去重与队首顺序用例只因类型变化机械改动",
+      "requirements": [
+        "REQ-501"
+      ],
+      "repo": "ice-translator",
+      "status": "done",
+      "code_refs": [
+        "crates/ice-app/src/state.rs"
+      ]
+    },
+    {
+      "id": "T-003",
+      "title": "按键与复制日志：贴图窗按键按下留一行（键名、修饰键、焦点、意图），贴图复制留一行结果（成败、尺寸），info 级，不含图像与文字内容",
+      "requirements": [
+        "REQ-503"
+      ],
+      "repo": "ice-translator",
+      "status": "done",
+      "code_refs": [
+        "crates/ice-app/src/system/pin.rs",
+        "crates/ice-app/src/app.rs"
+      ]
+    },
+    {
+      "id": "T-004",
+      "title": "文档：docs/06-test-cases.md 加 W-24.1（恢复到关闭前位置）与 W-24.2（点图 ⌘C）；docs/05-dev-guide.md 写明用 open --stdout 把应用日志接到文件",
+      "requirements": [
+        "REQ-503"
+      ],
+      "repo": "ice-translator",
+      "status": "done",
+      "code_refs": [
+        "docs/05-dev-guide.md",
+        "docs/06-test-cases.md"
+      ]
+    },
+    {
+      "id": "T-005",
+      "title": "⌘C 修法与无头用例：按真机日志读数定修法后实施（读数出来前不动代码）",
+      "requirements": [
+        "REQ-502"
+      ],
+      "repo": "ice-translator",
+      "status": "todo",
+      "code_refs": []
+    }
+  ]
+}

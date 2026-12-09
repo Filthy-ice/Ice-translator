@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "id": "CHG-024",
+  "title": "贴图两件事：「打开上一次」回到关闭前的位置；点图按 ⌘C 直接复制",
+  "version": "v0.1",
+  "status": "IMPLEMENTING",
+  "kind": "feature",
+  "repos": [
+    "ice-translator"
+  ],
+  "questions": [],
+  "history": [
+    {
+      "at": "2026-12-09T03:16:27+00:00",
+      "action": "new",
+      "detail": "本地草稿"
+    },
+    {
+      "at": "2026-12-09T03:16:27+00:00",
+      "action": "transition",
+      "detail": "CLARIFIED"
+    },
+    {
+      "at": "2026-12-09T03:19:35+00:00",
+      "action": "transition",
+      "detail": "SPEC_REVIEW"
+    },
+    {
+      "at": "2026-12-09T03:20:34+00:00",
+      "action": "approve",
+      "detail": {
+        "hash": "c1bcef0caa9b7c6b95e7efb20448b4f8e910098ac622814c229dbea4b2598a51",
+        "version": "v0.1",
+        "by": "ice",
+        "reference": "用户 2026-12-09 会话内报缺陷两句「按键恢复历史截图不应该全堆积在一起，应该在关闭之前的位置，而且再次关闭/esc也要保存新的位置。」「现在点图像本身ctrl+c还是不能直接复制。」并答「是Command」；批准口径同前（当场批、accept 由用户本人签）",
+        "at": "2026-12-09T03:20:34+00:00",
+        "snapshot": "approvals/v0.1-c1bcef0caa9b7c6b95e7efb20448b4f8e910098ac622814c229dbea4b2598a51.md",
+        "scope": "local-delivery",
+        "context_hash": "1d9b0d12bd527eef058a602f023adec7aa127f51895be6d3a3501ba0155a68e5",
+        "branches": {
+          "ice-translator": "main"
+        }
+      }
+    },
+    {
+      "at": "2026-12-09T03:20:38+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-024",
+        "version": "v0.1",
+        "spec_hash": "c1bcef0caa9b7c6b95e7efb20448b4f8e910098ac622814c229dbea4b2598a51"
+      }
+    },
+    {
+      "at": "2026-12-09T03:20:40+00:00",
+      "action": "seal-plan",
+      "detail": "7f73458d54dbcebc043d952c7994d71c1adde12cd8565941d591eda82bb7e115"
+    },
+    {
+      "at": "2026-12-09T03:20:40+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-12-09T03:34:08+00:00",
+      "action": "task-done",
+      "detail": "T-001"
+    },
+    {
+      "at": "2026-12-09T03:34:08+00:00",
+      "action": "task-done",
+      "detail": "T-002"
+    },
+    {
+      "at": "2026-12-09T03:34:08+00:00",
+      "action": "task-done",
+      "detail": "T-003"
+    },
+    {
+      "at": "2026-12-09T03:34:08+00:00",
+      "action": "task-done",
+      "detail": "T-004"
+    },
+    {
+      "at": "2026-12-09T03:34:20+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-001",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-09T03:34:22+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-002",
+        "result": "passed"
+      }
+    }
+  ],
+  "approval": {
+    "hash": "c1bcef0caa9b7c6b95e7efb20448b4f8e910098ac622814c229dbea4b2598a51",
+    "version": "v0.1",
+    "by": "ice",
+    "reference": "用户 2026-12-09 会话内报缺陷两句「按键恢复历史截图不应该全堆积在一起，应该在关闭之前的位置，而且再次关闭/esc也要保存新的位置。」「现在点图像本身ctrl+c还是不能直接复制。」并答「是Command」；批准口径同前（当场批、accept 由用户本人签）",
+    "at": "2026-12-09T03:20:34+00:00",
+    "snapshot": "approvals/v0.1-c1bcef0caa9b7c6b95e7efb20448b4f8e910098ac622814c229dbea4b2598a51.md",
+    "scope": "local-delivery",
+    "context_hash": "1d9b0d12bd527eef058a602f023adec7aa127f51895be6d3a3501ba0155a68e5",
+    "branches": {
+      "ice-translator": "main"
+    }
+  },
+  "plan_hash": "7f73458d54dbcebc043d952c7994d71c1adde12cd8565941d591eda82bb7e115"
+}
