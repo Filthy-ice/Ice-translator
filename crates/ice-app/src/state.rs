@@ -791,6 +791,15 @@ pub fn image_failure_text(err: &VisionError) -> String {
     }
 }
 
+/// F2 回队簿记的一条（CHG-024 REQ-501）：被关掉的贴图的**路径＋它关掉那一刻的落点**。
+/// `at` 是 [`Pin::at`] 摘除那一刻的值；没有落点（历史档补的、系统摆的还没读到外框）
+/// 就还是 `None`，恢复时照旧让系统摆。
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClosedPin {
+    pub path: PathBuf,
+    pub at: Option<Pos2>,
+}
+
 pub struct AppState {
     pub config: Config,
     pub glossary: Glossary,
@@ -873,11 +882,13 @@ pub struct AppState {
     /// 下一个贴图号。关掉的不回收——号只往前走，晚到的回信因此不可能落在一张新图上
     pub next_pin_id: RequestId,
     /// F2 队列口径的**回队簿记**（2026-11-16 用户改判 CHG-012 REQ-001/002/003：游标作废）：
-    /// 被关掉的贴图路径，队首＝最晚关掉的那张＝下一次 F2 最先补回的。**运行态**：不进
+    /// 被关掉的贴图，队首＝最晚关掉的那张＝下一次 F2 最先补回的。**运行态**：不进
     /// `config.toml`、不持久化（与 [`Self::hotkey_capture`] 同族），重启后为空。
     /// 每条路径至多出现一次（关→开→再关只挪位不叠加）；已被老化/清除抹掉的条目在
     /// [`Self::next_browse`] 选图时顺手丢弃，「清除所有历史」则整本清空。
-    pub browse_requeue: Vec<PathBuf>,
+    /// CHG-024 REQ-501：每条还带着**关掉那一刻的落点**（[`ClosedPin`]），
+    /// 「打开上一次」用它把图放回原位；拖动过的以最新位置为准。
+    pub browse_requeue: Vec<ClosedPin>,
     /// 最近一次截图回信的**落点**，由帧循环取走（`take`）后清空：开窗与派"只识别"
     /// 都是碰系统的事，不能发生在状态层里（REQ-005 那条分层纪律）
     pub capture_applied: Option<CaptureApplied>,
@@ -1480,27 +1491,35 @@ impl AppState {
     ///
     /// 两档都落空＝历史里的图全在屏幕上，返回 `None`，调用方提示"没有更多截图了"。
     /// 每张历史图只补一份：已在屏上的路径两档都跳过（单实例）。
-    pub fn next_browse(&mut self, shots: &[capture::Shot]) -> Option<PathBuf> {
-        while let Some(path) = self.browse_requeue.first().cloned() {
+    /// 返回值带**出队那一条记下的落点**（CHG-024 REQ-501）；从历史档补的那一档没有落点，
+    /// 给 `None`（照旧让系统摆）。出队语义不变：队首起、失效条目顺手丢、补回即销账。
+    pub fn next_browse(&mut self, shots: &[capture::Shot]) -> Option<(PathBuf, Option<Pos2>)> {
+        while let Some(entry) = self.browse_requeue.first().cloned() {
             self.browse_requeue.remove(0);
-            let in_history = shots.iter().any(|shot| shot.path == path);
-            let on_screen = self.pins.iter().any(|pin| pin.path == path);
+            let in_history = shots.iter().any(|shot| shot.path == entry.path);
+            let on_screen = self.pins.iter().any(|pin| pin.path == entry.path);
             if in_history && !on_screen {
-                return Some(path);
+                return Some((entry.path, entry.at));
             }
         }
         let pinned: Vec<PathBuf> = self.pins.iter().map(|pin| pin.path.clone()).collect();
-        capture::next_unpinned(shots, &pinned).map(|shot| shot.path.clone())
+        capture::next_unpinned(shots, &pinned).map(|shot| (shot.path.clone(), None))
     }
 
     /// 关掉一张：从状态里摘掉，返回是否真摘掉了（`false` = 那个号本来就不在，
     /// 调用方不该为它说"已关闭"）。窗口的关闭命令由帧循环发，这里不碰 egui。
+    /// 摘除时把它**那一刻的落点**一并带走（CHG-024 REQ-501）：回队簿记存的是
+    /// [`ClosedPin`]，下一次「打开上一次」把它放回原位；四条关闭路径都汇到这一个出口，
+    /// 这里记一次就全一致。
     pub fn close_pin(&mut self, id: RequestId) -> bool {
         let closed = self
             .pins
             .iter()
             .find(|pin| pin.id == id)
-            .map(|pin| pin.path.clone());
+            .map(|pin| ClosedPin {
+                path: pin.path.clone(),
+                at: pin.at,
+            });
         let before = self.pins.len();
         self.pins.retain(|pin| pin.id != id);
         let removed = self.pins.len() != before;
@@ -1511,9 +1530,9 @@ impl AppState {
         }
         // 队列口径（改判 CHG-012 REQ-003）：关掉的回队首，F2 先补它。不分来源——
         // F1/F3 钉的也是历史里的截图，关掉同样排到最前。同路径只留一条（去重后插队首）。
-        if let Some(path) = closed {
-            self.browse_requeue.retain(|p| *p != path);
-            self.browse_requeue.insert(0, path);
+        if let Some(closed) = closed {
+            self.browse_requeue.retain(|p| p.path != closed.path);
+            self.browse_requeue.insert(0, closed);
         }
         removed
     }
@@ -1619,6 +1638,19 @@ impl AppState {
         match self.pins.iter_mut().find(|p| p.id == pin) {
             Some(p) => {
                 p.shadow = !p.shadow;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// 改写某张贴图的落点（CHG-024 REQ-501）。贴图窗读到自己的左上角跟这里记的不一样了
+    /// （用户拖过、或系统摆过默认位），经意图通道转交到这里——**位置只有状态层一个出处**，
+    /// 贴图窗模块不存坐标、也不发移动窗口的指令。只认真存在的贴图，不存在的号返回 false。
+    pub fn set_pin_at(&mut self, pin: RequestId, at: Pos2) -> bool {
+        match self.pins.iter_mut().find(|p| p.id == pin) {
+            Some(p) => {
+                p.at = Some(at);
                 true
             }
             None => false,
@@ -2149,14 +2181,14 @@ mod tests {
         );
 
         // 从新到旧依次补：c、b、a；全在屏上再按＝没有更多
-        let path = st.next_browse(&shots).unwrap();
-        let c = st.pin_from_history(path, None);
+        let (path, at) = st.next_browse(&shots).unwrap();
+        let c = st.pin_from_history(path, at);
         assert_eq!(st.pins.iter().find(|p| p.id == c).unwrap().path, c_path);
-        let path = st.next_browse(&shots).unwrap();
-        let b = st.pin_from_history(path, None);
+        let (path, at) = st.next_browse(&shots).unwrap();
+        let b = st.pin_from_history(path, at);
         assert_eq!(st.pins.iter().find(|p| p.id == b).unwrap().path, b_path);
-        let path = st.next_browse(&shots).unwrap();
-        let a = st.pin_from_history(path, None);
+        let (path, at) = st.next_browse(&shots).unwrap();
+        let a = st.pin_from_history(path, at);
         assert_eq!(st.pins.iter().find(|p| p.id == a).unwrap().path, a_path);
         assert!(
             st.next_browse(&shots).is_none(),
@@ -2166,10 +2198,16 @@ mod tests {
 
         // 关掉 b：回队首，下一次 F2 补回 b（用户真机报的那一档）
         assert!(st.close_pin(b));
-        assert_eq!(st.browse_requeue, vec![b_path.clone()]);
-        let again = st.next_browse(&shots).unwrap();
+        assert_eq!(
+            st.browse_requeue,
+            vec![ClosedPin {
+                path: b_path.clone(),
+                at: None
+            }]
+        );
+        let (again, again_at) = st.next_browse(&shots).unwrap();
         assert_eq!(again, b_path, "关掉的先补回，而不是说没有更多");
-        let b2 = st.pin_from_history(again, None);
+        let b2 = st.pin_from_history(again, again_at);
         assert!(b2 != b, "补回是新号，不复用旧号");
         assert!(st.browse_requeue.is_empty(), "补回即销账");
         assert!(st.next_browse(&shots).is_none(), "补回后又全在屏上");
@@ -2178,20 +2216,46 @@ mod tests {
         st.close_pin(b2);
         let b3 = st.pin_from_history(b_path.clone(), None);
         st.close_pin(b3);
-        assert_eq!(st.browse_requeue, vec![b_path.clone()], "去重后插队首");
-        let path = st.next_browse(&shots).unwrap();
-        st.pin_from_history(path, None);
+        assert_eq!(
+            st.browse_requeue,
+            vec![ClosedPin {
+                path: b_path.clone(),
+                at: None
+            }],
+            "去重后插队首"
+        );
+        let (path, at) = st.next_browse(&shots).unwrap();
+        st.pin_from_history(path, at);
         assert!(st.browse_requeue.is_empty(), "把 b 补回屏上，簿记清空");
 
         // 连关 c、a：最晚关的 a 排队首，补回序 a → c
         st.close_pin(c);
         st.close_pin(a);
-        assert_eq!(st.browse_requeue, vec![a_path.clone(), c_path.clone()]);
-        let path = st.next_browse(&shots).unwrap();
-        st.pin_from_history(path, None);
-        assert_eq!(st.browse_requeue, vec![c_path.clone()], "先补最晚关的 a");
-        let path = st.next_browse(&shots).unwrap();
-        st.pin_from_history(path, None);
+        assert_eq!(
+            st.browse_requeue,
+            vec![
+                ClosedPin {
+                    path: a_path.clone(),
+                    at: None
+                },
+                ClosedPin {
+                    path: c_path.clone(),
+                    at: None
+                }
+            ]
+        );
+        let (path, at) = st.next_browse(&shots).unwrap();
+        st.pin_from_history(path, at);
+        assert_eq!(
+            st.browse_requeue,
+            vec![ClosedPin {
+                path: c_path.clone(),
+                at: None
+            }],
+            "先补最晚关的 a"
+        );
+        let (path, at) = st.next_browse(&shots).unwrap();
+        st.pin_from_history(path, at);
         assert!(st.browse_requeue.is_empty());
         assert!(st.next_browse(&shots).is_none());
 
@@ -2204,12 +2268,15 @@ mod tests {
         let f1 = st.push_pin(PathBuf::from("/shots/f1.png"), None);
         st.close_pin(f1);
         assert_eq!(
-            st.browse_requeue.first().unwrap(),
-            &PathBuf::from("/shots/f1.png")
+            st.browse_requeue.first().unwrap().path,
+            PathBuf::from("/shots/f1.png")
         );
 
         // 簿记里的路径被老化/清除抹掉（不在 shots 里）：选图时丢弃，不报错不卡死
-        st.browse_requeue = vec![a_path.clone()];
+        st.browse_requeue = vec![ClosedPin {
+            path: a_path.clone(),
+            at: None,
+        }];
         st.close_pin(st.pins.iter().find(|p| p.path == a_path).unwrap().id);
         let aged: Vec<capture::Shot> = shots
             .iter()
@@ -2224,6 +2291,58 @@ mod tests {
             "a 已被抹掉、其余全在屏上＝没有更多；失效条目顺手清掉"
         );
         assert!(st.browse_requeue.is_empty(), "抹掉的条目不许留在簿记里");
+    }
+
+    /// CHG-024 REQ-501（纯状态层）：关闭那一刻的落点进簿记，恢复时带出去，改写后再关
+    /// 用的是新落点；没有落点的照旧记 `None`。
+    #[test]
+    fn closed_pin_queue_carries_the_position_at_close_time() {
+        let mut st = capture_state();
+        let path = PathBuf::from("/shots/p.png");
+        let at = Pos2::new(120.0, 80.0);
+
+        // ①关一张 at=已知点的贴图：队首记录的落点就是那个点
+        let id = st.push_pin(path.clone(), Some(at));
+        assert!(st.close_pin(id));
+        assert_eq!(
+            st.browse_requeue.first().unwrap().at,
+            Some(at),
+            "关掉后队首记录的落点等于关闭那一刻的落点"
+        );
+
+        // ②next_browse 带出同一个点
+        let shots = vec![capture::Shot {
+            path: path.clone(),
+            mtime: 10,
+        }];
+        let (back_path, back_at) = st.next_browse(&shots).unwrap();
+        assert_eq!(back_path, path);
+        assert_eq!(back_at, Some(at), "恢复带出的落点等于关闭前的落点");
+        let id2 = st.pin_from_history(back_path, back_at);
+        assert_eq!(
+            st.pins.iter().find(|p| p.id == id2).unwrap().at,
+            Some(at),
+            "钉回去的那一张落点就是记下的那份"
+        );
+
+        // ③拖动＝改写落点（真机是贴图窗经意图通道转交 set_pin_at）：再关闭，记新点
+        let moved = Pos2::new(400.0, 300.0);
+        assert!(st.set_pin_at(id2, moved));
+        assert!(st.close_pin(id2));
+        assert_eq!(
+            st.browse_requeue.first().unwrap().at,
+            Some(moved),
+            "落点被改写后再关闭，记录的是新落点"
+        );
+
+        // ④at 为 None 的贴图关掉后记录里也是 None
+        let no_at = st.push_pin(PathBuf::from("/shots/q.png"), None);
+        assert!(st.close_pin(no_at));
+        assert_eq!(
+            st.browse_requeue.first().unwrap().at,
+            None,
+            "没有落点的关掉后也记 None"
+        );
     }
 
     /// 每张贴图各持一套链上状态：**一张在翻，另一张的批照样派得出**；

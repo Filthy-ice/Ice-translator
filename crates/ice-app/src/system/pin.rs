@@ -115,7 +115,8 @@ pub fn pin_layout(image_px: Vec2, scale: f32) -> PinLayout {
 /// 一张贴图能对外发出的**全部意图**。带子里的按钮、右键菜单里的四项动作加那颗阴影勾选、
 /// 键盘那几颗、文字层那一次拖选，几处都只能落到这八种之一——矩阵一旦分叉，"点按钮有效、
 /// 按键没反应"这类只对一半的缺陷就回来了（图钉那次是两条通道，本包同一条纪律：一个枚举、一处映射）。
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// （不派 `Eq`：CHG-024 的 [`PinIntent::Moved`] 带的是 `Pos2`，浮点没有全序等价。）
+#[derive(Debug, Clone, PartialEq)]
 pub enum PinIntent {
     Translate,
     CopyImage,
@@ -139,6 +140,10 @@ pub enum PinIntent {
     Redo,
     /// Delete/Backspace：删掉当前选中的标注对象
     DeleteAnno,
+    /// CHG-024 REQ-501：本窗读到的左上角跟状态层记的落点不一样了（用户拖过、或系统
+    /// 给默认位摆过）＝把最新位置上报给状态层改写。位置的唯一出处仍是状态层：这一条
+    /// 只上报读数，本模块不存坐标、也不发移动窗口的指令（模块规矩第 3 条不变）。
+    Moved(Pos2),
 }
 
 impl PinIntent {
@@ -515,6 +520,8 @@ pub fn take_intents(ctx: &egui::Context, id: u64) -> Vec<PinIntent> {
 pub fn show(ctx: &egui::Context, pin: &crate::state::Pin, hint: Option<bool>) {
     let id = pin.id;
     let band_open = pin.band_open;
+    // 状态层记的落点（这一帧的快照）：跟本帧读到的外框左上角对账用（见闭包末尾 `Moved`）
+    let pin_at = pin.at;
     // 这一帧这张的药丸带不带首用提示（REQ-005）：只影响药丸窗按多大的可见物体去量翻转/落点。
     // 提示本体画在药丸窗里（`pill::show`），贴图窗自己恒等于图片，不受它影响。
     let hint_present = hint.is_some();
@@ -564,6 +571,7 @@ pub fn show(ctx: &egui::Context, pin: &crate::state::Pin, hint: Option<bool>) {
         crate::system::shadow::apply(&window_title(id), shadow);
         // 键盘只落在有焦点的那一张上（事实 27）：子 viewport 里的 `input` 就是这个窗的事件
         let fired: Vec<PinIntent> = child.input(|i| {
+            let focused = i.viewport().focused == Some(true);
             i.events
                 .iter()
                 .filter_map(|e| match e {
@@ -573,7 +581,20 @@ pub fn show(ctx: &egui::Context, pin: &crate::state::Pin, hint: Option<bool>) {
                         repeat: false,
                         modifiers,
                         ..
-                    } => key_intent(*key, *modifiers),
+                    } => {
+                        let intent = key_intent(*key, *modifiers);
+                        // CHG-024 REQ-503：按下沿留一行取证——键名、修饰键、焦点、派出的
+                        // 意图。字段只有键名与布尔，不含图像、剪贴板或用户打出的任何文字。
+                        tracing::info!(
+                            "贴图按键 key={key:?} command={} alt={} ctrl={} shift={} focused={} -> {intent:?}",
+                            modifiers.command,
+                            modifiers.alt,
+                            modifiers.ctrl,
+                            modifiers.shift,
+                            focused
+                        );
+                        intent
+                    }
                     _ => None,
                 })
                 .collect()
@@ -676,14 +697,21 @@ pub fn show(ctx: &egui::Context, pin: &crate::state::Pin, hint: Option<bool>) {
         // 文字层那句手势说明留在**图片本体**的悬停里（REQ-002：不进药丸）
         area.on_hover_text(TEXT_LAYER_TIP);
 
-        // 带子展开、且这扇药丸**还没被系统绑成子窗**时：把自己这一帧的 `outer_rect` 现推给
-        // 药丸窗（不绕主窗、只在真变了那一刻发）。绑上之后位置由系统按固定偏移带着走，这里不再推。
+        // 本视口的外框**每帧读一次**（模块规矩第 3 条：位置只从 `outer_rect` 读）。两个用途：
+        // 1. 带子展开、且这扇药丸**还没被系统绑成子窗**时，把外框现推给药丸窗（不绕主窗）。
+        //    绑上之后位置由系统按固定偏移带着走，那里不再推。
+        // 2. CHG-024 REQ-501：左上角跟状态层记的落点不一样了（用户拖过、或系统给默认位
+        //    摆过）＝发一条 [`PinIntent::Moved`]，由 `app.rs` 转交状态层改写。关掉那一刻
+        //    簿记里落的就是最新位置，「打开上一次」因此回得到原位。
+        let outer = child.input(|i| i.viewport().outer_rect);
         if band_open && !pill::is_attached(&root, id) {
-            if let (Some(screen), Some(outer)) = (
-                pill::screen_of(&root),
-                child.input(|i| i.viewport().outer_rect),
-            ) {
-                pill::follow(&root, id, outer, screen, hint_present);
+            if let (Some(screen), Some(rect)) = (pill::screen_of(&root), outer) {
+                pill::follow(&root, id, rect, screen, hint_present);
+            }
+        }
+        if let Some(rect) = outer {
+            if Some(rect.min) != pin_at {
+                local.push(PinIntent::Moved(rect.min));
             }
         }
         if !local.is_empty() {

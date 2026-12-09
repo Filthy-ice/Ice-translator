@@ -321,10 +321,12 @@ impl IceApp {
                 } else {
                     match self.state.next_browse(&shots) {
                         None => self.notice(Tone::Info, "没有更多截图了"),
-                        Some(path) => {
+                        Some((path, at)) => {
                             // 这张历史旁挂着侧车就接着能编辑（CHG-016 REQ-006）；读不成——
                             // 包括压根没标过注——就按纯烧录图钉出来（REQ-009 的优雅退回）。
-                            let id = self.state.pin_from_history(path.clone(), None);
+                            // 落点用簿记里记下的那份（CHG-024 REQ-501）：关掉那一刻在哪，
+                            // 恢复就回到哪；从历史档补的没有落点，照旧让系统摆。
+                            let id = self.state.pin_from_history(path.clone(), at);
                             if let Some(dir) = self.shots_dir.as_ref() {
                                 if let Some(anno) = anno_store::load_sidecar(dir, &path) {
                                     self.state.attach_anno(id, anno);
@@ -1789,6 +1791,11 @@ impl IceApp {
             PinIntent::Close => {
                 self.state.close_pin(id);
             }
+            // CHG-024 REQ-501：贴图窗读到自己的左上角跟状态层记的不一样了（拖过/系统摆
+            // 过默认位）＝转交状态层改写。这里只转交，位置的唯一出处仍是状态层。
+            PinIntent::Moved(at) => {
+                self.state.set_pin_at(id, at);
+            }
             PinIntent::CopyImage => effects.copy_pin = Some(id),
             PinIntent::SaveImage => effects.save_pin = Some(id),
             PinIntent::ToggleBand => {
@@ -1942,12 +1949,33 @@ impl IceApp {
             }
         }
         if let Some(id) = effects.copy_pin {
-            let written = pin_displayed(&self.state, id)
-                .map(|display| clipboard::write_image(display.image()));
+            // CHG-024 REQ-503：复制这一步留一行结果日志（成败、尺寸）。只有 id、尺寸与
+            // 成败，不含图像内容，也不含剪贴板里原有的任何东西。
+            let (size, written) = match pin_displayed(&self.state, id) {
+                Some(display) => {
+                    let size = display.image().dimensions();
+                    (Some(size), Some(clipboard::write_image(display.image())))
+                }
+                None => (None, None),
+            };
             match written {
-                Some(Ok(())) => self.state.toast(Tone::Info, clipboard::COPY_IMAGE_DONE),
-                Some(Err(reason)) => self.state.toast(Tone::Error, reason),
-                None => self.state.toast(Tone::Warn, PIN_GONE_TEXT),
+                Some(Ok(())) => {
+                    if let Some((w, h)) = size {
+                        tracing::info!("复制贴图 id={id:?} {w}x{h} -> ok");
+                    }
+                    self.state.toast(Tone::Info, clipboard::COPY_IMAGE_DONE);
+                }
+                Some(Err(reason)) => {
+                    let head: String = reason.chars().take(120).collect();
+                    if let Some((w, h)) = size {
+                        tracing::info!("复制贴图 id={id:?} {w}x{h} -> 失败：{head}");
+                    }
+                    self.state.toast(Tone::Error, reason);
+                }
+                None => {
+                    tracing::info!(?id, "复制贴图 -> 失败：屏上那一份读不回来");
+                    self.state.toast(Tone::Warn, PIN_GONE_TEXT);
+                }
             }
         }
         if let Some(id) = effects.save_pin {
