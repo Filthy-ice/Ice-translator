@@ -3,7 +3,7 @@
   "id": "CHG-024",
   "title": "贴图两件事：「打开上一次」回到关闭前的位置；点图按 ⌘C 直接复制",
   "version": "v0.2",
-  "status": "IMPLEMENTING",
+  "status": "VERIFIED",
   "kind": "feature",
   "repos": [
     "ice-translator"
@@ -207,6 +207,35 @@
         "verification": "V-002",
         "result": "passed"
       }
+    },
+    {
+      "at": "2026-12-09T10:56:27+00:00",
+      "action": "record",
+      "detail": {
+        "verification": "V-003",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-09T10:56:31+00:00",
+      "action": "record",
+      "detail": {
+        "verification": "V-004",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-09T10:56:34+00:00",
+      "action": "record",
+      "detail": {
+        "verification": "V-005",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-09T10:59:15+00:00",
+      "action": "transition",
+      "detail": "VERIFIED"
     }
   ],
   "approval": {

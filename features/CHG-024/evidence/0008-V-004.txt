@@ -1,0 +1,10 @@
+CHG-024 V-004 业务确认（用户 2026-12-09 会话内走查答复，原话照录）
+走查项：W-24.2 点图像本身按 ⌘C，到别处粘贴得到该贴图
+用户原话：2.可以
+真机日志读数（修前，2026-12-09，/tmp/ice-20261209.log，时间 UTC）：
+  03:45:11Z 贴图按键 key=SuperLeft command=false alt=false ctrl=false shift=false focused=true -> None
+  03:45:14Z 贴图按键 key=SuperLeft …（用户连按四次 Command，带 Command 的 C 从未出现在贴图窗的按键日志里）
+  05:54:59Z 贴图按键 key=C command=false alt=true ctrl=false shift=false focused=true -> None（带 Option 的 C 到达）
+读数结论：带 Command 的 C 没有以按键事件到达——界面层（egui-winit 0.37）默认把 ⌘C 转译成一个"复制"事件、不再入列 C 键；贴图窗与截图遮罩的按键分派只等 C 键。
+据此定下的修法：事件分派同时认那个"复制"事件（与点「复制」同一个意图）；遮罩同补，文字输入框带焦点时让给输入框（提交 ec5f2fa）。
+用户走查答复：2.可以

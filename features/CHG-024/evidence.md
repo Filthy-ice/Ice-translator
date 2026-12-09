@@ -21,3 +21,12 @@ Spec-Hash: 91341da55245f223bd10f5122aca512942f21721699ba2bd5a975afac900916a
 
 - 2026-12-09T10:31:28+00:00 V-002 **passed** VERIFIED_CODE/local
   argv=["bash", "-c", "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings"] exit=0；附件：evidence/0006-V-002.txt；Spec：91341da55245f223bd10f5122aca512942f21721699ba2bd5a975afac900916a
+
+- 2026-12-09T10:56:27+00:00 V-003 **passed** BUSINESS_CONFIRMED/business
+  用户 2026-12-09 走查答复「4.可以」：F6 恢复到关闭前位置、拖动不抽搐、拖过再关用新位置；附件：evidence/0007-V-003.txt；Spec：91341da55245f223bd10f5122aca512942f21721699ba2bd5a975afac900916a
+
+- 2026-12-09T10:56:31+00:00 V-004 **passed** BUSINESS_CONFIRMED/business
+  用户 2026-12-09 走查答复「2.可以」：点图按 ⌘C 到别处粘贴有图；附修前真机日志读数（带 Command 的 C 未以按键事件到达）与据此定下的修法（认界面层的复制事件）；附件：evidence/0008-V-004.txt；Spec：91341da55245f223bd10f5122aca512942f21721699ba2bd5a975afac900916a
+
+- 2026-12-09T10:56:34+00:00 V-005 **passed** BUSINESS_CONFIRMED/business
+  用户 2026-12-09 走查答复「3.可以」：托盘态下按 F6 贴图立即出现，不用再按一次；附件：evidence/0009-V-005.txt；Spec：91341da55245f223bd10f5122aca512942f21721699ba2bd5a975afac900916a
