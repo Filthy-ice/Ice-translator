@@ -3,9 +3,9 @@ Version: v0.1
 Spec-Hash: c1bcef0caa9b7c6b95e7efb20448b4f8e910098ac622814c229dbea4b2598a51
 
 # Tasks（由 tasks.json 生成，勿直接修改）
-- [x] T-001 位置簿记：state.rs 的已关闭队列改成「路径＋落点」并新增改写落点的入口，close_pin 记下关闭那一刻的落点、next_browse 带出落点；pin.rs 在已读外框那一处发现左上角变了就发「贴图移动了」意图（不存坐标、不发移动指令）；app.rs 处理该意图并让「打开上一次」把落点传给建窗 | ice-translator | REQ-501
+- [x] T-001 位置簿记：state.rs 的已关闭队列改成「路径＋落点」，close_pin 多收一个"关闭那一刻的位置"参数（取不到回落出生落点）、next_browse 带出落点；app.rs 在关闭出口从 egui 视口登记表读该窗此刻外框左上角，并让「打开上一次」把落点传给建窗；其余任何时候不回写、不发位置指令（pin.rs 不存坐标） | ice-translator | REQ-501
   Code/Test: crates/ice-app/src/state.rs, crates/ice-app/src/system/pin.rs, crates/ice-app/src/app.rs
-- [x] T-002 位置用例：关闭后队首带落点、恢复的落点等于关闭前、落点改写后再关闭用新落点；既有去重与队首顺序用例只因类型变化机械改动 | ice-translator | REQ-501
+- [x] T-002 位置用例：关闭时带位置则队首记录等于它、next_browse 带出同一位置、取不到时回落出生落点、都没有时为空；既有去重与队首顺序用例只因多一个参数机械改动 | ice-translator | REQ-501
   Code/Test: crates/ice-app/src/state.rs
 - [x] T-003 按键与复制日志：贴图窗按键按下留一行（键名、修饰键、焦点、意图），贴图复制留一行结果（成败、尺寸），info 级，不含图像与文字内容 | ice-translator | REQ-503
   Code/Test: crates/ice-app/src/system/pin.rs, crates/ice-app/src/app.rs

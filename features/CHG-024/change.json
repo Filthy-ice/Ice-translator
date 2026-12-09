@@ -96,6 +96,37 @@
         "verification": "V-002",
         "result": "passed"
       }
+    },
+    {
+      "at": "2026-12-09T09:59:38+00:00",
+      "action": "replan",
+      "detail": "用户 2026-12-09：「每帧回写位置你怎么敢的？我都说了，关闭的时候更新最后的位置，其他时候想怎么拖动怎么拖动」——位置改为只在关闭那一刻读一次，去掉每帧回写与「贴图移动了」意图；验收条款 REQ-501 不变"
+    },
+    {
+      "at": "2026-12-09T09:59:43+00:00",
+      "action": "seal-plan",
+      "detail": "2d02213044342e1eba3ddfa5d87f4c3e642dddd2715ff0648e0bbef72aa3e6cd"
+    },
+    {
+      "at": "2026-12-09T09:59:43+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-12-09T10:00:14+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-001",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-09T10:00:31+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-002",
+        "result": "passed"
+      }
     }
   ],
   "approval": {
@@ -111,5 +142,5 @@
       "ice-translator": "main"
     }
   },
-  "plan_hash": "7f73458d54dbcebc043d952c7994d71c1adde12cd8565941d591eda82bb7e115"
+  "plan_hash": "2d02213044342e1eba3ddfa5d87f4c3e642dddd2715ff0648e0bbef72aa3e6cd"
 }
