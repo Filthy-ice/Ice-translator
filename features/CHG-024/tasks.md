@@ -1,6 +1,6 @@
 Change: CHG-024
-Version: v0.2
-Spec-Hash: 91341da55245f223bd10f5122aca512942f21721699ba2bd5a975afac900916a
+Version: v0.3
+Spec-Hash: b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169
 
 # Tasks（由 tasks.json 生成，勿直接修改）
 - [x] T-001 位置簿记：state.rs 的已关闭队列改成「路径＋落点」，close_pin 多收一个"关闭那一刻的位置"参数（取不到回落出生落点）、next_browse 带出落点；app.rs 在关闭出口从 egui 视口登记表读该窗此刻外框左上角，并让「打开上一次」把落点传给建窗；其余任何时候不回写、不发位置指令（pin.rs 不存坐标） | ice-translator | REQ-501
@@ -17,3 +17,9 @@ Spec-Hash: 91341da55245f223bd10f5122aca512942f21721699ba2bd5a975afac900916a
   Code/Test: crates/ice-app/src/app.rs
 - [x] T-007 文档：docs/06-test-cases.md 加 W-24.3（托盘态下恢复即现） | ice-translator | REQ-504
   Code/Test: docs/06-test-cases.md
+- [x] T-008 贴图自带一条当前提示：state.rs 给贴图加语气/文案/出生时刻与"还活着时的不透明度"，新提示顶掉旧的，寿命与主窗提示条同一常数；app.rs 把贴图复制与遮罩确认并复制的成败两支改写到对应贴图，不再塞主窗提示条 | ice-translator | REQ-505
+  Code/Test: crates/ice-app/src/state.rs, crates/ice-app/src/app.rs
+- [x] T-009 贴图窗绘制：从主窗提示条抽出共用的"画一条提示"函数，贴图窗在图片中心画前景浮层（不拦鼠标、宽度不超图片、活着时自己续帧） | ice-translator | REQ-505
+  Code/Test: crates/ice-app/src/system/pin.rs, crates/ice-app/src/views/mod.rs
+- [x] T-010 用例与文档：复制提示落在贴图而非主窗的无头用例；docs/06-test-cases.md 加 W-24.4；docs/03-ui-design.md 的提示条规则补"贴图复制的结果提示画在贴图上"这一例外 | ice-translator | REQ-505
+  Code/Test: docs/03-ui-design.md, docs/06-test-cases.md, crates/ice-app/src/state.rs, crates/ice-app/src/app.rs

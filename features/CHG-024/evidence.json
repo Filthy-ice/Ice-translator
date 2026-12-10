@@ -234,6 +234,139 @@
       "summary": "用户 2026-12-09 走查答复「3.可以」：托盘态下按 F6 贴图立即出现，不用再按一次",
       "artifact": "evidence/0009-V-005.txt",
       "artifact_hash": "da0a50482984f539f195628d83e6120a36002366aeece61d57f50465dd7e280b"
+    },
+    {
+      "at": "2026-12-10T07:44:56+00:00",
+      "verification": "V-001",
+      "requirements": [
+        "REQ-501",
+        "REQ-502",
+        "REQ-503",
+        "REQ-504",
+        "REQ-505"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ede4f23b12053435732d75c1e21dc93d4df2c3de",
+        "tree_hash": "0983213cf88e6ff13b5c187a91d7cfc9047ed5372bf5b5d754b359c0ca508368",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-024",
+        "version": "v0.3",
+        "spec_hash": "b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169"
+      },
+      "plan_hash": "fc4d31c29eb4a92c1f4d164a8cf6ac44ca12242330ca067a606b02258d3eea5f",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"test\", \"--workspace\"] exit=0",
+      "artifact": "evidence/0010-V-001.txt",
+      "artifact_hash": "155c10358feee4a254adeefa7bcaf4593e0b9ba7881853084bb701db453dee60"
+    },
+    {
+      "at": "2026-12-10T07:44:57+00:00",
+      "verification": "V-002",
+      "requirements": [
+        "REQ-501",
+        "REQ-502",
+        "REQ-503",
+        "REQ-504",
+        "REQ-505"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ede4f23b12053435732d75c1e21dc93d4df2c3de",
+        "tree_hash": "0983213cf88e6ff13b5c187a91d7cfc9047ed5372bf5b5d754b359c0ca508368",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-024",
+        "version": "v0.3",
+        "spec_hash": "b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169"
+      },
+      "plan_hash": "fc4d31c29eb4a92c1f4d164a8cf6ac44ca12242330ca067a606b02258d3eea5f",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings\"] exit=0",
+      "artifact": "evidence/0011-V-002.txt",
+      "artifact_hash": "e0c8bf2d74012acec6cf5faebbbaa68f179621b45d0876792285b09e780c7867"
+    },
+    {
+      "at": "2026-12-10T07:45:09+00:00",
+      "verification": "V-003",
+      "requirements": [
+        "REQ-501"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ede4f23b12053435732d75c1e21dc93d4df2c3de",
+        "tree_hash": "0983213cf88e6ff13b5c187a91d7cfc9047ed5372bf5b5d754b359c0ca508368",
+        "dirty": true
+      },
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "baseline": {
+        "change": "CHG-024",
+        "version": "v0.3",
+        "spec_hash": "b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169"
+      },
+      "plan_hash": "fc4d31c29eb4a92c1f4d164a8cf6ac44ca12242330ca067a606b02258d3eea5f",
+      "result": "passed",
+      "summary": "用户 2026-12-09 走查答复「4.可以」：F6 恢复到关闭前位置、拖动不抽搐、拖过再关用新位置（贴图复制提示改画到贴图上后代码又变，按新基线重录，走查项行为未变）",
+      "artifact": "evidence/0012-V-003.txt",
+      "artifact_hash": "0606c51806781c74a48c917a249966c17997864d3d23dbb45685d4f2bcb0f082"
+    },
+    {
+      "at": "2026-12-10T07:45:10+00:00",
+      "verification": "V-004",
+      "requirements": [
+        "REQ-502"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ede4f23b12053435732d75c1e21dc93d4df2c3de",
+        "tree_hash": "0983213cf88e6ff13b5c187a91d7cfc9047ed5372bf5b5d754b359c0ca508368",
+        "dirty": true
+      },
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "baseline": {
+        "change": "CHG-024",
+        "version": "v0.3",
+        "spec_hash": "b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169"
+      },
+      "plan_hash": "fc4d31c29eb4a92c1f4d164a8cf6ac44ca12242330ca067a606b02258d3eea5f",
+      "result": "passed",
+      "summary": "用户 2026-12-09 走查答复「2.可以」：点图按 ⌘C 到别处粘贴有图；附修前真机日志读数与据此定下的修法（认界面层的复制事件）（按新基线重录）",
+      "artifact": "evidence/0013-V-004.txt",
+      "artifact_hash": "c28aa88421553bdb70b800e8b313364654771a40cd3cb567bf89158ad6e01e5b"
+    },
+    {
+      "at": "2026-12-10T07:45:10+00:00",
+      "verification": "V-005",
+      "requirements": [
+        "REQ-504"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ede4f23b12053435732d75c1e21dc93d4df2c3de",
+        "tree_hash": "0983213cf88e6ff13b5c187a91d7cfc9047ed5372bf5b5d754b359c0ca508368",
+        "dirty": true
+      },
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "baseline": {
+        "change": "CHG-024",
+        "version": "v0.3",
+        "spec_hash": "b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169"
+      },
+      "plan_hash": "fc4d31c29eb4a92c1f4d164a8cf6ac44ca12242330ca067a606b02258d3eea5f",
+      "result": "passed",
+      "summary": "用户 2026-12-09 走查答复「3.可以」：托盘态下按 F6 贴图立即出现，不用再按一次（按新基线重录）",
+      "artifact": "evidence/0014-V-005.txt",
+      "artifact_hash": "da0a50482984f539f195628d83e6120a36002366aeece61d57f50465dd7e280b"
     }
   ]
 }

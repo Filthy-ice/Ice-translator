@@ -1,8 +1,8 @@
 {
   "baseline": {
     "change": "CHG-024",
-    "version": "v0.2",
-    "spec_hash": "91341da55245f223bd10f5122aca512942f21721699ba2bd5a975afac900916a"
+    "version": "v0.3",
+    "spec_hash": "b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169"
   },
   "design": [
     {
@@ -20,6 +20,10 @@
     {
       "requirement": "REQ-504",
       "section": "## REQ-504 实现与验证"
+    },
+    {
+      "requirement": "REQ-505",
+      "section": "## REQ-505 实现与验证"
     }
   ],
   "verifications": [
@@ -29,7 +33,8 @@
         "REQ-501",
         "REQ-502",
         "REQ-503",
-        "REQ-504"
+        "REQ-504",
+        "REQ-505"
       ],
       "repo": "ice-translator",
       "kind": "VERIFIED_CODE",
@@ -48,7 +53,8 @@
         "REQ-501",
         "REQ-502",
         "REQ-503",
-        "REQ-504"
+        "REQ-504",
+        "REQ-505"
       ],
       "repo": "ice-translator",
       "kind": "VERIFIED_CODE",
@@ -93,6 +99,17 @@
       "environment": "business",
       "required": true,
       "note": "业务确认格（无 command，只能 record）：用户真机走查 W-24.3——主窗收托盘、关掉所有贴图后按「打开上一次」，贴图窗立即出现，不用再按一次"
+    },
+    {
+      "id": "V-006",
+      "requirements": [
+        "REQ-505"
+      ],
+      "repo": "ice-translator",
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "required": true,
+      "note": "业务确认格（无 command，只能 record）：用户真机走查 W-24.4——复制一张贴图后提示出现在那张贴图正中并淡出，主窗里不弹；主窗收托盘时同样看得见"
     }
   ]
 }

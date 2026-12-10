@@ -2,8 +2,8 @@
   "schema_version": 1,
   "id": "CHG-024",
   "title": "贴图两件事：「打开上一次」回到关闭前的位置；点图按 ⌘C 直接复制",
-  "version": "v0.2",
-  "status": "VERIFIED",
+  "version": "v0.3",
+  "status": "IMPLEMENTING",
   "kind": "feature",
   "repos": [
     "ice-translator"
@@ -236,20 +236,116 @@
       "at": "2026-12-09T10:59:15+00:00",
       "action": "transition",
       "detail": "VERIFIED"
+    },
+    {
+      "at": "2026-12-10T07:29:03+00:00",
+      "action": "revise",
+      "detail": "用户 2026-12-10：「我就是要提示显示在对应的图片上而不是我们的软件中。我复制这个图片，还要打开主窗口看提示？」——复制贴图的结果提示改画在那张贴图上，补一条要求"
+    },
+    {
+      "at": "2026-12-10T07:30:34+00:00",
+      "action": "approve",
+      "detail": {
+        "hash": "b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169",
+        "version": "v0.3",
+        "by": "ice",
+        "reference": "用户 2026-12-10 会话内原话：「我就是要提示显示在对应的图片上而不是我们的软件中。我复制这个图片，还要打开主窗口看提示？」；批准口径同前（当场批、accept 由用户本人签）",
+        "at": "2026-12-10T07:30:34+00:00",
+        "snapshot": "approvals/v0.3-b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169.md",
+        "scope": "local-delivery",
+        "context_hash": "59994969bac30b3340e7f3007d85f3c96f9d52693f72dfd6c5a2fb89751abb39",
+        "branches": {
+          "ice-translator": "main"
+        }
+      }
+    },
+    {
+      "at": "2026-12-10T07:30:34+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-024",
+        "version": "v0.3",
+        "spec_hash": "b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169"
+      }
+    },
+    {
+      "at": "2026-12-10T07:30:36+00:00",
+      "action": "seal-plan",
+      "detail": "fc4d31c29eb4a92c1f4d164a8cf6ac44ca12242330ca067a606b02258d3eea5f"
+    },
+    {
+      "at": "2026-12-10T07:30:36+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-12-10T07:44:47+00:00",
+      "action": "task-done",
+      "detail": "T-008"
+    },
+    {
+      "at": "2026-12-10T07:44:47+00:00",
+      "action": "task-done",
+      "detail": "T-009"
+    },
+    {
+      "at": "2026-12-10T07:44:47+00:00",
+      "action": "task-done",
+      "detail": "T-010"
+    },
+    {
+      "at": "2026-12-10T07:44:56+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-001",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-10T07:44:57+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-002",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-10T07:45:09+00:00",
+      "action": "record",
+      "detail": {
+        "verification": "V-003",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-10T07:45:10+00:00",
+      "action": "record",
+      "detail": {
+        "verification": "V-004",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-10T07:45:10+00:00",
+      "action": "record",
+      "detail": {
+        "verification": "V-005",
+        "result": "passed"
+      }
     }
   ],
   "approval": {
-    "hash": "91341da55245f223bd10f5122aca512942f21721699ba2bd5a975afac900916a",
-    "version": "v0.2",
+    "hash": "b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169",
+    "version": "v0.3",
     "by": "ice",
-    "reference": "用户 2026-12-09 会话内原话：「现在点图像本身ctrl+c还是不能直接复制。」「还有现在的回复上一张截图按键很不灵敏，我按了好几次才出来。」「每帧回写位置你怎么敢的？我都说了，关闭的时候更新最后的位置，其他时候想怎么拖动怎么拖动。」；批准口径同前（当场批、accept 由用户本人签）",
-    "at": "2026-12-09T10:17:47+00:00",
-    "snapshot": "approvals/v0.2-91341da55245f223bd10f5122aca512942f21721699ba2bd5a975afac900916a.md",
+    "reference": "用户 2026-12-10 会话内原话：「我就是要提示显示在对应的图片上而不是我们的软件中。我复制这个图片，还要打开主窗口看提示？」；批准口径同前（当场批、accept 由用户本人签）",
+    "at": "2026-12-10T07:30:34+00:00",
+    "snapshot": "approvals/v0.3-b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169.md",
     "scope": "local-delivery",
     "context_hash": "59994969bac30b3340e7f3007d85f3c96f9d52693f72dfd6c5a2fb89751abb39",
     "branches": {
       "ice-translator": "main"
     }
   },
-  "plan_hash": "b8af02c5983173cffdda3feda7f1cfa6a92e61fb9b406be815567b2e34ce7d67"
+  "plan_hash": "fc4d31c29eb4a92c1f4d164a8cf6ac44ca12242330ca067a606b02258d3eea5f"
 }

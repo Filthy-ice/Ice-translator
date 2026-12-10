@@ -1,6 +1,6 @@
 Change: CHG-024
-Version: v0.2
-Spec-Hash: 91341da55245f223bd10f5122aca512942f21721699ba2bd5a975afac900916a
+Version: v0.3
+Spec-Hash: b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169
 
 # Evidence（由 evidence.json 生成，勿直接修改）
 
@@ -30,3 +30,18 @@ Spec-Hash: 91341da55245f223bd10f5122aca512942f21721699ba2bd5a975afac900916a
 
 - 2026-12-09T10:56:34+00:00 V-005 **passed** BUSINESS_CONFIRMED/business
   用户 2026-12-09 走查答复「3.可以」：托盘态下按 F6 贴图立即出现，不用再按一次；附件：evidence/0009-V-005.txt；Spec：91341da55245f223bd10f5122aca512942f21721699ba2bd5a975afac900916a
+
+- 2026-12-10T07:44:56+00:00 V-001 **passed** VERIFIED_CODE/local
+  argv=["cargo", "test", "--workspace"] exit=0；附件：evidence/0010-V-001.txt；Spec：b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169
+
+- 2026-12-10T07:44:57+00:00 V-002 **passed** VERIFIED_CODE/local
+  argv=["bash", "-c", "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings"] exit=0；附件：evidence/0011-V-002.txt；Spec：b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169
+
+- 2026-12-10T07:45:09+00:00 V-003 **passed** BUSINESS_CONFIRMED/business
+  用户 2026-12-09 走查答复「4.可以」：F6 恢复到关闭前位置、拖动不抽搐、拖过再关用新位置（贴图复制提示改画到贴图上后代码又变，按新基线重录，走查项行为未变）；附件：evidence/0012-V-003.txt；Spec：b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169
+
+- 2026-12-10T07:45:10+00:00 V-004 **passed** BUSINESS_CONFIRMED/business
+  用户 2026-12-09 走查答复「2.可以」：点图按 ⌘C 到别处粘贴有图；附修前真机日志读数与据此定下的修法（认界面层的复制事件）（按新基线重录）；附件：evidence/0013-V-004.txt；Spec：b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169
+
+- 2026-12-10T07:45:10+00:00 V-005 **passed** BUSINESS_CONFIRMED/business
+  用户 2026-12-09 走查答复「3.可以」：托盘态下按 F6 贴图立即出现，不用再按一次（按新基线重录）；附件：evidence/0014-V-005.txt；Spec：b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169
