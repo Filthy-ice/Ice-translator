@@ -10,7 +10,7 @@ use ice_core::history::HistoryStore;
 use ice_core::language::EngineKind;
 
 use crate::mode::SwitchSource;
-use crate::state::{AppState, Confirm, FailureAction, Job, Tab};
+use crate::state::{AppState, Confirm, FailureAction, Job, Tab, Tone};
 use crate::theme;
 
 pub mod compact;
@@ -137,8 +137,13 @@ pub struct Effects {
     /// 要复制/保存的是**哪张贴图**（CHG-009 REQ-003/004 的「复制」「保存」）。
     /// `Some(id)` 表示"这一帧要点"，落点在 `run_effects` 里做——视图不碰剪贴板也不碰面板。
     pub copy_pin: Option<u64>,
-    /// 遮罩里「复制」那一下：刚确认、已在历史目录里的那一张，把它的文件交回剪贴板
-    pub copy_shot: Option<std::path::PathBuf>,
+    /// 遮罩里「复制」那一下：刚确认、已在历史目录里的那一张，把它的文件交回剪贴板。
+    /// 带上**这次确认刚钉出来的那张贴图号**（CHG-024 REQ-505）：复制结果的提示画在
+    /// 那张贴图上，不进主窗提示条。
+    pub copy_shot: Option<(std::path::PathBuf, u64)>,
+    /// `copy` 这一格的来源是**某张贴图上的裸 C**（复制选中的字）时记下那张的号
+    /// （CHG-024 REQ-505）：提示画回那张贴图；`None` ＝ 主窗自己的复制，照旧走提示条。
+    pub copy_text_pin: Option<u64>,
     /// 同上，走同一把 `panel::request_save`
     pub save_pin: Option<u64>,
     /// 带子里那颗「翻译」被按下：这张贴图要走的链由 T-007 的后半接（识别 → 翻译 →
@@ -683,22 +688,28 @@ pub(crate) fn toasts(ctx: &egui::Context, state: &mut AppState) {
         .show(ctx, |ui| {
             ui.vertical(|ui| {
                 for toast in state.toasts.iter() {
-                    let alpha = toast.opacity();
-                    // `multiply_with_opacity` 一次处理底色、描边、投影（egui 自己那三行就是它）
-                    egui::Frame::popup(ui.style())
-                        .multiply_with_opacity(alpha)
-                        .show(ui, |ui| {
-                            ui.label(
-                                RichText::new(&toast.text)
-                                    .color(theme::tone_color(toast.tone).gamma_multiply(alpha)),
-                            );
-                        });
+                    draw_toast(ui, &toast.text, toast.tone, toast.opacity());
                 }
             });
         })
         .response
         .rect;
     ctx.data_mut(|d| d.insert_temp(toast_band_id(), band));
+}
+
+/// 画**一条**提示：popup 底、字色随语气、整块乘同一个 alpha 线性淡出。
+///
+/// 主窗提示条（`toasts`）与贴图窗自己的提示（CHG-024 REQ-505，`system::pin`）都调这一把
+/// ——画法只有一份，两边观感才不会各漂各的。`alpha` 由调用方按 `crate::state::Toast::opacity`
+/// 现算（同一套 `TOAST_LIFETIME` 与线性式子）；淡的是整块（底色、描边、投影、文字
+/// 一起乘同一个 alpha），所以不会出现"框还在、字先没了"。
+pub(crate) fn draw_toast(ui: &mut egui::Ui, text: &str, tone: Tone, alpha: f32) {
+    // `multiply_with_opacity` 一次处理底色、描边、投影（egui 自己那三行就是它）
+    egui::Frame::popup(ui.style())
+        .multiply_with_opacity(alpha)
+        .show(ui, |ui| {
+            ui.label(RichText::new(text).color(theme::tone_color(tone).gamma_multiply(alpha)));
+        });
 }
 
 /// 提示条那一带的矩形，只给无头断言用（判"是不是落在窗口正中"、"点上去会不会把它点掉"）

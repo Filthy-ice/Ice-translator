@@ -467,6 +467,11 @@ pub struct Pin {
     /// 这一张此刻在文字层上拖选了哪些块（REQ-005）。**每张一条**：选中集合跟着贴图走，
     /// 共用一条就会出"在第一张上选的字，按 C 从第三张复制出去"。
     pub selected: Vec<u32>,
+    /// 这一张自己的"当前提示"（CHG-024 REQ-505）：复制贴图的结果提示画在**这张**的图片
+    /// 正中，不再塞进主窗的提示条——主窗收在托盘时那条根本没人看见。**每张一条**，
+    /// 新来的顶掉旧的；寿命与淡出就是 [`Toast`] 那一套（[`TOAST_LIFETIME`]、线性），
+    /// 不另立第二套常数。`None` = 这张现在没话要说。
+    pub toast: Option<Toast>,
 }
 
 impl Pin {
@@ -513,7 +518,14 @@ impl Pin {
             anno: None,
             compose_due: false,
             selected: Vec::new(),
+            toast: None,
         }
+    }
+
+    /// 这张的当前提示**此刻**还活着吗（CHG-024 REQ-505）。过期即视为不存在：
+    /// 调用方拿 `None` 就什么都不画、也不再续帧，寿命到点它自己"消失"。
+    pub fn live_toast(&self) -> Option<&Toast> {
+        self.toast.as_ref().filter(|toast| !toast.expired())
     }
 
     /// 文字层是不是已经长出来了（REQ-005 的那句"没长出来就不许假装能选"）。
@@ -985,6 +997,21 @@ impl AppState {
             let extra = self.toasts.len() - MAX_TOASTS;
             self.toasts.drain(0..extra);
         }
+    }
+
+    /// 给**某一张贴图**立一条它自己的提示（CHG-024 REQ-505）。整条替换：同一张上
+    /// 新来的顶掉旧的；别的贴图不受影响，主窗的提示条也不动。找不到对应贴图就
+    /// 什么都不做并返回 `false`——调用方不必为一张已经不在的图说任何话。
+    pub fn pin_toast(&mut self, id: RequestId, tone: Tone, text: impl Into<String>) -> bool {
+        let Some(pin) = self.pins.iter_mut().find(|pin| pin.id == id) else {
+            return false;
+        };
+        pin.toast = Some(Toast {
+            tone,
+            text: text.into(),
+            shown_at: std::time::Instant::now(),
+        });
+        true
     }
 
     /// 每帧调一次：过期的提示条自动消失。返回是否有变化（决定要不要请求重绘）。
@@ -3880,6 +3907,86 @@ mod tests {
         assert!(state.tick_float_hint(), "到点要收掉");
         assert!(state.float_hint.is_none());
         assert!(!state.tick_float_hint(), "已经没了再 tick 不报变化");
+    }
+
+    /// CHG-024 REQ-505：复制贴图的结果提示落在**那张贴图**上，不再进主窗提示条。
+    /// 成功那支读回的是同一句文案、Info 语气；主窗 `toasts` 为空。
+    #[test]
+    fn a_pin_copy_toast_lands_on_that_pin_not_the_main_window() {
+        let mut st = capture_state();
+        let id = recognized_pin(&mut st);
+
+        assert!(
+            st.pin_toast(id, Tone::Info, crate::system::clipboard::COPY_IMAGE_DONE),
+            "贴图在，提示就该落得下去"
+        );
+        let toast = st
+            .pins
+            .iter()
+            .find(|pin| pin.id == id)
+            .unwrap()
+            .live_toast()
+            .expect("成功那句要落在贴图上");
+        assert_eq!(toast.text, crate::system::clipboard::COPY_IMAGE_DONE);
+        assert_eq!(toast.tone, Tone::Info);
+        assert!(st.toasts.is_empty(), "主窗提示条不许再收这一句");
+    }
+
+    /// 失败也落在**这张**贴图上（同一处出现、同一套淡出），同样不进主窗。
+    #[test]
+    fn a_failed_pin_copy_also_lands_on_that_pin() {
+        let mut st = capture_state();
+        let id = recognized_pin(&mut st);
+
+        assert!(st.pin_toast(id, Tone::Error, "写入剪贴板失败：测试"));
+        let pin = st.pins.iter().find(|pin| pin.id == id).unwrap();
+        let toast = pin.live_toast().expect("失败那句也要落在贴图上");
+        assert_eq!(toast.tone, Tone::Error);
+        assert_eq!(toast.text, "写入剪贴板失败：测试");
+        assert!(st.toasts.is_empty());
+    }
+
+    /// 过了寿命就是"不存在"：读回 `None`，画的一侧自然什么都不画、也不再续帧。
+    #[test]
+    fn a_pin_toast_is_gone_once_its_lifetime_is_up() {
+        let mut st = capture_state();
+        let id = recognized_pin(&mut st);
+        st.pin_toast(id, Tone::Info, "刚出生");
+        assert!(st.pins[0].live_toast().is_some(), "刚立完该是活的");
+
+        st.pins[0].toast.as_mut().unwrap().shown_at -= TOAST_LIFETIME;
+        assert!(
+            st.pins[0].live_toast().is_none(),
+            "寿命与主窗提示条同一个常数，到点即视为不存在"
+        );
+    }
+
+    /// 同一张上新的顶掉旧的：整条替换，不攒第二条。
+    #[test]
+    fn a_new_pin_toast_replaces_the_previous_one_on_the_same_pin() {
+        let mut st = capture_state();
+        let id = recognized_pin(&mut st);
+        st.pin_toast(id, Tone::Info, "第一句");
+        st.pin_toast(id, Tone::Warn, "第二句");
+
+        let pin = st.pins.iter().find(|pin| pin.id == id).unwrap();
+        let toast = pin.live_toast().expect("新的那句该在");
+        assert_eq!(toast.text, "第二句", "新的整条顶掉旧的");
+        assert_eq!(toast.tone, Tone::Warn);
+    }
+
+    /// 号不在了：什么都不做并返回 `false`——不为一张已经不在的图说任何话，
+    /// 也不许把这句转塞进主窗提示条。
+    #[test]
+    fn pin_toast_for_an_unknown_pin_is_a_no_op() {
+        let mut st = capture_state();
+        recognized_pin(&mut st);
+        assert!(!st.pin_toast(99, Tone::Info, "这句不该有人收到"));
+        assert!(st.toasts.is_empty(), "不许改道去主窗");
+        assert!(
+            st.pins.iter().all(|pin| pin.toast.is_none()),
+            "别的贴图不受影响"
+        );
     }
 
     /// 检不出语言（纯数字）：不翻、不拦，请求按 P4 的回退照常发

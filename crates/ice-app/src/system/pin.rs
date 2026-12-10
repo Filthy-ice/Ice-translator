@@ -612,6 +612,11 @@ pub fn show(ctx: &egui::Context, pin: &crate::state::Pin, hint: Option<bool>) {
     let selected = pin.selected.clone();
     let text_ready = pin.text_ready();
     let shadow = pin.shadow;
+    // CHG-024 REQ-505：这张自己的"当前提示"（文案、语气、出生时刻）**按值**带走——
+    // 闭包是 `'static` 的，`&Pin` 进不去；下一帧重新取，本来就该是这一帧的快照。
+    // 出生时刻就是 `Toast::shown_at`，寿命与淡出都从它算（与主窗提示条同一个常数、
+    // 同一套线性式子），不另立第二套。
+    let toast = pin.live_toast().cloned();
 
     ctx.show_viewport_deferred(viewport, builder, move |ui, _class| {
         let child = ui.ctx().clone();
@@ -755,6 +760,27 @@ pub fn show(ctx: &egui::Context, pin: &crate::state::Pin, hint: Option<bool>) {
 
         // 文字层那句手势说明留在**图片本体**的悬停里（REQ-002：不进药丸）
         area.on_hover_text(TEXT_LAYER_TIP);
+
+        // CHG-024 REQ-505：这张自己的提示画在**图片正中**（贴图窗恒等于图片，视口正中
+        // 就是图片正中），不再画到主窗——主窗收在托盘时那条没人看得见。锚、层级、
+        // 不拦鼠标三项与主窗提示条一致；宽度上限取图片宽减边距，长句折在图片内；
+        // **不存任何坐标**（对齐交给 Area 的 anchor，模块规矩第 3 条不动）。
+        // 画法调主窗提示条抽出来的那把共用的（`views::draw_toast`），不抄第二份。
+        // 闭包是 `Fn`（每帧都跑），提示只借不夺——下一帧重新判存活。
+        if let Some(toast) = toast.as_ref().filter(|toast| !toast.expired()) {
+            let alpha = toast.opacity();
+            egui::Area::new(Id::NULL.with("ice-translator.pin.toast").with(id))
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .order(egui::Order::Foreground)
+                .interactable(false)
+                .show(ui.ctx(), |ui| {
+                    ui.set_max_width(layout.image_rect.width() - 16.0);
+                    crate::views::draw_toast(ui, &toast.text, toast.tone, alpha);
+                });
+            // 还活着就按主窗提示条同一个步长叫醒**这扇窗自己**续帧（子窗闭包里的
+            // request_repaint 只叫得醒子窗，正合需要）；到寿命不再续，提示自行消失。
+            child.request_repaint_after(crate::state::TOAST_FADE_STEP);
+        }
 
         // 本视口的外框**每帧读一次**（模块规矩第 3 条：位置只从 `outer_rect` 读）。用途只剩
         // 一个：带子展开、且这扇药丸**还没被系统绑成子窗**时，把外框现推给药丸窗（不绕主窗）。

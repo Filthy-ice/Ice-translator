@@ -1582,16 +1582,15 @@ impl IceApp {
             MaskOut::ConfirmCopy { display, rect } => {
                 tracing::info!("遮罩：复制");
                 if self.focus_capture(display, rect) {
-                    let path = self.confirm_capture(ctx);
-                    if let Some(path) = path {
-                        effects.copy_shot = Some(path);
+                    if let Some((path, pin)) = self.confirm_capture(ctx) {
+                        effects.copy_shot = Some((path, pin));
                     }
                 }
             }
             MaskOut::ConfirmSave { display, rect } => {
                 tracing::info!("遮罩：保存");
                 if self.focus_capture(display, rect) {
-                    if let Some(path) = self.confirm_capture(ctx) {
+                    if let Some((path, _pin)) = self.confirm_capture(ctx) {
                         let name = path
                             .file_name()
                             .map(|n| n.to_string_lossy().to_string())
@@ -1642,7 +1641,12 @@ impl IceApp {
 
     /// 确认 = 裁 → **到这里才第一次写盘**（REQ-102：确认之前盘上不许有东西）。
     /// 裁不出来就说那一句并关掉遮罩——留一扇截不出东西的遮罩在屏上比一次失败更糟。
-    fn confirm_capture(&mut self, ctx: &egui::Context) -> Option<std::path::PathBuf> {
+    /// 带回 `(路径, 这一张刚钉出来的贴图号)`：确认即钉（REQ-104），「确认并复制」那条路
+    /// 要拿这个号把复制结果的提示画在**那张**贴图上（CHG-024 REQ-505）。
+    fn confirm_capture(
+        &mut self,
+        ctx: &egui::Context,
+    ) -> Option<(std::path::PathBuf, crate::state::RequestId)> {
         let dir = self.shots_dir.clone()?;
         // 标注对象列表从根上下文那格取——与遮罩画的是同一份 Arc，不绕帧回传。
         // 没动过工具就是空列表，合成等于不合成（裁图与先前逐像素同）。
@@ -1699,9 +1703,9 @@ impl IceApp {
                 // 确认即收尾：像素从状态里撤掉、遮罩那几扇窗跟着关，再走 CHG-009 那条钉图链
                 // （REQ-104）。**「对勾」与「固定」是同一件事**（用户 2026-11-09 晚原话），
                 // 确认这一刻就钉上，不留"已确认还没钉"那一格（上限已去掉，钉图必成）
-                self.state.pin_confirmed_capture(path.clone(), anno);
+                let pin = self.state.pin_confirmed_capture(path.clone(), anno);
                 self.age_shots();
-                Some(path)
+                Some((path, pin))
             }
             Err(kind) => {
                 let text = capture::Outcome::Failed(kind)
@@ -1847,7 +1851,13 @@ impl IceApp {
                     .find(|pin| pin.id == id)
                     .and_then(|pin| pin.selection_text());
                 match selected {
-                    Some(text) => effects.copy = Some(text),
+                    // CHG-024 REQ-505：这是**这张贴图**上的操作，复制结果（无论字还是图）
+                    // 的提示都画回这张贴图。文字仍走既有的 `effects.copy` 那条接缝，
+                    // `copy_text_pin` 只记"这条的提示归哪张贴图"。
+                    Some(text) => {
+                        effects.copy = Some(text);
+                        effects.copy_text_pin = Some(id);
+                    }
                     None => effects.copy_pin = Some(id),
                 }
             }
@@ -1947,22 +1957,30 @@ impl IceApp {
         // 贴图那两条出路（CHG-009 REQ-003/004）：**复用上面那两条同一把函数**，
         // 只换像素来源——从这张自己的文件读回（`pin::pixels_of`），长期留一份 RGBA 是六张
         // 几百 MB，而复制/保存都是用户显式点一下，一次读盘换不来第四条任务那套机制。
-        if let Some(path) = effects.copy_shot {
+        // CHG-024 REQ-505：这一支的成败提示画在**刚确认钉出来的那张贴图**上（号由
+        // `confirm_capture` 带出来），主窗提示条不再收它。
+        if let Some((path, pin)) = effects.copy_shot {
             let written = image::ImageReader::open(&path)
                 .ok()
                 .and_then(|r| r.decode().ok())
                 .map(|img| clipboard::write_image(&img.to_rgba8()));
             match written {
                 Some(Ok(())) => {
-                    self.state.toast(Tone::Info, clipboard::COPY_IMAGE_DONE);
+                    self.state
+                        .pin_toast(pin, Tone::Info, clipboard::COPY_IMAGE_DONE);
                     // 遮罩已经关了，焦点没处可还：这一步之后把应用藏起来，
                     // 让键盘回到他刚才那个应用。**这一格是实测缺口**：hide 之后
                     // 前台是不是原来那个应用，今天没量成（见 REQ-102/W-6.6），
                     // 所以只做一次、不写成"一定还得回去"
                     crate::system::cover::step_back();
                 }
-                Some(Err(reason)) => self.state.toast(Tone::Error, reason),
-                None => self.state.toast(Tone::Warn, "这张读不回来，复制没做成"),
+                Some(Err(reason)) => {
+                    self.state.pin_toast(pin, Tone::Error, reason);
+                }
+                None => {
+                    self.state
+                        .pin_toast(pin, Tone::Warn, "这张读不回来，复制没做成");
+                }
             }
         }
         if let Some(id) = effects.copy_pin {
@@ -1980,18 +1998,21 @@ impl IceApp {
                     if let Some((w, h)) = size {
                         tracing::info!("复制贴图 id={id:?} {w}x{h} -> ok");
                     }
-                    self.state.toast(Tone::Info, clipboard::COPY_IMAGE_DONE);
+                    // CHG-024 REQ-505：这句画在**这张贴图**上（⌘C、裸 C、药丸上的「复制」
+                    // 都汇到这一格），主窗里不再弹。
+                    self.state
+                        .pin_toast(id, Tone::Info, clipboard::COPY_IMAGE_DONE);
                 }
                 Some(Err(reason)) => {
                     let head: String = reason.chars().take(120).collect();
                     if let Some((w, h)) = size {
                         tracing::info!("复制贴图 id={id:?} {w}x{h} -> 失败：{head}");
                     }
-                    self.state.toast(Tone::Error, reason);
+                    self.state.pin_toast(id, Tone::Error, reason);
                 }
                 None => {
                     tracing::info!(?id, "复制贴图 -> 失败：屏上那一份读不回来");
-                    self.state.toast(Tone::Warn, PIN_GONE_TEXT);
+                    self.state.pin_toast(id, Tone::Warn, PIN_GONE_TEXT);
                 }
             }
         }
@@ -2009,14 +2030,28 @@ impl IceApp {
             }
         }
         if let Some(text) = effects.copy {
+            // CHG-024 REQ-505：来源是某张贴图上的裸 C（复制选中的字）时，提示画回
+            // 那张贴图；其余来源照旧走主窗提示条。
+            let to_pin = effects.copy_text_pin;
             match clipboard::write(&text) {
                 Ok(()) => {
                     // 即翻开着时这一笔会被下一次轮询读到；记下它，"复制译文"才不会
                     // 立刻拿译文再翻一次（REQ-008 第二条）
                     self.clipboard_watch.note_written(&text);
-                    self.state.toast(Tone::Info, "已复制到剪贴板");
+                    match to_pin {
+                        Some(id) => {
+                            self.state.pin_toast(id, Tone::Info, "已复制到剪贴板");
+                        }
+                        None => self.state.toast(Tone::Info, "已复制到剪贴板"),
+                    }
                 }
-                Err(reason) => self.state.toast(Tone::Error, format!("复制失败：{reason}")),
+                Err(reason) => match to_pin {
+                    Some(id) => {
+                        self.state
+                            .pin_toast(id, Tone::Error, format!("复制失败：{reason}"));
+                    }
+                    None => self.state.toast(Tone::Error, format!("复制失败：{reason}")),
+                },
             }
         }
         if let Some(key) = effects.save_key {
@@ -5281,6 +5316,94 @@ mod tests {
         );
     }
 
+    /// CHG-024 REQ-505：裸 C 复制**文字**那支要记下提示归哪张贴图（画回这一张）；
+    /// 复制图像那支本来就带号（`copy_pin`），不记这一格。
+    #[test]
+    fn bare_c_text_copy_marks_its_pin_for_the_toast() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = plain_state();
+        state.push_pin(dir.path().join("a.png"), None);
+        {
+            let pin = state.pins.first_mut().unwrap();
+            pin.stage = crate::state::RecognitionStage::Done { blocks: 2 };
+            pin.document = Some(crate::system::pin::probe_document());
+        }
+        let mut app = app(dir.path(), state);
+        let ctx = egui::Context::default();
+
+        let mut none = Effects::default();
+        app.apply_pin_intent(&ctx, 1, crate::system::pin::PinIntent::Copy, &mut none);
+        assert_eq!(none.copy_text_pin, None, "复制图像那支走 copy_pin 自己的号");
+
+        app.state.set_pin_selection(1, vec![1, 0]);
+        let mut picked = Effects::default();
+        app.apply_pin_intent(&ctx, 1, crate::system::pin::PinIntent::Copy, &mut picked);
+        assert_eq!(picked.copy_text_pin, Some(1), "复制文字，提示画回这一张");
+    }
+
+    /// CHG-024 REQ-505：贴图复制的结果提示落在**那张贴图**上，主窗提示条为空。
+    /// 无头只走得到"屏上那一份读不回来"这一档（成功/写入失败两支要碰真剪贴板，
+    /// 测试不许动真机剪贴板）：文件没了的贴图按复制，Warn 那句画回这张。
+    #[test]
+    fn a_pin_copy_result_lands_on_the_pin_not_the_main_window() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = plain_state();
+        let id = state.push_pin(dir.path().join("gone.png"), None);
+        let mut app = app(dir.path(), state);
+        let c = ctx();
+
+        let effects = Effects {
+            copy_pin: Some(id),
+            ..Default::default()
+        };
+        app.run_effects(&c, effects);
+
+        let toast = app
+            .state
+            .pins
+            .iter()
+            .find(|pin| pin.id == id)
+            .unwrap()
+            .live_toast()
+            .expect("那句要落在贴图上");
+        assert_eq!(toast.tone, Tone::Warn);
+        assert_eq!(toast.text, PIN_GONE_TEXT);
+        assert!(app.state.toasts.is_empty(), "主窗提示条不许再收这一句");
+    }
+
+    /// CHG-024 REQ-505：遮罩里「确认并复制」的提示画在**这次确认刚钉出来的那张贴图**上。
+    /// 成功那支要写真剪贴板，测试不碰；确认后把文件删掉走"这张读不回来"那一档。
+    #[test]
+    fn the_mask_copy_toast_lands_on_the_pin_it_just_pinned() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = frozen_app(dir.path());
+        assert!(app.focus_capture(
+            1,
+            egui::Rect::from_min_max(egui::pos2(2.0, 3.0), egui::pos2(22.0, 18.0))
+        ));
+        let ctx = egui::Context::default();
+        let (path, pin) = app.confirm_capture(&ctx).expect("确认该裁得出一张");
+        std::fs::remove_file(&path).expect("删掉刚落盘的文件");
+
+        let effects = Effects {
+            copy_shot: Some((path, pin)),
+            ..Default::default()
+        };
+        app.run_effects(&ctx, effects);
+
+        let toast = app
+            .state
+            .pins
+            .iter()
+            .find(|p| p.id == pin)
+            .unwrap()
+            .live_toast()
+            .expect("那句要落在刚钉出来的那张贴图上");
+        assert_eq!(toast.tone, Tone::Warn);
+        assert_eq!(toast.text, "这张读不回来，复制没做成");
+        assert!(app.state.toasts.is_empty(), "主窗提示条不许再收这一句");
+    }
+
     /// 拖选收尾写进的是**这一张**的选中集合：另一张不受影响（六张贴图各说各的）。
     /// 空表是一次写入——它就是取消选中。
     #[test]
@@ -5825,7 +5948,7 @@ mod tests {
                 },
                 erased: Vec::new(),
             });
-        let path = app.confirm_capture(&ctx).expect("确认该裁得出一张");
+        let (path, _pin) = app.confirm_capture(&ctx).expect("确认该裁得出一张");
         assert!(path.exists(), "确认之前不许落盘，确认之后必须落盘");
         let saved = image::open(&path).expect("落盘的该读得回").to_rgba8();
         assert!(
