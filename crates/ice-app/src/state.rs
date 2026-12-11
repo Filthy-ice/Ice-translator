@@ -131,13 +131,15 @@ pub const TOAST_LIFETIME: std::time::Duration = std::time::Duration::from_secs(1
 /// 空闲时一次都不续（NFR-2 的空闲 1% 不受影响）。
 pub const TOAST_FADE_STEP: std::time::Duration = std::time::Duration::from_millis(16);
 
-/// 贴图上那条提示的总寿命（CHG-024 v0.4 REQ-505）。真机走查 2026-12-11 报
-/// 「时间太短而且字体颜色导致看不清」——贴图提示自成一套，不再共用主窗的
-/// `TOAST_LIFETIME`（1 秒）；主窗提示条一族维持用户 2026-10-29 批的 1 秒不动。
-pub const PIN_TOAST_LIFETIME: std::time::Duration = std::time::Duration::from_secs(2);
+/// 贴图上那条提示的总寿命（CHG-024 v0.4 REQ-505，v0.5 抬长）。真机走查 2026-12-11
+/// 报「时间太短而且字体颜色导致看不清」，当日下午看了 v0.4 再改「停留时间还是
+/// 太短，1.5s吧」——贴图提示自成一套，不再共用主窗的 `TOAST_LIFETIME`（1 秒）；
+/// 总时长 2.5 秒＝保持 1.5 秒＋淡出 1 秒。主窗提示条一族维持 2026-10-29 批的
+/// 1 秒不动。
+pub const PIN_TOAST_LIFETIME: std::time::Duration = std::time::Duration::from_millis(2500);
 
-/// 贴图提示「先保持后淡出」的保持占比：前 60%（1.2 秒）恒完全不透明，后 40%
-/// （0.8 秒）线性降到 0。主窗那套是出生即线性变淡，真读得清只有三四百毫秒；
+/// 贴图提示「先保持后淡出」的保持占比：前 60%（1.5 秒）恒完全不透明，后 40%
+/// （1.0 秒）线性降到 0。主窗那套是出生即线性变淡，真读得清只有三四百毫秒；
 /// 贴图这条改成前段钉死不透明，寿命与可读时长才对得上。
 pub const PIN_TOAST_HOLD: f32 = 0.6;
 
@@ -496,7 +498,7 @@ pub struct Pin {
     /// 这一张自己的"当前提示"（CHG-024 REQ-505）：复制贴图的结果提示画在**这张**的图片
     /// 正中，不再塞进主窗的提示条——主窗收在托盘时那条根本没人看见。**每张一条**，
     /// 新来的顶掉旧的；寿命与淡出自成一套（[`PIN_TOAST_LIFETIME`]、先保持后淡出，
-    /// v0.4），与主窗提示条那 1 秒线性的一族分开。`None` = 这张现在没话要说。
+    /// v0.4 定、v0.5 抬长），与主窗提示条那 1 秒线性的一族分开。`None` = 这张现在没话要说。
     pub toast: Option<Toast>,
 }
 
@@ -550,7 +552,7 @@ impl Pin {
 
     /// 这张的当前提示**此刻**还活着吗（CHG-024 REQ-505）。过期即视为不存在：
     /// 调用方拿 `None` 就什么都不画、也不再续帧，寿命到点它自己"消失"。
-    /// 判活按贴图自己的 [`PIN_TOAST_LIFETIME`]（2 秒，v0.4），不走主窗那 1 秒。
+    /// 判活按贴图自己的 [`PIN_TOAST_LIFETIME`]（2.5 秒，v0.5），不走主窗那 1 秒。
     pub fn live_toast(&self) -> Option<&Toast> {
         self.toast
             .as_ref()
