@@ -774,7 +774,7 @@ pub fn show(ctx: &egui::Context, pin: &crate::state::Pin, hint: Option<bool>) {
             .filter(|toast| !toast.expired_for(crate::state::PIN_TOAST_LIFETIME))
         {
             let alpha =
-                toast.opacity_for(crate::state::PIN_TOAST_LIFETIME, crate::state::PIN_TOAST_HOLD);
+                toast.opacity_for(crate::state::PIN_TOAST_HOLD, crate::state::PIN_TOAST_FADE);
             egui::Area::new(Id::NULL.with("ice-translator.pin.toast").with(id))
                 .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
                 .order(egui::Order::Foreground)

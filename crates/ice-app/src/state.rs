@@ -131,17 +131,22 @@ pub const TOAST_LIFETIME: std::time::Duration = std::time::Duration::from_secs(1
 /// 空闲时一次都不续（NFR-2 的空闲 1% 不受影响）。
 pub const TOAST_FADE_STEP: std::time::Duration = std::time::Duration::from_millis(16);
 
-/// 贴图上那条提示的总寿命（CHG-024 v0.4 REQ-505，v0.5 抬长）。真机走查 2026-12-11
-/// 报「时间太短而且字体颜色导致看不清」，当日下午看了 v0.4 再改「停留时间还是
-/// 太短，1.5s吧」——贴图提示自成一套，不再共用主窗的 `TOAST_LIFETIME`（1 秒）；
-/// 总时长 2.5 秒＝保持 1.5 秒＋淡出 1 秒。主窗提示条一族维持 2026-10-29 批的
-/// 1 秒不动。
-pub const PIN_TOAST_LIFETIME: std::time::Duration = std::time::Duration::from_millis(2500);
+/// 贴图上那条提示的**保持段**（CHG-024 v0.4 REQ-505，v0.5/v0.6 两度抬长）。真机
+/// 走查 2026-12-11 报「时间太短而且字体颜色导致看不清」，随后两轮改判「1.5s吧」
+/// 「在长一点2.5s，时间还是太短了」——保持段从 1.2 秒一路抬到 2.5 秒。参数从
+/// 占比改成绝对分段：改判说的是绝对秒数，直接改这一个数就行，不用倒推总数。
+pub const PIN_TOAST_HOLD: std::time::Duration = std::time::Duration::from_millis(2500);
 
-/// 贴图提示「先保持后淡出」的保持占比：前 60%（1.5 秒）恒完全不透明，后 40%
-/// （1.0 秒）线性降到 0。主窗那套是出生即线性变淡，真读得清只有三四百毫秒；
-/// 贴图这条改成前段钉死不透明，寿命与可读时长才对得上。
-pub const PIN_TOAST_HOLD: f32 = 0.6;
+/// 贴图提示的**淡出段**：保持段走完后用 1 秒线性降到 0。主窗那套是出生即线性
+/// 变淡，真读得清只有三四百毫秒；贴图这条前段钉死不透明、尾段才淡，寿命与
+/// 可读时长才对得上。
+pub const PIN_TOAST_FADE: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// 贴图上那条提示的总寿命：保持＋淡出（本工具链的 `Duration` 加法还不能进
+/// const，毫秒直写；两者对不上会被 `pin_toast_lifetime_is_exactly_hold_plus_fade`
+/// 那条用例抓住）。贴图提示自成一套，不再共用主窗的 `TOAST_LIFETIME`（1 秒）；
+/// 主窗提示条一族维持 2026-10-29 批的 1 秒不动。
+pub const PIN_TOAST_LIFETIME: std::time::Duration = std::time::Duration::from_millis(3500);
 
 #[derive(Debug, Clone)]
 pub struct Toast {
@@ -165,19 +170,20 @@ impl Toast {
     /// 这是**画**的一帧里现算的，不是记下来的：一帧只画一次，重绘到了就该更淡。
     /// 越界（年龄为负或远超 lifetime）夹回 0~1，宁可不画也不给出半透明的实心字。
     pub fn opacity(&self) -> f32 {
-        self.opacity_for(TOAST_LIFETIME, 0.0)
+        self.opacity_for(std::time::Duration::ZERO, TOAST_LIFETIME)
     }
 
-    /// 先保持后淡出的不透明度（CHG-024 v0.4）：前 `hold` 占比恒 1.0，其后线性降到 0。
-    /// 主窗那套等价于 `hold = 0`（出生即线性），由无参 [`Toast::opacity`] 兜着。
-    pub fn opacity_for(&self, lifetime: std::time::Duration, hold: f32) -> f32 {
+    /// 先保持后淡出的不透明度（CHG-024 v0.4，v0.6 改绝对分段）：前 `hold` 时长
+    /// 恒 1.0，其后 `fade` 时长线性降到 0。主窗那套等价于 `hold = 0`（出生即
+    /// 线性），由无参 [`Toast::opacity`] 兜着。
+    pub fn opacity_for(&self, hold: std::time::Duration, fade: std::time::Duration) -> f32 {
         let age = self.shown_at.elapsed().as_secs_f32();
-        let life = lifetime.as_secs_f32();
-        let fade_from = life * hold.clamp(0.0, 1.0);
-        if age <= fade_from {
+        if age <= hold.as_secs_f32() {
             1.0
+        } else if fade.is_zero() {
+            0.0
         } else {
-            (1.0 - (age - fade_from) / (life - fade_from)).clamp(0.0, 1.0)
+            (1.0 - (age - hold.as_secs_f32()) / fade.as_secs_f32()).clamp(0.0, 1.0)
         }
     }
 }
@@ -498,7 +504,7 @@ pub struct Pin {
     /// 这一张自己的"当前提示"（CHG-024 REQ-505）：复制贴图的结果提示画在**这张**的图片
     /// 正中，不再塞进主窗的提示条——主窗收在托盘时那条根本没人看见。**每张一条**，
     /// 新来的顶掉旧的；寿命与淡出自成一套（[`PIN_TOAST_LIFETIME`]、先保持后淡出，
-    /// v0.4 定、v0.5 抬长），与主窗提示条那 1 秒线性的一族分开。`None` = 这张现在没话要说。
+    /// v0.4 定、v0.5/v0.6 两度抬长），与主窗提示条那 1 秒线性的一族分开。`None` = 这张现在没话要说。
     pub toast: Option<Toast>,
 }
 
@@ -552,7 +558,7 @@ impl Pin {
 
     /// 这张的当前提示**此刻**还活着吗（CHG-024 REQ-505）。过期即视为不存在：
     /// 调用方拿 `None` 就什么都不画、也不再续帧，寿命到点它自己"消失"。
-    /// 判活按贴图自己的 [`PIN_TOAST_LIFETIME`]（2.5 秒，v0.5），不走主窗那 1 秒。
+    /// 判活按贴图自己的 [`PIN_TOAST_LIFETIME`]（3.5 秒，v0.6），不走主窗那 1 秒。
     pub fn live_toast(&self) -> Option<&Toast> {
         self.toast
             .as_ref()
@@ -3999,9 +4005,17 @@ mod tests {
         );
     }
 
-    /// 先保持后淡出（v0.4）：前 60%（1.2 秒）恒 1.0；后 40% 线性——退到八成寿命
-    /// 那一刻该剩约一半；主窗那套仍是出生即线性（退半寿命剩约一半）。
-    /// 读数来自墙钟，等值断言带 1e-3 容差（跑用例那几微秒不许咬人）。
+    /// 总寿命永远等于保持＋淡出（v0.6 绝对分段的自洽护栏：毫秒直写的总数改漏了
+    /// 会被这条抓住，淡出段凭空变长或凭空消失都过不了）。
+    #[test]
+    fn pin_toast_lifetime_is_exactly_hold_plus_fade() {
+        assert_eq!(PIN_TOAST_LIFETIME, PIN_TOAST_HOLD + PIN_TOAST_FADE);
+    }
+
+    /// 先保持后淡出（v0.4 定、v0.6 改绝对分段）：保持段（`PIN_TOAST_HOLD`，2.5 秒）
+    /// 内恒 1.0；淡出段线性——保持段走掉一半那刻该剩约 0.5；主窗那套仍是出生即
+    /// 线性（退半寿命剩约一半）。读数来自墙钟，等值断言带 1e-3 容差（跑用例那
+    /// 几微秒不许咬人）。
     #[test]
     fn pin_toast_holds_full_opacity_then_fades_linearly() {
         let toast_at = |age: std::time::Duration| Toast {
@@ -4011,24 +4025,22 @@ mod tests {
         };
         let close = |got: f32, want: f32| (got - want).abs() < 1e-3;
 
-        let half_pin = PIN_TOAST_LIFETIME.as_secs_f32() * 0.5;
         assert!(
             close(
-                toast_at(std::time::Duration::from_secs_f32(half_pin))
-                    .opacity_for(PIN_TOAST_LIFETIME, PIN_TOAST_HOLD),
+                toast_at(PIN_TOAST_HOLD - std::time::Duration::from_millis(100))
+                    .opacity_for(PIN_TOAST_HOLD, PIN_TOAST_FADE),
                 1.0
             ),
-            "前 60% 是保持段，半寿命处不许已经变淡"
+            "保持段还差 100ms 走完，不许已经变淡"
         );
 
-        let most_pin = PIN_TOAST_LIFETIME.as_secs_f32() * 0.8;
+        let half_fade = PIN_TOAST_HOLD + PIN_TOAST_FADE / 2;
         assert!(
             close(
-                toast_at(std::time::Duration::from_secs_f32(most_pin))
-                    .opacity_for(PIN_TOAST_LIFETIME, PIN_TOAST_HOLD),
+                toast_at(half_fade).opacity_for(PIN_TOAST_HOLD, PIN_TOAST_FADE),
                 0.5
             ),
-            "淡出段线性：八成寿命处该剩一半"
+            "淡出段线性：淡出一半那刻该剩一半"
         );
 
         let half_main = TOAST_LIFETIME.as_secs_f32() * 0.5;
