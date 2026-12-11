@@ -1,0 +1,3 @@
+二进制待人工核对：assets/icon/icon-1024.png · 848177 字节 · sha256 1af5b3371fa6
+敏感信息基线扫描通过（不能替代完整 DLP/Gitleaks）
+

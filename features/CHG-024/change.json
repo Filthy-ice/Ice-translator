@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "CHG-024",
   "title": "贴图两件事：「打开上一次」回到关闭前的位置；点图按 ⌘C 直接复制",
-  "version": "v0.4",
+  "version": "v0.5",
   "status": "IMPLEMENTING",
   "kind": "feature",
   "repos": [
@@ -414,20 +414,82 @@
         "verification": "V-002",
         "result": "passed"
       }
+    },
+    {
+      "at": "2026-12-11T06:03:05+00:00",
+      "action": "revise",
+      "detail": "用户 2026-12-11 下午走查 v0.4 后改判「停留时间还是太短，1.5s吧」——保持段 1.2 秒抬到 1.5 秒（总时长 2→2.5 秒），其余不动"
+    },
+    {
+      "at": "2026-12-11T06:03:08+00:00",
+      "action": "approve",
+      "detail": {
+        "hash": "dde42c392a0fcb7a5389412976f0314543cc1834a1b9cbbe6f1148b68d8954e4",
+        "version": "v0.5",
+        "by": "ice",
+        "reference": "用户 2026-12-11 会话内改判「停留时间还是太短，1.5s吧」；口径同前（当场批、accept 由用户本人签）",
+        "at": "2026-12-11T06:03:08+00:00",
+        "snapshot": "approvals/v0.5-dde42c392a0fcb7a5389412976f0314543cc1834a1b9cbbe6f1148b68d8954e4.md",
+        "scope": "local-delivery",
+        "context_hash": "59994969bac30b3340e7f3007d85f3c96f9d52693f72dfd6c5a2fb89751abb39",
+        "branches": {
+          "ice-translator": "main"
+        }
+      }
+    },
+    {
+      "at": "2026-12-11T06:03:09+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-024",
+        "version": "v0.5",
+        "spec_hash": "dde42c392a0fcb7a5389412976f0314543cc1834a1b9cbbe6f1148b68d8954e4"
+      }
+    },
+    {
+      "at": "2026-12-11T06:03:11+00:00",
+      "action": "seal-plan",
+      "detail": "1007619e606e730e30d8eea167e52d6c173611af428d8a267578eed5642e7096"
+    },
+    {
+      "at": "2026-12-11T06:03:12+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-12-11T06:04:09+00:00",
+      "action": "task-done",
+      "detail": "T-013"
+    },
+    {
+      "at": "2026-12-11T06:04:12+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-001",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-11T06:04:13+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-002",
+        "result": "passed"
+      }
     }
   ],
   "approval": {
-    "hash": "2c6529b4920ad694e103746afc36cda6eaa1de37f8c4bf4e80b86eb55b82b1ef",
-    "version": "v0.4",
+    "hash": "dde42c392a0fcb7a5389412976f0314543cc1834a1b9cbbe6f1148b68d8954e4",
+    "version": "v0.5",
     "by": "ice",
-    "reference": "用户 2026-12-11 会话内缺陷陈述「现在的提示是在图片上，但是时间太短而且字体颜色导致看不清。」＋当日「继续」授权按此修；口径同前（当场批、accept 由用户本人签）",
-    "at": "2026-12-11T05:49:14+00:00",
-    "snapshot": "approvals/v0.4-2c6529b4920ad694e103746afc36cda6eaa1de37f8c4bf4e80b86eb55b82b1ef.md",
+    "reference": "用户 2026-12-11 会话内改判「停留时间还是太短，1.5s吧」；口径同前（当场批、accept 由用户本人签）",
+    "at": "2026-12-11T06:03:08+00:00",
+    "snapshot": "approvals/v0.5-dde42c392a0fcb7a5389412976f0314543cc1834a1b9cbbe6f1148b68d8954e4.md",
     "scope": "local-delivery",
     "context_hash": "59994969bac30b3340e7f3007d85f3c96f9d52693f72dfd6c5a2fb89751abb39",
     "branches": {
       "ice-translator": "main"
     }
   },
-  "plan_hash": "8053919dc72fe265ff32f7b7405d10fc207de802abb0612c5b9c1dfa40f8d199"
+  "plan_hash": "1007619e606e730e30d8eea167e52d6c173611af428d8a267578eed5642e7096"
 }

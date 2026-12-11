@@ -24,4 +24,4 @@
 | [CHG-021](../features/CHG-021/spec.md) | v0.2 | IMPLEMENTING | 遮罩抬到系统菜单弹层之上、屏顶探出一截，一轮只留一个选框（改口 CHG-010 REQ-101/102） |
 | [CHG-022](../features/CHG-022/spec.md) | v0.1 | IMPLEMENTING | 截图遮罩·单击判据合一（修 D-59：在识别窗里框选不再交出整扇窗） |
 | [CHG-023](../features/CHG-023/spec.md) | v0.3 | VERIFIED | 敏感信息门禁覆盖全仓文件，拦截词表改摘要存放，补第三方许可清单与全历史词扫描 |
-| [CHG-024](../features/CHG-024/spec.md) | v0.4 | IMPLEMENTING | 贴图两件事：「打开上一次」回到关闭前的位置；点图按 ⌘C 直接复制 |
+| [CHG-024](../features/CHG-024/spec.md) | v0.5 | IMPLEMENTING | 贴图两件事：「打开上一次」回到关闭前的位置；点图按 ⌘C 直接复制 |

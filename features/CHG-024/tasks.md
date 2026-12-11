@@ -1,6 +1,6 @@
 Change: CHG-024
-Version: v0.4
-Spec-Hash: 2c6529b4920ad694e103746afc36cda6eaa1de37f8c4bf4e80b86eb55b82b1ef
+Version: v0.5
+Spec-Hash: dde42c392a0fcb7a5389412976f0314543cc1834a1b9cbbe6f1148b68d8954e4
 
 # Tasks（由 tasks.json 生成，勿直接修改）
 - [x] T-001 位置簿记：state.rs 的已关闭队列改成「路径＋落点」，close_pin 多收一个"关闭那一刻的位置"参数（取不到回落出生落点）、next_browse 带出落点；app.rs 在关闭出口从 egui 视口登记表读该窗此刻外框左上角，并让「打开上一次」把落点传给建窗；其余任何时候不回写、不发位置指令（pin.rs 不存坐标） | ice-translator | REQ-501
@@ -27,3 +27,5 @@ Spec-Hash: 2c6529b4920ad694e103746afc36cda6eaa1de37f8c4bf4e80b86eb55b82b1ef
   Code/Test: crates/ice-app/src/state.rs, crates/ice-app/src/views/mod.rs, crates/ice-app/src/system/pin.rs
 - [x] T-012 用例与文档（v0.4）：贴图提示 2 秒判活、前 60% 恒不透明后段线性、主窗提示条仍 1 秒线性的无头用例；docs/06-test-cases.md 的 W-24.4 期望改口径；docs/03-ui-design.md 贴图提示例外补时长与样式 | ice-translator | REQ-505
   Code/Test: crates/ice-app/src/state.rs, docs/06-test-cases.md, docs/03-ui-design.md
+- [x] T-013 时长改判 v0.5：PIN_TOAST_LIFETIME 2s→2.5s（保持段 1.2s→1.5s、淡出段 0.8s→1.0s，占比 60/40 不变），注释与两份文档口径同步 | ice-translator | REQ-505
+  Code/Test: crates/ice-app/src/state.rs, docs/03-ui-design.md, docs/06-test-cases.md
