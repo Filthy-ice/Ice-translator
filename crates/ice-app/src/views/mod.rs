@@ -712,6 +712,37 @@ pub(crate) fn draw_toast(ui: &mut egui::Ui, text: &str, tone: Tone, alpha: f32) 
         });
 }
 
+/// 画**贴图上**的那条提示（CHG-024 v0.4 REQ-505）：近黑圆角药丸底＋白字加粗，
+/// 语气色缩成衬底左缘一小条。不与主窗的 [`draw_toast`] 共用画法——那条画在应用自己
+/// 的浅底界面上，语气色直接当字色没问题；这条要叠在**任意亮暗的截图**正中，浅底蓝字
+/// 在亮图上读不清（真机走查 2026-12-11「字体颜色导致看不清」），深底白字两头都站得住。
+/// 整块仍乘同一个 `alpha`（底、字、小条一起淡，不出现"框在字先没了"）。
+pub(crate) fn draw_pin_toast(ui: &mut egui::Ui, text: &str, tone: Tone, alpha: f32) {
+    let response = egui::Frame::default()
+        .fill(egui::Color32::from_rgb(24, 26, 30))
+        .corner_radius(egui::CornerRadius::same(8))
+        .stroke(egui::Stroke::NONE)
+        .inner_margin(egui::Margin::symmetric(14, 9))
+        .multiply_with_opacity(alpha)
+        .show(ui, |ui| {
+            ui.set_min_width(0.0);
+            ui.label(
+                RichText::new(text)
+                    .color(egui::Color32::WHITE.gamma_multiply(alpha))
+                    .strong(),
+            );
+        })
+        .response;
+    // 语气色小条：贴着药丸左缘内侧、上下各缩 5px 的 3px 竖条，圆头；与整块同乘 alpha。
+    let mut strip = response.rect;
+    strip.set_left(strip.left() + 7.0);
+    strip.set_right(strip.left() + 3.0);
+    strip.set_top(strip.top() + 5.0);
+    strip.set_bottom(strip.bottom() - 5.0);
+    ui.painter()
+        .rect_filled(strip, 1.5, theme::tone_color(tone).gamma_multiply(alpha));
+}
+
 /// 提示条那一带的矩形，只给无头断言用（判"是不是落在窗口正中"、"点上去会不会把它点掉"）
 #[cfg(test)]
 pub(crate) fn recorded_toast_band(ctx: &egui::Context) -> Option<egui::Rect> {
