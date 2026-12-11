@@ -541,6 +541,106 @@
       "summary": "argv=[\"bash\", \"-c\", \"cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings\"] exit=0",
       "artifact": "evidence/0020-V-002.txt",
       "artifact_hash": "f13c09869c04bae3d74343c5687fd4761ce5b4b495abfbd2e147dfc26a6e6445"
+    },
+    {
+      "at": "2026-12-11T06:47:41+00:00",
+      "verification": "V-006",
+      "requirements": [
+        "REQ-505"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "97f039bf0e407f1493142dfbcca2a59ee8c09d38",
+        "tree_hash": "3438149499b3a9bee8197605d9b772f073fc141b1fedd38987d0059a70f44584",
+        "dirty": true
+      },
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "baseline": {
+        "change": "CHG-024",
+        "version": "v0.6",
+        "spec_hash": "f6b33b2cf3151d37c7ce9233b079e08787ab5d58e0932c34c260071f06f1e87c"
+      },
+      "plan_hash": "02ee9c89c731892323e844aab1639ddda0d8ffe5cffd9d075263035de31073a2",
+      "result": "passed",
+      "summary": "用户 2026-12-11 走查 W-24.4 答复「可以了，很漂亮。」——贴图复制提示深底白字、保持 2.5 秒后 1 秒淡出，亮暗图可读、托盘态可见；针对 14:16 重编后的 v0.6 真机构建",
+      "artifact": "evidence/0021-V-006.txt",
+      "artifact_hash": "d6946de6906b28ecd88eb04a1d391d96ee430c6a48d06c3ce85e8d5d5c4a90bc"
+    },
+    {
+      "at": "2026-12-11T06:48:13+00:00",
+      "verification": "V-003",
+      "requirements": [
+        "REQ-501"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "97f039bf0e407f1493142dfbcca2a59ee8c09d38",
+        "tree_hash": "3438149499b3a9bee8197605d9b772f073fc141b1fedd38987d0059a70f44584",
+        "dirty": true
+      },
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "baseline": {
+        "change": "CHG-024",
+        "version": "v0.6",
+        "spec_hash": "f6b33b2cf3151d37c7ce9233b079e08787ab5d58e0932c34c260071f06f1e87c"
+      },
+      "plan_hash": "02ee9c89c731892323e844aab1639ddda0d8ffe5cffd9d075263035de31073a2",
+      "result": "passed",
+      "summary": "用户 2026-12-09 走查答复「4.可以」：F6 恢复到关闭前位置、拖动不抽搐、拖过再关用新位置——按 v0.6 新计划哈希重落，行为未变",
+      "artifact": "evidence/0022-V-003.txt",
+      "artifact_hash": "1617aa04c0b6adec39061ebba479eda5dddf7dabdc29f8700feaf89832088739"
+    },
+    {
+      "at": "2026-12-11T06:48:13+00:00",
+      "verification": "V-004",
+      "requirements": [
+        "REQ-502"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "97f039bf0e407f1493142dfbcca2a59ee8c09d38",
+        "tree_hash": "3438149499b3a9bee8197605d9b772f073fc141b1fedd38987d0059a70f44584",
+        "dirty": true
+      },
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "baseline": {
+        "change": "CHG-024",
+        "version": "v0.6",
+        "spec_hash": "f6b33b2cf3151d37c7ce9233b079e08787ab5d58e0932c34c260071f06f1e87c"
+      },
+      "plan_hash": "02ee9c89c731892323e844aab1639ddda0d8ffe5cffd9d075263035de31073a2",
+      "result": "passed",
+      "summary": "用户 2026-12-09 走查答复「2.可以」：点图按 ⌘C 到别处粘贴有图（修法＝分派认界面层\"复制\"事件，附修前真机日志读数）——按 v0.6 新计划哈希重落，行为未变",
+      "artifact": "evidence/0023-V-004.txt",
+      "artifact_hash": "83f257489a1087e8902dd1d194f5016a2091abe725a273a6f3795586e63eadaf"
+    },
+    {
+      "at": "2026-12-11T06:48:14+00:00",
+      "verification": "V-005",
+      "requirements": [
+        "REQ-504"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "97f039bf0e407f1493142dfbcca2a59ee8c09d38",
+        "tree_hash": "3438149499b3a9bee8197605d9b772f073fc141b1fedd38987d0059a70f44584",
+        "dirty": true
+      },
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "baseline": {
+        "change": "CHG-024",
+        "version": "v0.6",
+        "spec_hash": "f6b33b2cf3151d37c7ce9233b079e08787ab5d58e0932c34c260071f06f1e87c"
+      },
+      "plan_hash": "02ee9c89c731892323e844aab1639ddda0d8ffe5cffd9d075263035de31073a2",
+      "result": "passed",
+      "summary": "用户 2026-12-09 走查答复「3.可以」：托盘态下按 F6 贴图立即出现，不用再按一次——按 v0.6 新计划哈希重落，行为未变",
+      "artifact": "evidence/0024-V-005.txt",
+      "artifact_hash": "efe7e42ebc1973b8e6ecfc20da05c5171f45fd8fdd9d78b52d6b6c096695398b"
     }
   ]
 }

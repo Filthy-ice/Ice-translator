@@ -63,3 +63,15 @@ Spec-Hash: f6b33b2cf3151d37c7ce9233b079e08787ab5d58e0932c34c260071f06f1e87c
 
 - 2026-12-11T06:11:23+00:00 V-002 **passed** VERIFIED_CODE/local
   argv=["bash", "-c", "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings"] exit=0；附件：evidence/0020-V-002.txt；Spec：f6b33b2cf3151d37c7ce9233b079e08787ab5d58e0932c34c260071f06f1e87c
+
+- 2026-12-11T06:47:41+00:00 V-006 **passed** BUSINESS_CONFIRMED/business
+  用户 2026-12-11 走查 W-24.4 答复「可以了，很漂亮。」——贴图复制提示深底白字、保持 2.5 秒后 1 秒淡出，亮暗图可读、托盘态可见；针对 14:16 重编后的 v0.6 真机构建；附件：evidence/0021-V-006.txt；Spec：f6b33b2cf3151d37c7ce9233b079e08787ab5d58e0932c34c260071f06f1e87c
+
+- 2026-12-11T06:48:13+00:00 V-003 **passed** BUSINESS_CONFIRMED/business
+  用户 2026-12-09 走查答复「4.可以」：F6 恢复到关闭前位置、拖动不抽搐、拖过再关用新位置——按 v0.6 新计划哈希重落，行为未变；附件：evidence/0022-V-003.txt；Spec：f6b33b2cf3151d37c7ce9233b079e08787ab5d58e0932c34c260071f06f1e87c
+
+- 2026-12-11T06:48:13+00:00 V-004 **passed** BUSINESS_CONFIRMED/business
+  用户 2026-12-09 走查答复「2.可以」：点图按 ⌘C 到别处粘贴有图（修法＝分派认界面层"复制"事件，附修前真机日志读数）——按 v0.6 新计划哈希重落，行为未变；附件：evidence/0023-V-004.txt；Spec：f6b33b2cf3151d37c7ce9233b079e08787ab5d58e0932c34c260071f06f1e87c
+
+- 2026-12-11T06:48:14+00:00 V-005 **passed** BUSINESS_CONFIRMED/business
+  用户 2026-12-09 走查答复「3.可以」：托盘态下按 F6 贴图立即出现，不用再按一次——按 v0.6 新计划哈希重落，行为未变；附件：evidence/0024-V-005.txt；Spec：f6b33b2cf3151d37c7ce9233b079e08787ab5d58e0932c34c260071f06f1e87c
