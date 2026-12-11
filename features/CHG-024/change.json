@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "CHG-024",
   "title": "贴图两件事：「打开上一次」回到关闭前的位置；点图按 ⌘C 直接复制",
-  "version": "v0.3",
+  "version": "v0.4",
   "status": "IMPLEMENTING",
   "kind": "feature",
   "repos": [
@@ -332,20 +332,102 @@
         "verification": "V-005",
         "result": "passed"
       }
+    },
+    {
+      "at": "2026-12-11T05:49:06+00:00",
+      "action": "revise",
+      "detail": "用户 2026-12-11 真机走查 W-24.4 报「现在的提示是在图片上，但是时间太短而且字体颜色导致看不清」——贴图提示的时长加长并改成先保持后淡出，样式改深色衬底白字保证任意图片上可读；主窗提示条一族不动"
+    },
+    {
+      "at": "2026-12-11T05:49:14+00:00",
+      "action": "approve",
+      "detail": {
+        "hash": "2c6529b4920ad694e103746afc36cda6eaa1de37f8c4bf4e80b86eb55b82b1ef",
+        "version": "v0.4",
+        "by": "ice",
+        "reference": "用户 2026-12-11 会话内缺陷陈述「现在的提示是在图片上，但是时间太短而且字体颜色导致看不清。」＋当日「继续」授权按此修；口径同前（当场批、accept 由用户本人签）",
+        "at": "2026-12-11T05:49:14+00:00",
+        "snapshot": "approvals/v0.4-2c6529b4920ad694e103746afc36cda6eaa1de37f8c4bf4e80b86eb55b82b1ef.md",
+        "scope": "local-delivery",
+        "context_hash": "59994969bac30b3340e7f3007d85f3c96f9d52693f72dfd6c5a2fb89751abb39",
+        "branches": {
+          "ice-translator": "main"
+        }
+      }
+    },
+    {
+      "at": "2026-12-11T05:49:14+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-024",
+        "version": "v0.4",
+        "spec_hash": "2c6529b4920ad694e103746afc36cda6eaa1de37f8c4bf4e80b86eb55b82b1ef"
+      }
+    },
+    {
+      "at": "2026-12-11T05:50:06+00:00",
+      "action": "seal-plan",
+      "detail": "0edb8ebc2ddd2d53e331376aaa7d32a61eaecf530255529eb4c99f6c562c7706"
+    },
+    {
+      "at": "2026-12-11T05:50:11+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-12-11T05:55:53+00:00",
+      "action": "replan",
+      "detail": "封存后 design.md 的隔离一行改为与实码一致（存活经 live_toast、不透明度在贴图窗现算），计划重封"
+    },
+    {
+      "at": "2026-12-11T05:55:56+00:00",
+      "action": "seal-plan",
+      "detail": "8053919dc72fe265ff32f7b7405d10fc207de802abb0612c5b9c1dfa40f8d199"
+    },
+    {
+      "at": "2026-12-11T05:56:01+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-12-11T05:56:01+00:00",
+      "action": "task-done",
+      "detail": "T-011"
+    },
+    {
+      "at": "2026-12-11T05:56:01+00:00",
+      "action": "task-done",
+      "detail": "T-012"
+    },
+    {
+      "at": "2026-12-11T05:56:08+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-001",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-11T05:56:14+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-002",
+        "result": "passed"
+      }
     }
   ],
   "approval": {
-    "hash": "b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169",
-    "version": "v0.3",
+    "hash": "2c6529b4920ad694e103746afc36cda6eaa1de37f8c4bf4e80b86eb55b82b1ef",
+    "version": "v0.4",
     "by": "ice",
-    "reference": "用户 2026-12-10 会话内原话：「我就是要提示显示在对应的图片上而不是我们的软件中。我复制这个图片，还要打开主窗口看提示？」；批准口径同前（当场批、accept 由用户本人签）",
-    "at": "2026-12-10T07:30:34+00:00",
-    "snapshot": "approvals/v0.3-b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169.md",
+    "reference": "用户 2026-12-11 会话内缺陷陈述「现在的提示是在图片上，但是时间太短而且字体颜色导致看不清。」＋当日「继续」授权按此修；口径同前（当场批、accept 由用户本人签）",
+    "at": "2026-12-11T05:49:14+00:00",
+    "snapshot": "approvals/v0.4-2c6529b4920ad694e103746afc36cda6eaa1de37f8c4bf4e80b86eb55b82b1ef.md",
     "scope": "local-delivery",
     "context_hash": "59994969bac30b3340e7f3007d85f3c96f9d52693f72dfd6c5a2fb89751abb39",
     "branches": {
       "ice-translator": "main"
     }
   },
-  "plan_hash": "fc4d31c29eb4a92c1f4d164a8cf6ac44ca12242330ca067a606b02258d3eea5f"
+  "plan_hash": "8053919dc72fe265ff32f7b7405d10fc207de802abb0612c5b9c1dfa40f8d199"
 }

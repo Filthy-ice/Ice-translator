@@ -367,6 +367,64 @@
       "summary": "用户 2026-12-09 走查答复「3.可以」：托盘态下按 F6 贴图立即出现，不用再按一次（按新基线重录）",
       "artifact": "evidence/0014-V-005.txt",
       "artifact_hash": "da0a50482984f539f195628d83e6120a36002366aeece61d57f50465dd7e280b"
+    },
+    {
+      "at": "2026-12-11T05:56:08+00:00",
+      "verification": "V-001",
+      "requirements": [
+        "REQ-501",
+        "REQ-502",
+        "REQ-503",
+        "REQ-504",
+        "REQ-505"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "59ae4e55655a732873139afe860921b3769b4326",
+        "tree_hash": "082ab59f727e5e002e0239f1c22594009369eb5520d3e238beaf93cad13abf9b",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-024",
+        "version": "v0.4",
+        "spec_hash": "2c6529b4920ad694e103746afc36cda6eaa1de37f8c4bf4e80b86eb55b82b1ef"
+      },
+      "plan_hash": "8053919dc72fe265ff32f7b7405d10fc207de802abb0612c5b9c1dfa40f8d199",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"test\", \"--workspace\"] exit=0",
+      "artifact": "evidence/0015-V-001.txt",
+      "artifact_hash": "5014f20c61864453594c6bb1acf0a5ed0896b2c9446b6fdefa6f650b0e630c2a"
+    },
+    {
+      "at": "2026-12-11T05:56:14+00:00",
+      "verification": "V-002",
+      "requirements": [
+        "REQ-501",
+        "REQ-502",
+        "REQ-503",
+        "REQ-504",
+        "REQ-505"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "59ae4e55655a732873139afe860921b3769b4326",
+        "tree_hash": "082ab59f727e5e002e0239f1c22594009369eb5520d3e238beaf93cad13abf9b",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-024",
+        "version": "v0.4",
+        "spec_hash": "2c6529b4920ad694e103746afc36cda6eaa1de37f8c4bf4e80b86eb55b82b1ef"
+      },
+      "plan_hash": "8053919dc72fe265ff32f7b7405d10fc207de802abb0612c5b9c1dfa40f8d199",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings\"] exit=0",
+      "artifact": "evidence/0016-V-002.txt",
+      "artifact_hash": "52f573f4190e39275522c31aec7786c7bd485ceef658b5c2e23e46aa6f897f08"
     }
   ]
 }

@@ -1,6 +1,6 @@
 Change: CHG-024
-Version: v0.3
-Spec-Hash: b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169
+Version: v0.4
+Spec-Hash: 2c6529b4920ad694e103746afc36cda6eaa1de37f8c4bf4e80b86eb55b82b1ef
 
 # Evidence（由 evidence.json 生成，勿直接修改）
 
@@ -45,3 +45,9 @@ Spec-Hash: b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169
 
 - 2026-12-10T07:45:10+00:00 V-005 **passed** BUSINESS_CONFIRMED/business
   用户 2026-12-09 走查答复「3.可以」：托盘态下按 F6 贴图立即出现，不用再按一次（按新基线重录）；附件：evidence/0014-V-005.txt；Spec：b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169
+
+- 2026-12-11T05:56:08+00:00 V-001 **passed** VERIFIED_CODE/local
+  argv=["cargo", "test", "--workspace"] exit=0；附件：evidence/0015-V-001.txt；Spec：2c6529b4920ad694e103746afc36cda6eaa1de37f8c4bf4e80b86eb55b82b1ef
+
+- 2026-12-11T05:56:14+00:00 V-002 **passed** VERIFIED_CODE/local
+  argv=["bash", "-c", "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings"] exit=0；附件：evidence/0016-V-002.txt；Spec：2c6529b4920ad694e103746afc36cda6eaa1de37f8c4bf4e80b86eb55b82b1ef

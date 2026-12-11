@@ -1,8 +1,8 @@
 {
   "baseline": {
     "change": "CHG-024",
-    "version": "v0.3",
-    "spec_hash": "b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169"
+    "version": "v0.4",
+    "spec_hash": "2c6529b4920ad694e103746afc36cda6eaa1de37f8c4bf4e80b86eb55b82b1ef"
   },
   "tasks": [
     {
@@ -133,6 +133,34 @@
         "docs/06-test-cases.md",
         "crates/ice-app/src/state.rs",
         "crates/ice-app/src/app.rs"
+      ]
+    },
+    {
+      "id": "T-011",
+      "title": "贴图提示时长与样式自成一套（v0.4）：state.rs 加 PIN_TOAST_LIFETIME=2s 与贴图专属的先保持后淡出不透明度/存活入口（Toast 与主窗用例不动）；views 另出一把画贴图提示——近黑圆角药丸底＋白字加粗＋语气色左缘小条；system/pin.rs 换调这把",
+      "requirements": [
+        "REQ-505"
+      ],
+      "repo": "ice-translator",
+      "status": "done",
+      "code_refs": [
+        "crates/ice-app/src/state.rs",
+        "crates/ice-app/src/views/mod.rs",
+        "crates/ice-app/src/system/pin.rs"
+      ]
+    },
+    {
+      "id": "T-012",
+      "title": "用例与文档（v0.4）：贴图提示 2 秒判活、前 60% 恒不透明后段线性、主窗提示条仍 1 秒线性的无头用例；docs/06-test-cases.md 的 W-24.4 期望改口径；docs/03-ui-design.md 贴图提示例外补时长与样式",
+      "requirements": [
+        "REQ-505"
+      ],
+      "repo": "ice-translator",
+      "status": "done",
+      "code_refs": [
+        "crates/ice-app/src/state.rs",
+        "docs/06-test-cases.md",
+        "docs/03-ui-design.md"
       ]
     }
   ]

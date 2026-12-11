@@ -1,6 +1,6 @@
 Change: CHG-024
-Version: v0.3
-Spec-Hash: b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169
+Version: v0.4
+Spec-Hash: 2c6529b4920ad694e103746afc36cda6eaa1de37f8c4bf4e80b86eb55b82b1ef
 
 # Tasks（由 tasks.json 生成，勿直接修改）
 - [x] T-001 位置簿记：state.rs 的已关闭队列改成「路径＋落点」，close_pin 多收一个"关闭那一刻的位置"参数（取不到回落出生落点）、next_browse 带出落点；app.rs 在关闭出口从 egui 视口登记表读该窗此刻外框左上角，并让「打开上一次」把落点传给建窗；其余任何时候不回写、不发位置指令（pin.rs 不存坐标） | ice-translator | REQ-501
@@ -23,3 +23,7 @@ Spec-Hash: b6f38f15c0b9a36ed6b25601b2ed990d7579076963d0c077f95efc2aba297169
   Code/Test: crates/ice-app/src/system/pin.rs, crates/ice-app/src/views/mod.rs
 - [x] T-010 用例与文档：复制提示落在贴图而非主窗的无头用例；docs/06-test-cases.md 加 W-24.4；docs/03-ui-design.md 的提示条规则补"贴图复制的结果提示画在贴图上"这一例外 | ice-translator | REQ-505
   Code/Test: docs/03-ui-design.md, docs/06-test-cases.md, crates/ice-app/src/state.rs, crates/ice-app/src/app.rs
+- [x] T-011 贴图提示时长与样式自成一套（v0.4）：state.rs 加 PIN_TOAST_LIFETIME=2s 与贴图专属的先保持后淡出不透明度/存活入口（Toast 与主窗用例不动）；views 另出一把画贴图提示——近黑圆角药丸底＋白字加粗＋语气色左缘小条；system/pin.rs 换调这把 | ice-translator | REQ-505
+  Code/Test: crates/ice-app/src/state.rs, crates/ice-app/src/views/mod.rs, crates/ice-app/src/system/pin.rs
+- [x] T-012 用例与文档（v0.4）：贴图提示 2 秒判活、前 60% 恒不透明后段线性、主窗提示条仍 1 秒线性的无头用例；docs/06-test-cases.md 的 W-24.4 期望改口径；docs/03-ui-design.md 贴图提示例外补时长与样式 | ice-translator | REQ-505
+  Code/Test: crates/ice-app/src/state.rs, docs/06-test-cases.md, docs/03-ui-design.md

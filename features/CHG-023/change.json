@@ -451,6 +451,90 @@
       "at": "2026-12-08T05:56:03+00:00",
       "action": "transition",
       "detail": "VERIFIED"
+    },
+    {
+      "at": "2026-12-11T05:56:57+00:00",
+      "action": "replan",
+      "detail": "CHG-024 v0.4 动了 crates/（贴图提示时长与样式），树基线又挪；本包行为不变，证据按新基线重跑"
+    },
+    {
+      "at": "2026-12-11T05:57:00+00:00",
+      "action": "seal-plan",
+      "detail": "30edf45d046203f7afda69651de872bce3863f241bd5594611117a1b92af2b7e"
+    },
+    {
+      "at": "2026-12-11T05:57:00+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-12-11T05:57:02+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-001",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-11T05:57:05+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-002",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-11T05:57:23+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-003",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-11T05:57:27+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-004",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-11T05:57:28+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-006",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-11T05:57:29+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-007",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-11T05:57:48+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-008",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-11T05:58:35+00:00",
+      "action": "record",
+      "detail": {
+        "verification": "V-005",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-11T05:58:39+00:00",
+      "action": "transition",
+      "detail": "VERIFIED"
     }
   ],
   "approval": {
