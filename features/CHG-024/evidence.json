@@ -483,6 +483,64 @@
       "summary": "argv=[\"bash\", \"-c\", \"cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings\"] exit=0",
       "artifact": "evidence/0018-V-002.txt",
       "artifact_hash": "d1eb01e4f8ff6c3d55573aa0f68fa546bb689373d7fa8c4d41735023b00310a5"
+    },
+    {
+      "at": "2026-12-11T06:11:22+00:00",
+      "verification": "V-001",
+      "requirements": [
+        "REQ-501",
+        "REQ-502",
+        "REQ-503",
+        "REQ-504",
+        "REQ-505"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ff020e64e95f4afae8014fc9b74d9f8b721750c7",
+        "tree_hash": "3438149499b3a9bee8197605d9b772f073fc141b1fedd38987d0059a70f44584",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-024",
+        "version": "v0.6",
+        "spec_hash": "f6b33b2cf3151d37c7ce9233b079e08787ab5d58e0932c34c260071f06f1e87c"
+      },
+      "plan_hash": "02ee9c89c731892323e844aab1639ddda0d8ffe5cffd9d075263035de31073a2",
+      "result": "passed",
+      "summary": "argv=[\"cargo\", \"test\", \"--workspace\"] exit=0",
+      "artifact": "evidence/0019-V-001.txt",
+      "artifact_hash": "cf322aa07ba0bc56b0db7435a3246f85405c6dbc2568fb1931f4d9dc4c89a3a3"
+    },
+    {
+      "at": "2026-12-11T06:11:23+00:00",
+      "verification": "V-002",
+      "requirements": [
+        "REQ-501",
+        "REQ-502",
+        "REQ-503",
+        "REQ-504",
+        "REQ-505"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ff020e64e95f4afae8014fc9b74d9f8b721750c7",
+        "tree_hash": "3438149499b3a9bee8197605d9b772f073fc141b1fedd38987d0059a70f44584",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-024",
+        "version": "v0.6",
+        "spec_hash": "f6b33b2cf3151d37c7ce9233b079e08787ab5d58e0932c34c260071f06f1e87c"
+      },
+      "plan_hash": "02ee9c89c731892323e844aab1639ddda0d8ffe5cffd9d075263035de31073a2",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings\"] exit=0",
+      "artifact": "evidence/0020-V-002.txt",
+      "artifact_hash": "f13c09869c04bae3d74343c5687fd4761ce5b4b495abfbd2e147dfc26a6e6445"
     }
   ]
 }

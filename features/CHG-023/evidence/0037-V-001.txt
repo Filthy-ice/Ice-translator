@@ -1,0 +1,15 @@
+
+............/Users/filthy-ice/Desktop/my-translator/Ice-translator/tests/test_secret_scan.py:308: ResourceWarning: unclosed file <_io.BufferedReader name=5>
+  self.assertEqual(sdd.history_findings(self.root, index), [])
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./Users/filthy-ice/Desktop/my-translator/Ice-translator/tests/test_secret_scan.py:302: ResourceWarning: unclosed file <_io.BufferedReader name=5>
+  hits = sdd.history_findings(self.root, index)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./Users/filthy-ice/Desktop/my-translator/Ice-translator/tests/test_secret_scan.py:291: ResourceWarning: unclosed file <_io.BufferedReader name=5>
+  hits = sdd.history_findings(self.root, index)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+..........
+----------------------------------------------------------------------
+Ran 24 tests in 1.930s
+
+OK

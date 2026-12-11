@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "CHG-024",
   "title": "贴图两件事：「打开上一次」回到关闭前的位置；点图按 ⌘C 直接复制",
-  "version": "v0.5",
+  "version": "v0.6",
   "status": "IMPLEMENTING",
   "kind": "feature",
   "repos": [
@@ -476,20 +476,82 @@
         "verification": "V-002",
         "result": "passed"
       }
+    },
+    {
+      "at": "2026-12-11T06:07:37+00:00",
+      "action": "revise",
+      "detail": "用户 2026-12-11 走查 v0.5 后再改「在长一点2.5s，时间还是太短了」——保持段 1.5 秒抬到 2.5 秒；参数从占比改为绝对分段，其余不动"
+    },
+    {
+      "at": "2026-12-11T06:07:40+00:00",
+      "action": "approve",
+      "detail": {
+        "hash": "f6b33b2cf3151d37c7ce9233b079e08787ab5d58e0932c34c260071f06f1e87c",
+        "version": "v0.6",
+        "by": "ice",
+        "reference": "用户 2026-12-11 会话内改判「在长一点2.5s，时间还是太短了」；口径同前（当场批、accept 由用户本人签）",
+        "at": "2026-12-11T06:07:40+00:00",
+        "snapshot": "approvals/v0.6-f6b33b2cf3151d37c7ce9233b079e08787ab5d58e0932c34c260071f06f1e87c.md",
+        "scope": "local-delivery",
+        "context_hash": "59994969bac30b3340e7f3007d85f3c96f9d52693f72dfd6c5a2fb89751abb39",
+        "branches": {
+          "ice-translator": "main"
+        }
+      }
+    },
+    {
+      "at": "2026-12-11T06:07:40+00:00",
+      "action": "plan-stamp",
+      "detail": {
+        "change": "CHG-024",
+        "version": "v0.6",
+        "spec_hash": "f6b33b2cf3151d37c7ce9233b079e08787ab5d58e0932c34c260071f06f1e87c"
+      }
+    },
+    {
+      "at": "2026-12-11T06:07:43+00:00",
+      "action": "seal-plan",
+      "detail": "02ee9c89c731892323e844aab1639ddda0d8ffe5cffd9d075263035de31073a2"
+    },
+    {
+      "at": "2026-12-11T06:07:43+00:00",
+      "action": "transition",
+      "detail": "IMPLEMENTING"
+    },
+    {
+      "at": "2026-12-11T06:11:19+00:00",
+      "action": "task-done",
+      "detail": "T-014"
+    },
+    {
+      "at": "2026-12-11T06:11:22+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-001",
+        "result": "passed"
+      }
+    },
+    {
+      "at": "2026-12-11T06:11:23+00:00",
+      "action": "check",
+      "detail": {
+        "verification": "V-002",
+        "result": "passed"
+      }
     }
   ],
   "approval": {
-    "hash": "dde42c392a0fcb7a5389412976f0314543cc1834a1b9cbbe6f1148b68d8954e4",
-    "version": "v0.5",
+    "hash": "f6b33b2cf3151d37c7ce9233b079e08787ab5d58e0932c34c260071f06f1e87c",
+    "version": "v0.6",
     "by": "ice",
-    "reference": "用户 2026-12-11 会话内改判「停留时间还是太短，1.5s吧」；口径同前（当场批、accept 由用户本人签）",
-    "at": "2026-12-11T06:03:08+00:00",
-    "snapshot": "approvals/v0.5-dde42c392a0fcb7a5389412976f0314543cc1834a1b9cbbe6f1148b68d8954e4.md",
+    "reference": "用户 2026-12-11 会话内改判「在长一点2.5s，时间还是太短了」；口径同前（当场批、accept 由用户本人签）",
+    "at": "2026-12-11T06:07:40+00:00",
+    "snapshot": "approvals/v0.6-f6b33b2cf3151d37c7ce9233b079e08787ab5d58e0932c34c260071f06f1e87c.md",
     "scope": "local-delivery",
     "context_hash": "59994969bac30b3340e7f3007d85f3c96f9d52693f72dfd6c5a2fb89751abb39",
     "branches": {
       "ice-translator": "main"
     }
   },
-  "plan_hash": "1007619e606e730e30d8eea167e52d6c173611af428d8a267578eed5642e7096"
+  "plan_hash": "02ee9c89c731892323e844aab1639ddda0d8ffe5cffd9d075263035de31073a2"
 }

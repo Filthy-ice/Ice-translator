@@ -1,6 +1,6 @@
 Change: CHG-024
-Version: v0.5
-Spec-Hash: dde42c392a0fcb7a5389412976f0314543cc1834a1b9cbbe6f1148b68d8954e4
+Version: v0.6
+Spec-Hash: f6b33b2cf3151d37c7ce9233b079e08787ab5d58e0932c34c260071f06f1e87c
 
 # Evidence（由 evidence.json 生成，勿直接修改）
 
@@ -57,3 +57,9 @@ Spec-Hash: dde42c392a0fcb7a5389412976f0314543cc1834a1b9cbbe6f1148b68d8954e4
 
 - 2026-12-11T06:04:13+00:00 V-002 **passed** VERIFIED_CODE/local
   argv=["bash", "-c", "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings"] exit=0；附件：evidence/0018-V-002.txt；Spec：dde42c392a0fcb7a5389412976f0314543cc1834a1b9cbbe6f1148b68d8954e4
+
+- 2026-12-11T06:11:22+00:00 V-001 **passed** VERIFIED_CODE/local
+  argv=["cargo", "test", "--workspace"] exit=0；附件：evidence/0019-V-001.txt；Spec：f6b33b2cf3151d37c7ce9233b079e08787ab5d58e0932c34c260071f06f1e87c
+
+- 2026-12-11T06:11:23+00:00 V-002 **passed** VERIFIED_CODE/local
+  argv=["bash", "-c", "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings"] exit=0；附件：evidence/0020-V-002.txt；Spec：f6b33b2cf3151d37c7ce9233b079e08787ab5d58e0932c34c260071f06f1e87c

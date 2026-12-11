@@ -1,8 +1,8 @@
 {
   "baseline": {
     "change": "CHG-024",
-    "version": "v0.5",
-    "spec_hash": "dde42c392a0fcb7a5389412976f0314543cc1834a1b9cbbe6f1148b68d8954e4"
+    "version": "v0.6",
+    "spec_hash": "f6b33b2cf3151d37c7ce9233b079e08787ab5d58e0932c34c260071f06f1e87c"
   },
   "tasks": [
     {
@@ -173,6 +173,21 @@
       "status": "done",
       "code_refs": [
         "crates/ice-app/src/state.rs",
+        "docs/03-ui-design.md",
+        "docs/06-test-cases.md"
+      ]
+    },
+    {
+      "id": "T-014",
+      "title": "时长改判 v0.6：保持段 1.5s→2.5s；参数从占比改成绝对分段（PIN_TOAST_HOLD=2.5s、PIN_TOAST_FADE=1s，总寿命=和），主窗线性一族不动；注释与两份文档口径同步",
+      "requirements": [
+        "REQ-505"
+      ],
+      "repo": "ice-translator",
+      "status": "done",
+      "code_refs": [
+        "crates/ice-app/src/state.rs",
+        "crates/ice-app/src/system/pin.rs",
         "docs/03-ui-design.md",
         "docs/06-test-cases.md"
       ]

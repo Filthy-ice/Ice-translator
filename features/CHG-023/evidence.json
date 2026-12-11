@@ -939,6 +939,214 @@
       "summary": "用户 2026-12-08 逐条答复：覆盖面「是的」；未推历史旧词按裁定仓库外演练核对后重写（正常推送即可）；第三方许可清单并入本包（REQ-407）——CHG-024 v0.5 再挪树基线后 replan 重封，按新计划哈希重落，答复未变",
       "artifact": "evidence/0036-V-005.txt",
       "artifact_hash": "b6026995b7edf23c4943176e2f890e94b1cfc6dd9d5f85b435cf98ff406c0504"
+    },
+    {
+      "at": "2026-12-11T06:11:29+00:00",
+      "verification": "V-001",
+      "requirements": [
+        "REQ-401",
+        "REQ-402",
+        "REQ-403",
+        "REQ-404",
+        "REQ-405"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ff020e64e95f4afae8014fc9b74d9f8b721750c7",
+        "tree_hash": "3438149499b3a9bee8197605d9b772f073fc141b1fedd38987d0059a70f44584",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-023",
+        "version": "v0.3",
+        "spec_hash": "65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee"
+      },
+      "plan_hash": "30edf45d046203f7afda69651de872bce3863f241bd5594611117a1b92af2b7e",
+      "result": "passed",
+      "summary": "argv=[\"python3\", \"-B\", \"tests/test_secret_scan.py\"] exit=0",
+      "artifact": "evidence/0037-V-001.txt",
+      "artifact_hash": "42eda12a545331e362e4ef1067fae4a1b4b8368ffe983f4735b37964ce2a340a"
+    },
+    {
+      "at": "2026-12-11T06:11:32+00:00",
+      "verification": "V-002",
+      "requirements": [
+        "REQ-401",
+        "REQ-402",
+        "REQ-403",
+        "REQ-404"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ff020e64e95f4afae8014fc9b74d9f8b721750c7",
+        "tree_hash": "3438149499b3a9bee8197605d9b772f073fc141b1fedd38987d0059a70f44584",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-023",
+        "version": "v0.3",
+        "spec_hash": "65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee"
+      },
+      "plan_hash": "30edf45d046203f7afda69651de872bce3863f241bd5594611117a1b92af2b7e",
+      "result": "passed",
+      "summary": "argv=[\"./sdd\", \"scan\"] exit=0",
+      "artifact": "evidence/0038-V-002.txt",
+      "artifact_hash": "7279ad270ba0a0e0ee2f76c632f2f27189c528460297164ad982ce0df321914a"
+    },
+    {
+      "at": "2026-12-11T06:11:32+00:00",
+      "verification": "V-003",
+      "requirements": [
+        "REQ-402",
+        "REQ-406"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ff020e64e95f4afae8014fc9b74d9f8b721750c7",
+        "tree_hash": "3438149499b3a9bee8197605d9b772f073fc141b1fedd38987d0059a70f44584",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-023",
+        "version": "v0.3",
+        "spec_hash": "65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee"
+      },
+      "plan_hash": "30edf45d046203f7afda69651de872bce3863f241bd5594611117a1b92af2b7e",
+      "result": "passed",
+      "summary": "argv=[\"python3\", \"-B\", \"-c\", \"import json,re,sys; sys.path.insert(0,'tools'); import sdd; cjk=re.compile('[\\\\u4e00-\\\\u9fff]'); words={'third-party-brand','reverse-engineering'}; assert not (words & set(sdd.SECRETS)), '含明文词的表驱动规则仍留在 SECRETS 里'; assert len(sdd.SECRETS)==8, len(sdd.SECRETS); assert not [k for k in sdd.SECRETS if cjk.search(sdd.SECRETS[k].pattern)], '形状规则里仍留有中文明文词'; t=json.load(open('codebase/gate-words.json')); floors={'third-party-brand':6,'reverse-engineering':12}; assert set(t['rules'])==set(floors), sorted(t['rules']); assert all(len(x['hash16'])==16 and x['length']>0 and isinstance(x['crc'],int) for r in t['rules'] for x in t['rules'][r]), '摘要记录形状非法'; assert all(len(t['rules'][r])>=floors[r] and {'latin','cjk'}<={x['script'] for x in t['rules'][r]} for r in floors), {r:len(t['rules'][r]) for r in floors}; docs=open('docs/workflow.md').read(); assert 'gate-words.json' in docs and './sdd gate' in docs, '文档未写新口径'; assert not re.search('检查 project、codebase', docs), '旧范围口径仍在文档里'; print('形状规则 8 条无明文词；词表', {r:len(t['rules'][r]) for r in floors}, '条；文档已写实况')\"] exit=0",
+      "artifact": "evidence/0039-V-003.txt",
+      "artifact_hash": "7adfbe655f0b03cac712518ce199ef42e2941b584f7d3572ef20f6634f24e2d1"
+    },
+    {
+      "at": "2026-12-11T06:11:35+00:00",
+      "verification": "V-004",
+      "requirements": [
+        "REQ-403"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ff020e64e95f4afae8014fc9b74d9f8b721750c7",
+        "tree_hash": "3438149499b3a9bee8197605d9b772f073fc141b1fedd38987d0059a70f44584",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-023",
+        "version": "v0.3",
+        "spec_hash": "65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee"
+      },
+      "plan_hash": "30edf45d046203f7afda69651de872bce3863f241bd5594611117a1b92af2b7e",
+      "result": "passed",
+      "summary": "argv=[\"bash\", \"-c\", \"cargo test --workspace\"] exit=0",
+      "artifact": "evidence/0040-V-004.txt",
+      "artifact_hash": "16098925776f6d99be13e4f8ca617f748fc02d85d2679595e0c2c8927638f853"
+    },
+    {
+      "at": "2026-12-11T06:11:37+00:00",
+      "verification": "V-006",
+      "requirements": [
+        "REQ-407"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ff020e64e95f4afae8014fc9b74d9f8b721750c7",
+        "tree_hash": "3438149499b3a9bee8197605d9b772f073fc141b1fedd38987d0059a70f44584",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-023",
+        "version": "v0.3",
+        "spec_hash": "65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee"
+      },
+      "plan_hash": "30edf45d046203f7afda69651de872bce3863f241bd5594611117a1b92af2b7e",
+      "result": "passed",
+      "summary": "argv=[\"python3\", \"-B\", \"tools/third_party_notices.py\", \"--check\"] exit=0",
+      "artifact": "evidence/0041-V-006.txt",
+      "artifact_hash": "22f81f2928a7bc48f3927510af5b82ab2d04e8bd9431b21ae9d3bf271eae6ef3"
+    },
+    {
+      "at": "2026-12-11T06:11:39+00:00",
+      "verification": "V-007",
+      "requirements": [
+        "REQ-407"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ff020e64e95f4afae8014fc9b74d9f8b721750c7",
+        "tree_hash": "3438149499b3a9bee8197605d9b772f073fc141b1fedd38987d0059a70f44584",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-023",
+        "version": "v0.3",
+        "spec_hash": "65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee"
+      },
+      "plan_hash": "30edf45d046203f7afda69651de872bce3863f241bd5594611117a1b92af2b7e",
+      "result": "passed",
+      "summary": "argv=[\"python3\", \"-B\", \"tests/test_third_party_notices.py\"] exit=0",
+      "artifact": "evidence/0042-V-007.txt",
+      "artifact_hash": "6ac791147efb7d2b705aaf91a20e5039bf9ee3d85e5cc17a50d54c3c4dc10ca4"
+    },
+    {
+      "at": "2026-12-11T06:11:53+00:00",
+      "verification": "V-008",
+      "requirements": [
+        "REQ-408"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ff020e64e95f4afae8014fc9b74d9f8b721750c7",
+        "tree_hash": "3438149499b3a9bee8197605d9b772f073fc141b1fedd38987d0059a70f44584",
+        "dirty": true
+      },
+      "kind": "VERIFIED_CODE",
+      "environment": "local",
+      "baseline": {
+        "change": "CHG-023",
+        "version": "v0.3",
+        "spec_hash": "65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee"
+      },
+      "plan_hash": "30edf45d046203f7afda69651de872bce3863f241bd5594611117a1b92af2b7e",
+      "result": "passed",
+      "summary": "argv=[\"./sdd\", \"scan-history\"] exit=0",
+      "artifact": "evidence/0043-V-008.txt",
+      "artifact_hash": "0b0e10a9d742f0ac9cfcd7275b73a48b8d3f47e74e8b3e5f3372781d9147f983"
+    },
+    {
+      "at": "2026-12-11T06:12:04+00:00",
+      "verification": "V-005",
+      "requirements": [
+        "REQ-406"
+      ],
+      "repo": "ice-translator",
+      "repo_state": {
+        "head": "ff020e64e95f4afae8014fc9b74d9f8b721750c7",
+        "tree_hash": "3438149499b3a9bee8197605d9b772f073fc141b1fedd38987d0059a70f44584",
+        "dirty": true
+      },
+      "kind": "BUSINESS_CONFIRMED",
+      "environment": "business",
+      "baseline": {
+        "change": "CHG-023",
+        "version": "v0.3",
+        "spec_hash": "65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee"
+      },
+      "plan_hash": "30edf45d046203f7afda69651de872bce3863f241bd5594611117a1b92af2b7e",
+      "result": "passed",
+      "summary": "用户 2026-12-08 逐条答复：覆盖面「是的」；未推历史旧词按裁定仓库外演练核对后重写（正常推送即可）；第三方许可清单并入本包（REQ-407）——CHG-024 v0.6 再挪树基线后 replan 重封，按新计划哈希重落，答复未变",
+      "artifact": "evidence/0044-V-005.txt",
+      "artifact_hash": "2e292429b03de2301df276c6b1ee8b65432a0b9613bc3baa01a6919bdbc353ec"
     }
   ]
 }

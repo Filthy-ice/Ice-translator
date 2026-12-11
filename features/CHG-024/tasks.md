@@ -1,6 +1,6 @@
 Change: CHG-024
-Version: v0.5
-Spec-Hash: dde42c392a0fcb7a5389412976f0314543cc1834a1b9cbbe6f1148b68d8954e4
+Version: v0.6
+Spec-Hash: f6b33b2cf3151d37c7ce9233b079e08787ab5d58e0932c34c260071f06f1e87c
 
 # Tasks（由 tasks.json 生成，勿直接修改）
 - [x] T-001 位置簿记：state.rs 的已关闭队列改成「路径＋落点」，close_pin 多收一个"关闭那一刻的位置"参数（取不到回落出生落点）、next_browse 带出落点；app.rs 在关闭出口从 egui 视口登记表读该窗此刻外框左上角，并让「打开上一次」把落点传给建窗；其余任何时候不回写、不发位置指令（pin.rs 不存坐标） | ice-translator | REQ-501
@@ -29,3 +29,5 @@ Spec-Hash: dde42c392a0fcb7a5389412976f0314543cc1834a1b9cbbe6f1148b68d8954e4
   Code/Test: crates/ice-app/src/state.rs, docs/06-test-cases.md, docs/03-ui-design.md
 - [x] T-013 时长改判 v0.5：PIN_TOAST_LIFETIME 2s→2.5s（保持段 1.2s→1.5s、淡出段 0.8s→1.0s，占比 60/40 不变），注释与两份文档口径同步 | ice-translator | REQ-505
   Code/Test: crates/ice-app/src/state.rs, docs/03-ui-design.md, docs/06-test-cases.md
+- [x] T-014 时长改判 v0.6：保持段 1.5s→2.5s；参数从占比改成绝对分段（PIN_TOAST_HOLD=2.5s、PIN_TOAST_FADE=1s，总寿命=和），主窗线性一族不动；注释与两份文档口径同步 | ice-translator | REQ-505
+  Code/Test: crates/ice-app/src/state.rs, crates/ice-app/src/system/pin.rs, docs/03-ui-design.md, docs/06-test-cases.md

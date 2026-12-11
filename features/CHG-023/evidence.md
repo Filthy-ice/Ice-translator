@@ -111,3 +111,27 @@ Spec-Hash: 65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee
 
 - 2026-12-11T06:05:26+00:00 V-005 **passed** BUSINESS_CONFIRMED/business
   用户 2026-12-08 逐条答复：覆盖面「是的」；未推历史旧词按裁定仓库外演练核对后重写（正常推送即可）；第三方许可清单并入本包（REQ-407）——CHG-024 v0.5 再挪树基线后 replan 重封，按新计划哈希重落，答复未变；附件：evidence/0036-V-005.txt；Spec：65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee
+
+- 2026-12-11T06:11:29+00:00 V-001 **passed** VERIFIED_CODE/local
+  argv=["python3", "-B", "tests/test_secret_scan.py"] exit=0；附件：evidence/0037-V-001.txt；Spec：65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee
+
+- 2026-12-11T06:11:32+00:00 V-002 **passed** VERIFIED_CODE/local
+  argv=["./sdd", "scan"] exit=0；附件：evidence/0038-V-002.txt；Spec：65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee
+
+- 2026-12-11T06:11:32+00:00 V-003 **passed** VERIFIED_CODE/local
+  argv=["python3", "-B", "-c", "import json,re,sys; sys.path.insert(0,'tools'); import sdd; cjk=re.compile('[\\u4e00-\\u9fff]'); words={'third-party-brand','reverse-engineering'}; assert not (words & set(sdd.SECRETS)), '含明文词的表驱动规则仍留在 SECRETS 里'; assert len(sdd.SECRETS)==8, len(sdd.SECRETS); assert not [k for k in sdd.SECRETS if cjk.search(sdd.SECRETS[k].pattern)], '形状规则里仍留有中文明文词'; t=json.load(open('codebase/gate-words.json')); floors={'third-party-brand':6,'reverse-engineering':12}; assert set(t['rules'])==set(floors), sorted(t['rules']); assert all(len(x['hash16'])==16 and x['length']>0 and isinstance(x['crc'],int) for r in t['rules'] for x in t['rules'][r]), '摘要记录形状非法'; assert all(len(t['rules'][r])>=floors[r] and {'latin','cjk'}<={x['script'] for x in t['rules'][r]} for r in floors), {r:len(t['rules'][r]) for r in floors}; docs=open('docs/workflow.md').read(); assert 'gate-words.json' in docs and './sdd gate' in docs, '文档未写新口径'; assert not re.search('检查 project、codebase', docs), '旧范围口径仍在文档里'; print('形状规则 8 条无明文词；词表', {r:len(t['rules'][r]) for r in floors}, '条；文档已写实况')"] exit=0；附件：evidence/0039-V-003.txt；Spec：65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee
+
+- 2026-12-11T06:11:35+00:00 V-004 **passed** VERIFIED_CODE/local
+  argv=["bash", "-c", "cargo test --workspace"] exit=0；附件：evidence/0040-V-004.txt；Spec：65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee
+
+- 2026-12-11T06:11:37+00:00 V-006 **passed** VERIFIED_CODE/local
+  argv=["python3", "-B", "tools/third_party_notices.py", "--check"] exit=0；附件：evidence/0041-V-006.txt；Spec：65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee
+
+- 2026-12-11T06:11:39+00:00 V-007 **passed** VERIFIED_CODE/local
+  argv=["python3", "-B", "tests/test_third_party_notices.py"] exit=0；附件：evidence/0042-V-007.txt；Spec：65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee
+
+- 2026-12-11T06:11:53+00:00 V-008 **passed** VERIFIED_CODE/local
+  argv=["./sdd", "scan-history"] exit=0；附件：evidence/0043-V-008.txt；Spec：65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee
+
+- 2026-12-11T06:12:04+00:00 V-005 **passed** BUSINESS_CONFIRMED/business
+  用户 2026-12-08 逐条答复：覆盖面「是的」；未推历史旧词按裁定仓库外演练核对后重写（正常推送即可）；第三方许可清单并入本包（REQ-407）——CHG-024 v0.6 再挪树基线后 replan 重封，按新计划哈希重落，答复未变；附件：evidence/0044-V-005.txt；Spec：65935baa1c04776795c5fc5891bfeedb1fceeebe31164b3cc8fc25f37e3147ee
